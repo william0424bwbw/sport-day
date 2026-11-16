@@ -15,6 +15,7 @@ import { FieldLabel, NumberField, SelectField, TextArea, TextField, TimeSelect, 
 import { Modal } from '../../ui/Modal';
 import { toast } from '../../ui/Toast';
 import { AttachmentList, AttachmentUploader } from './Attachments';
+import { SortableList } from './SortableList';
 import { addItem, moveStartKeepDuration, toggleItem, toggleVenue, validateDraft, type EventDraft } from './editorUtils';
 
 export interface EventEditorModalProps {
@@ -131,7 +132,6 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
   };
 
   const presetSet = new Set<string>(EQUIPMENT_PRESETS);
-  const customItems = draft.equipment.filter((e) => !presetSet.has(e));
 
   return (
     <Modal
@@ -233,22 +233,32 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
               <option key={r} value={r} />
             ))}
           </datalist>
-          <ul className="space-y-2">
-            {draft.referees.map((r, idx) => (
-              <li key={idx} className="flex items-center gap-2">
+          {/* 可拖曳把手或上移／下移調整順序；儲存時依此順序寫入 */}
+          <SortableList
+            idPrefix={`${uid}-referees`}
+            items={draft.referees}
+            onReorder={(referees) => patch({ referees })}
+            itemLabel={(_, idx) => `裁判 ${idx + 1}`}
+            stackArrows
+            // 手機上職務與姓名分兩行，用外框分隔每一位裁判
+            itemClassName="rounded-xl border border-slate-200 p-1 sm:border-0 sm:p-0"
+            renderItem={(r, idx) => (
+              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
                 <input aria-label={`裁判 ${idx + 1} 職務`} list={roleListId} value={r.role ?? ''} placeholder="職務"
                   onChange={(e) => setReferee(idx, { role: e.target.value })}
-                  className="min-h-11 w-28 shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2 text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500" />
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2 text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-40 sm:shrink-0" />
                 <input aria-label={`裁判 ${idx + 1} 姓名`} value={r.name ?? ''} placeholder="老師姓名"
                   onChange={(e) => setReferee(idx, { name: e.target.value })}
-                  className="min-h-11 min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500" />
-                <IconButton label={`移除裁判 ${idx + 1}`} className="shrink-0 hover:text-rose-600"
-                  onClick={() => patch({ referees: draft.referees.filter((_, i) => i !== idx) })}>
-                  <X className="size-4" />
-                </IconButton>
-              </li>
-            ))}
-          </ul>
+                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 sm:flex-1" />
+              </div>
+            )}
+            renderActions={(_, idx) => (
+              <IconButton label={`移除裁判 ${idx + 1}`} className="shrink-0 hover:text-rose-600"
+                onClick={() => patch({ referees: draft.referees.filter((_, i) => i !== idx) })}>
+                <X className="size-4" />
+              </IconButton>
+            )}
+          />
           <div className="flex flex-wrap gap-2">
             <Button size="md" icon={<Plus className="size-4" />} onClick={() => patch({ referees: [...draft.referees, { role: '', name: '' }] })}>
               新增裁判
@@ -289,18 +299,31 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
               新增器材
             </Button>
           </div>
-          {customItems.length > 0 && (
-            <ul className="space-y-1.5">
-              {customItems.map((eq) => (
-                <li key={eq} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 pl-3">
-                  <span className="min-w-0 flex-1 break-words text-sm">{eq}</span>
+          {/* 已選器材（含常用與自訂）依此順序顯示與儲存，可調整順序 */}
+          {draft.equipment.length > 0 && (
+            <div>
+              <FieldLabel>已選器材（依此順序顯示）</FieldLabel>
+              <SortableList
+                idPrefix={`${uid}-equipment`}
+                items={draft.equipment}
+                onReorder={(equipment) => patch({ equipment })}
+                itemLabel={(eq) => `器材 ${eq}`}
+                className="space-y-1.5"
+                itemClassName="rounded-xl border border-slate-200 bg-slate-50 pl-1"
+                renderItem={(eq) => (
+                  <span className="block break-words text-sm">
+                    {eq}
+                    {!presetSet.has(eq) && <span className="ml-1.5 text-xs text-slate-400">自訂</span>}
+                  </span>
+                )}
+                renderActions={(eq) => (
                   <IconButton label={`移除器材 ${eq}`} className="shrink-0 hover:text-rose-600"
                     onClick={() => patch({ equipment: draft.equipment.filter((x) => x !== eq) })}>
                     <X className="size-4" />
                   </IconButton>
-                </li>
-              ))}
-            </ul>
+                )}
+              />
+            </div>
           )}
         </Group>
 

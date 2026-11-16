@@ -246,3 +246,21 @@ test('管理者拖曳下緣調整結束時間，點空白處開啟新增表單',
   await expect(form).toBeVisible();
   await expect(form.getByLabel('開始時間')).toHaveValue('900');
 });
+
+test('有篩選時，場地分頁只列出有相關賽程的場地', async ({ page }) => {
+  await page.goto('/agenda');
+  await pickRaceDay(page);
+  await page.getByRole('button', { name: /篩選/ }).click();
+  await page.getByTestId('filter-panel').getByRole('searchbox').fill('體育組長');
+  await expect(page.getByTestId('agenda-count')).toHaveText('1 / 2 項');
+  // 不按 Escape：在搜尋框按 Escape 會清掉文字
+  await page.getByRole('button', { name: /篩選/ }).first().click();
+  await nav(page).getByRole('link', { name: '場地' }).click();
+  const venues = page.getByRole('group', { name: '選擇場地' });
+  await expect(venues.getByRole('button')).toHaveCount(1);
+  const hint = page.getByTestId('venue-hidden-hint');
+  await expect(hint).toContainText('已隱藏 2 個');
+  await hint.click();
+  await expect(venues.getByRole('button')).toHaveCount(3);
+  await expectNoHorizontalOverflow(page);
+});

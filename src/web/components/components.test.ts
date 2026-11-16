@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createEvent } from '@shared/schedule';
 import { countShifted, formatVersion, groupByCategory, refereeSummary, slotTypeLabel, venueNames } from './common/labels';
 import { attachmentName, fileKind, fitWithin } from './event/attachmentUtils';
-import { addItem, moveStartKeepDuration, toggleItem, toggleVenue, validateDraft } from './event/editorUtils';
+import { addItem, moveItem, moveStartKeepDuration, toggleItem, toggleVenue, validateDraft } from './event/editorUtils';
 
 describe('attachmentUtils', () => {
   it('fitWithin：長邊縮到 1280，不放大', () => {
@@ -57,6 +57,23 @@ describe('editorUtils', () => {
     expect(addItem(['a'], '  b ')).toEqual(['a', 'b']);
     expect(addItem(['a'], 'a')).toEqual(['a']);
     expect(addItem(['a'], '   ')).toEqual(['a']);
+  });
+
+  it('moveItem：調整順序，不改動原清單', () => {
+    const list = ['裁判長', '發令', '終點判定', '終點紀錄'];
+    expect(moveItem(list, 3, 1)).toEqual(['裁判長', '終點紀錄', '發令', '終點判定']);
+    expect(moveItem(list, 0, 3)).toEqual(['發令', '終點判定', '終點紀錄', '裁判長']);
+    expect(moveItem(list, 1, 2)).toEqual(['裁判長', '終點判定', '發令', '終點紀錄']);
+    expect(list).toEqual(['裁判長', '發令', '終點判定', '終點紀錄']);
+  });
+
+  it('moveItem：位置相同或超出範圍時不變', () => {
+    const list = ['a', 'b'];
+    expect(moveItem(list, 1, 1)).toBe(list);
+    expect(moveItem(list, -1, 0)).toBe(list);
+    expect(moveItem(list, 0, 2)).toBe(list);
+    expect(moveItem(list, 0.5, 1)).toBe(list);
+    expect(moveItem([], 0, 0)).toEqual([]);
   });
 });
 

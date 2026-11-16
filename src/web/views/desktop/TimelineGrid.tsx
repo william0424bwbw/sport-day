@@ -1,7 +1,7 @@
 // 時間 × 場地格狀表（舊版 §11 renderTimeAxisLabels / renderCanvasGridAndEvents）
 // 時間軸 07:00–17:00、每 10 分鐘一列；每個場地一欄；賽程方塊絕對定位，跨場地者橫跨連續欄位。
-import { MousePointerClick } from 'lucide-react';
-import { useRef, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { ChevronsLeftRight, MousePointerClick } from 'lucide-react';
+import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { checkInOverlaps, matchesFilter } from '@shared/schedule';
 import { minToTime } from '@shared/time';
@@ -10,16 +10,17 @@ import type { SessionStore } from '../../stores/contracts';
 import { cn } from '../../ui/cn';
 import { GridEventBlock } from './GridEventBlock';
 import {
-  columnStyle,
   eventColumns,
   GRID_HEIGHT,
+  layoutColumnStyle,
+  layoutMinWidth,
+  layoutTemplate,
   minToY,
   NEW_EVENT_MINUTES,
   SLOT_HEIGHT,
   SLOT_STARTS,
   TIME_AXIS_WIDTH,
-  VENUE_MIN_WIDTH,
-  venueColumns,
+  venueLayout,
 } from './gridLayout';
 import type { DragPreview } from './useGridDrag';
 
@@ -48,9 +49,25 @@ export interface TimelineGridProps {
 
 export function TimelineGrid(props: TimelineGridProps) {
   const { venues, dayEvents, allEvents, filter, canEdit, preview, nowMin, scrollRef, canvasRef } = props;
-  const colCount = Math.max(1, venues.length);
   const lastTap = useRef<{ key: string; at: number } | null>(null);
   const hasActiveFilter = Boolean(filter.grade || filter.venueId || filter.query.trim());
+  // 使用者點開的細條場地（換比賽日時由 CenterPane 的 key 重設）
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleExpanded = (id: string) =>
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  // 欄寬：有篩選時依「符合篩選」的賽程，沒篩選時依當天全部賽程
+  const layout = useMemo(() => {
+    const relevant = hasActiveFilter ? dayEvents.filter((ev) => matchesFilter(ev, filter)) : dayEvents;
+    // 管理者排賽程（沒有篩選）時最常用到空場地：全部展開，只依賽程數分配寬度
+    const keepAll = canEdit && !hasActiveFilter;
+    return venueLayout(venues, relevant, keepAll ? new Set(venues.map((v) => v.id)) : expanded);
+  }, [venues, dayEvents, filter, hasActiveFilter, expanded, canEdit]);
+  const template = layoutTemplate(layout);
   const sorted = [...dayEvents].sort((a, b) => a.startMin - b.startMin);
   const showNow = nowMin >= DAY_START_MIN && nowMin <= DAY_END_MIN;
 
@@ -70,25 +87,46 @@ export function TimelineGrid(props: TimelineGridProps) {
 
   return (
     <div ref={scrollRef} data-testid="timeline-scroll" className="flex-1 overflow-auto relative min-h-0 bg-slate-50/70">
-      <div className="flex flex-col" style={{ minWidth: Math.max(960, TIME_AXIS_WIDTH + colCount * VENUE_MIN_WIDTH) }}>
+      <div className="flex flex-col" style={{ minWidth: TIME_AXIS_WIDTH + layoutMinWidth(layout) }}>
         {/* 場地欄位表頭（捲動時固定在上方） */}
         <div className="sticky top-0 z-20 flex bg-white border-b border-slate-200 shadow-sm">
           <div className="w-16 shrink-0 py-2.5 px-2 text-center text-[11px] font-bold text-slate-400 border-r border-slate-200 bg-slate-50 sticky left-0 z-30">
             時間
           </div>
-          <div className="flex-1 grid" style={{ gridTemplateColumns: venueColumns(colCount) }}>
-            {venues.map((v) => (
-              <div
-                key={v.id}
-                data-testid={`venue-header-${v.id}`}
-                className={cn('py-2 px-2 text-center border-r border-slate-200/80 last:border-r-0 min-w-0', v.id === 'S' && 'bg-amber-50/60')}
-              >
-                <div className={cn('text-xs font-extrabold truncate', v.id === 'S' ? 'text-amber-800' : 'text-slate-800')}>{v.name}</div>
-                <div className={cn('text-[10px] truncate', v.id === 'S' ? 'text-amber-600 font-semibold' : 'text-slate-400')}>
-                  {v.subtitle || ' '}
+          <div className="flex-1 grid" style={{ gridTemplateColumns: template }}>
+            {venues.map((v, i) =>
+              layout[i].collapsed ? (
+                <button
+                  key={v.id}
+                  type="button"
+                  data-testid={`venue-header-${v.id}`}
+                  data-collapsed="true"
+                  onClick={() => toggleExpanded(v.id)}
+                  title={`${v.name}：${hasActiveFilter ? '沒有符合篩選的賽程' : '本日沒有賽程'}，點一下展開`}
+                  className="flex flex-col items-center gap-1 py-2 border-r border-slate-200/80 last:border-r-0 min-w-0 bg-slate-100/80 text-slate-500 hover:bg-slate-200/70"
+                >
+                  <ChevronsLeftRight className="size-3.5 shrink-0" aria-hidden />
+                  <span className="text-[11px] font-bold leading-tight [writing-mode:vertical-rl] max-h-28 overflow-hidden">{v.name}</span>
+                </button>
+              ) : (
+                <div
+                  key={v.id}
+                  data-testid={`venue-header-${v.id}`}
+                  className={cn('relative py-2 px-2 text-center border-r border-slate-200/80 last:border-r-0 min-w-0', v.id === 'S' && 'bg-amber-50/60')}
+                >
+                  <div className={cn('text-xs font-extrabold truncate', v.id === 'S' ? 'text-amber-800' : 'text-slate-800')}>{v.name}</div>
+                  <div className={cn('text-[10px] truncate', v.id === 'S' ? 'text-amber-600 font-semibold' : 'text-slate-400')}>
+                    {v.subtitle || ' '}
+                  </div>
+                  {expanded.has(v.id) && layout[i].count === 0 && (
+                    <button type="button" onClick={() => toggleExpanded(v.id)} aria-label={`收合 ${v.name}`}
+                      className="absolute right-1 top-1 rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                      <ChevronsLeftRight className="size-3.5" />
+                    </button>
+                  )}
                 </div>
-              </div>
-            ))}
+              ),
+            )}
           </div>
         </div>
 
@@ -119,8 +157,17 @@ export function TimelineGrid(props: TimelineGridProps) {
             className="flex-1 relative isolate"
             style={{ height: GRID_HEIGHT }}
           >
-            <div className="grid h-full" style={{ gridTemplateColumns: venueColumns(colCount) }}>
-              {venues.map((v) => (
+            <div className="grid h-full" style={{ gridTemplateColumns: template }}>
+              {venues.map((v, i) => layout[i].collapsed ? (
+                <div
+                  key={v.id}
+                  data-venue-id={v.id}
+                  data-collapsed="true"
+                  onClick={() => toggleExpanded(v.id)}
+                  title={`${v.name}：點一下展開`}
+                  className="relative border-r border-slate-200/80 last:border-r-0 cursor-pointer bg-[repeating-linear-gradient(135deg,transparent_0_6px,rgb(226_232_240/0.6)_6px_8px)] hover:bg-slate-100"
+                />
+              ) : (
                 <div
                   key={v.id}
                   data-venue-id={v.id}
@@ -155,15 +202,18 @@ export function TimelineGrid(props: TimelineGridProps) {
               const endMin = p ? p.endMin : ev.endMin;
               const shown = p ? { ...ev, startMin, endMin } : ev;
               const matched = hasActiveFilter ? matchesFilter(ev, filter) : true;
+              const minCol = p ? p.minCol : cols.minCol;
+              // 整個落在細條裡的（不符合篩選的）賽程不畫，細條保持乾淨
+              const hidden = layout.slice(minCol, minCol + cols.span).every((c) => c.collapsed);
+              if (hidden && !p) return null;
               return (
                 <GridEventBlock
                   key={ev.id}
                   event={ev}
                   startMin={startMin}
                   endMin={endMin}
-                  minCol={p ? p.minCol : cols.minCol}
                   span={cols.span}
-                  columnCount={colCount}
+                  pos={layoutColumnStyle(layout, minCol, cols.span)}
                   nowMin={nowMin}
                   venueLabel={(ev.venueIds || []).join('~')}
                   selected={ev.id === props.selectedId}
@@ -190,7 +240,7 @@ export function TimelineGrid(props: TimelineGridProps) {
                 style={{
                   top: minToY(newPreview.startMin) + 2,
                   height: (Math.min(NEW_EVENT_MINUTES, DAY_END_MIN - newPreview.startMin) / 10) * SLOT_HEIGHT - 4,
-                  ...columnStyle(newPreview.col, 1, colCount),
+                  ...layoutColumnStyle(layout, newPreview.col, 1),
                 }}
               >
                 新增於 {minToTime(newPreview.startMin)}

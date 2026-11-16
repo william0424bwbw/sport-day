@@ -1,8 +1,8 @@
 // 手機「場地」：選場地 + 單一場地 07:00–17:00 直向時間軸
 // 管理者：長按賽程拖曳移動、拖曳上下邊緣調整長度、點空白處新增
-import { useEffect, useRef, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from 'react';
 import { DAY_END_MIN, DAY_START_MIN, END_HOUR, START_HOUR, STEP_MINUTES } from '@shared/constants';
-import { checkInOverlaps, checkInStart, eventStatus, eventsOfDay } from '@shared/schedule';
+import { checkInOverlaps, checkInStart, eventStatus, eventsOfDay, matchesFilter } from '@shared/schedule';
 import { formatRange, minToTime } from '@shared/time';
 import type { ScheduleEvent } from '@shared/types';
 import { useCanEdit } from '../../hooks/useCanEdit';
@@ -14,6 +14,7 @@ import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
 import { toast } from '../../ui/Toast';
+import { venueLayout } from '../desktop/gridLayout';
 import { useMobileUi, useMobileVenue } from './mobileUi';
 import { PageTitle } from './parts';
 import { layoutLanes, NEW_EVENT_DURATION } from './slots';
@@ -40,6 +41,24 @@ export function VenueView() {
   const venue = useMobileVenue();
   const setVenueId = useMobileUi((s) => s.setVenueId);
   const canEdit = useCanEdit();
+  const events = useProject((s) => s.events);
+  const filter = useSession((s) => s.filter);
+  const [showAll, setShowAll] = useState(false);
+  const hasActiveFilter = Boolean(filter.grade || filter.venueId || filter.query.trim());
+
+  // 有篩選時只列出有相關賽程的場地（規則與電腦版的細條相同）
+  const visible = useMemo(() => {
+    if (!day || !hasActiveFilter || showAll) return venues;
+    const relevant = eventsOfDay(events, day.id).filter((ev) => matchesFilter(ev, filter));
+    const layout = venueLayout(venues, relevant);
+    return venues.filter((_, i) => !layout[i].collapsed);
+  }, [day, venues, events, filter, hasActiveFilter, showAll]);
+  const hiddenCount = venues.length - visible.length;
+
+  // 目前選的場地被隱藏時，改選第一個顯示的場地
+  useEffect(() => {
+    if (venue && visible.length && !visible.some((v) => v.id === venue.id)) setVenueId(visible[0].id);
+  }, [venue, visible, setVenueId]);
 
   if (!day) return null;
 
@@ -53,12 +72,18 @@ export function VenueView() {
       ) : (
         <>
           <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-label="選擇場地">
-            {venues.map((v) => (
+            {visible.map((v) => (
               <Chip key={v.id} active={v.id === venue?.id} onClick={() => setVenueId(v.id)} className="min-h-11">
                 {v.name}
               </Chip>
             ))}
           </div>
+          {hasActiveFilter && (hiddenCount > 0 || showAll) && (
+            <button type="button" data-testid="venue-hidden-hint" onClick={() => setShowAll((x) => !x)}
+              className="min-h-11 w-full rounded-xl bg-slate-100 px-3 text-left text-sm text-slate-600">
+              {showAll ? '只顯示有符合篩選賽程的場地' : `已隱藏 ${hiddenCount} 個沒有符合篩選賽程的場地，點這裡顯示全部`}
+            </button>
+          )}
           {venue && (
             <>
               {venue.subtitle && <p className="text-sm text-slate-500">{venue.subtitle}</p>}

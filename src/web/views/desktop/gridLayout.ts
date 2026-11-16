@@ -52,3 +52,92 @@ export function columnStyle(minCol: number, span: number, count: number): { left
     width: `calc(${(s / n) * 100}% - 10px)`,
   };
 }
+
+// ---- 場地欄寬：依內容自動分配，剛好填滿畫面 ----
+
+/** 沒有相關賽程的場地縮成細條的寬度（px，約 4 個字寬） */
+export const COLLAPSED_WIDTH = 56;
+/** 一般場地欄的最小寬度（px）；畫面太窄時才會出現水平捲動 */
+export const ACTIVE_MIN_WIDTH = 110;
+/** 賽程最多的場地，寬度最多是一般場地的幾倍 */
+const MAX_WEIGHT = 2;
+
+export interface VenueColumn {
+  venueId: string;
+  /** 縮成細條 */
+  collapsed: boolean;
+  /** 寬度比重（細條為 0，寬度固定） */
+  weight: number;
+  /** 這個場地的相關賽程數 */
+  count: number;
+}
+
+/**
+ * 計算每個場地欄的寬度：
+ *   - 相關賽程（有篩選時 = 符合篩選的；沒篩選時 = 當天全部）數為 0 的場地縮成細條（使用者手動展開的除外）
+ *   - 其他場地依賽程數分配比重：1 筆 = 1，越多越寬，最多 MAX_WEIGHT
+ *   - 全部都沒有相關賽程時，不縮（避免整個畫面都是細條）
+ *   - 橫跨大部分場地的全場活動（開幕、閉幕、頒獎典禮）不列入計算：它們照樣畫出來，但不讓每個場地都展開
+ */
+export function venueLayout(
+  venues: Venue[],
+  relevant: ScheduleEvent[],
+  expanded: ReadonlySet<string> = new Set(),
+): VenueColumn[] {
+  const counts = new Map<string, number>();
+  const wideAt = Math.max(3, Math.ceil(venues.length / 2));
+  for (const ev of relevant) {
+    const ids = new Set(ev.venueIds || []);
+    if (ids.size >= wideAt) continue;
+    for (const id of ids) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  const anyRelevant = venues.some((v) => (counts.get(v.id) ?? 0) > 0);
+  const max = Math.max(1, ...venues.map((v) => counts.get(v.id) ?? 0));
+  return venues.map((v) => {
+    const count = counts.get(v.id) ?? 0;
+    const collapsed = anyRelevant && count === 0 && !expanded.has(v.id);
+    // 1 筆以上：1 ～ MAX_WEIGHT 線性分配；手動展開的空場地 = 1
+    const weight = collapsed ? 0 : count <= 1 || max <= 1 ? 1 : 1 + ((count - 1) / (max - 1)) * (MAX_WEIGHT - 1);
+    return { venueId: v.id, collapsed, weight: Math.round(weight * 100) / 100, count };
+  });
+}
+
+/** grid-template-columns：細條固定寬、其他依比重分配 */
+export function layoutTemplate(cols: VenueColumn[]): string {
+  if (cols.length === 0) return '1fr';
+  return cols.map((c) => (c.collapsed ? `${COLLAPSED_WIDTH}px` : `minmax(0, ${c.weight}fr)`)).join(' ');
+}
+
+/** 整個格狀表的最小寬度（不含時間軸） */
+export function layoutMinWidth(cols: VenueColumn[]): number {
+  return cols.reduce((sum, c) => sum + (c.collapsed ? COLLAPSED_WIDTH : ACTIVE_MIN_WIDTH), 0);
+}
+
+/**
+ * 依欄寬計算方塊的水平位置（CSS calc，與 layoutTemplate 一致）：
+ *   left = 前面細條總寬 + (前面比重 / 總比重) × (100% − 全部細條總寬)
+ */
+export function layoutColumnStyle(cols: VenueColumn[], minCol: number, span: number): { left: string; width: string } {
+  const n = cols.length;
+  if (n === 0) return { left: '5px', width: 'calc(100% - 10px)' };
+  const start = Math.max(0, Math.min(minCol, n - 1));
+  const end = Math.max(start, Math.min(start + Math.max(1, span), n));
+  const totalFixed = cols.reduce((s, c) => s + (c.collapsed ? COLLAPSED_WIDTH : 0), 0);
+  const totalWeight = cols.reduce((s, c) => s + c.weight, 0) || 1;
+  const sum = (from: number, to: number) => {
+    let fixed = 0;
+    let weight = 0;
+    for (let i = from; i < to; i++) {
+      if (cols[i].collapsed) fixed += COLLAPSED_WIDTH;
+      else weight += cols[i].weight;
+    }
+    return { fixed, ratio: weight / totalWeight };
+  };
+  const before = sum(0, start);
+  const inside = sum(start, end);
+  const flex = `(100% - ${totalFixed}px)`;
+  return {
+    left: `calc(${before.fixed}px + ${flex} * ${before.ratio.toFixed(6)} + 5px)`,
+    width: `calc(${inside.fixed}px + ${flex} * ${inside.ratio.toFixed(6)} - 10px)`,
+  };
+}

@@ -12,6 +12,8 @@ export const KEYS = {
   projectId: `${STORAGE_PREFIX}projectId`,
   role: `${STORAGE_PREFIX}role`,
   simMin: `${STORAGE_PREFIX}simMin`,
+  /** 電腦版篩選區是否展開（'1' = 展開） */
+  filterOpen: `${STORAGE_PREFIX}filterOpen`,
   /** 已處理過舊版設定搬移 */
   legacyMigrated: `${STORAGE_PREFIX}legacyMigrated`,
   cache: (projectId: string) => `${STORAGE_PREFIX}cache:${projectId}`,

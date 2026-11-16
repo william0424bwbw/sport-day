@@ -87,9 +87,9 @@ test('導師看不到任何編輯控制項', async ({ page }) => {
   await expect(page.getByRole('button', { name: '管理場地' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /啟用司令台/ })).toHaveCount(0);
 
-  // 連點兩下空白格不會新增
+  // 連點兩下空白格不會新增（導師檢視時空場地 B 縮成細條，改點 A 的空白時段）
   const before = (await readProject(page)).events.length;
-  await page.locator('[data-slot="B@480"]').dblclick();
+  await page.locator('[data-slot="A@480"]').dblclick();
   await page.waitForTimeout(500);
   expect((await readProject(page)).events.length).toBe(before);
 });
@@ -201,10 +201,21 @@ test('篩選時不符合的賽程淡化', async ({ page }) => {
   await page.goto('/?role=staff');
   await openDay(page, /運動會正式賽/);
   await expect(page.getByTestId('grid-event-ev-1')).toHaveAttribute('data-filter', 'none');
+  // 篩選區預設收合，點「篩選」展開
+  await expect(page.getByPlaceholder('老師姓名、職務或項目')).toHaveCount(0);
+  await page.getByTestId('filter-toggle').click();
   await page.getByPlaceholder('老師姓名、職務或項目').fill('100M');
   await expect(page.getByTestId('grid-event-ev-1')).toHaveAttribute('data-filter', 'match');
   await expect(page.getByTestId('grid-event-ev-2')).toHaveAttribute('data-filter', 'dim');
   await expect(page.getByTestId('grid-event-ev-2')).toHaveClass(/opacity-25/);
+
+  // 收合後仍顯示目前的條件，可以個別移除
+  await page.getByTestId('filter-toggle').click();
+  await expect(page.getByPlaceholder('老師姓名、職務或項目')).toHaveCount(0);
+  const summary = page.getByTestId('filter-summary');
+  await expect(summary).toContainText('搜尋「100M」');
+  await summary.getByRole('button', { name: '移除篩選：搜尋「100M」' }).click();
+  await expect(page.getByTestId('grid-event-ev-2')).toHaveAttribute('data-filter', 'none');
 });
 
 test('時間控制：模擬時間可前後調整並顯示現在時間線', async ({ page }) => {
@@ -217,4 +228,35 @@ test('時間控制：模擬時間可前後調整並顯示現在時間線', async
   await expect(label).not.toHaveText(start ?? '');
   await expect(page.getByTestId('now-line')).toBeVisible();
   await expect(page.getByTestId('now-line')).toContainText((await label.textContent()) ?? '');
+});
+
+test('沒有相關賽程的場地縮成細條，點一下展開；全場活動照樣顯示', async ({ page }) => {
+  // 檢視者（工作人員）才會縮；管理者沒篩選時全部展開，見下一個測試
+  // d2：ev-1 在 A；ev-2 橫跨 A、B、司令台（全場活動，不讓每個場地都展開）
+  await page.goto('/?role=staff');
+  await openDay(page, /運動會正式賽/);
+  await expect(page.getByTestId('venue-header-A')).not.toHaveAttribute('data-collapsed', 'true');
+  await expect(page.getByTestId('venue-header-B')).toHaveAttribute('data-collapsed', 'true');
+  await expect(page.getByTestId('venue-header-S')).toHaveAttribute('data-collapsed', 'true');
+  await expect(page.getByTestId('grid-event-ev-2')).toBeVisible();
+
+  // 細條很窄、A 填滿其餘寬度，整個表格不需要水平捲動
+  const scroll = page.getByTestId('timeline-scroll');
+  expect(await scroll.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const a = await page.getByTestId('venue-header-A').boundingBox();
+  const b = await page.getByTestId('venue-header-B').boundingBox();
+  expect(a!.width).toBeGreaterThan(b!.width * 5);
+
+  await page.getByTestId('venue-header-B').click();
+  await expect(page.getByTestId('venue-header-B')).not.toHaveAttribute('data-collapsed', 'true');
+  await page.getByRole('button', { name: /收合 B/ }).click();
+  await expect(page.getByTestId('venue-header-B')).toHaveAttribute('data-collapsed', 'true');
+});
+
+test('管理者沒有篩選時，空場地不縮（方便拖曳新增）；有篩選時才縮', async ({ page }) => {
+  await adminOnD2(page);
+  await expect(page.getByTestId('venue-header-B')).not.toHaveAttribute('data-collapsed', 'true');
+  await page.getByTestId('filter-toggle').click();
+  await page.getByPlaceholder('老師姓名、職務或項目').fill('100M');
+  await expect(page.getByTestId('venue-header-B')).toHaveAttribute('data-collapsed', 'true');
 });

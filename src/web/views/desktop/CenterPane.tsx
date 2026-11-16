@@ -4,7 +4,6 @@ import { useRef } from 'react';
 import { eventsOfDay } from '@shared/schedule';
 import { minToTime } from '@shared/time';
 import type { Day } from '@shared/types';
-import { FilterBar } from '../../components/filters/FilterBar';
 import { CommandDeck } from '../../components/manage/CommandDeck';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useNowMin } from '../../hooks/useNowMin';
@@ -14,6 +13,7 @@ import { cn } from '../../ui/cn';
 import { toast } from '../../ui/Toast';
 import { TimeControls } from './TimeControls';
 import { TimelineGrid } from './TimelineGrid';
+import { DesktopFilter } from './DesktopFilter';
 import { useGridDrag } from './useGridDrag';
 
 export interface CenterPaneProps {
@@ -122,10 +122,8 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
         )}
       </div>
 
-      {/* 篩選列（導師：年級；工作人員／管理者：人員搜尋） */}
-      <div className="bg-white/95 border-b border-slate-200 px-4 py-1.5 shrink-0">
-        <FilterBar layout="horizontal" />
-      </div>
+      {/* 篩選列：預設收合成一行，點「篩選」展開 */}
+      <DesktopFilter />
 
       {day.commandDeckEnabled && (
         <div className="shrink-0 z-20">
@@ -139,6 +137,7 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
         </div>
       ) : (
         <TimelineGrid
+          key={day.id}
           scrollRef={scrollRef}
           canvasRef={canvasRef}
           venues={venues}

@@ -5,7 +5,7 @@ import { minToTime } from '@shared/time';
 import type { ScheduleEvent } from '@shared/types';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
-import { columnStyle, minToY, SLOT_HEIGHT } from './gridLayout';
+import { minToY, SLOT_HEIGHT } from './gridLayout';
 
 export type ResizeEdge = 'top' | 'bottom';
 
@@ -14,9 +14,10 @@ export interface GridEventBlockProps {
   /** 畫面上的時間與欄位（拖曳中為預覽值） */
   startMin: number;
   endMin: number;
-  minCol: number;
+  /** 跨幾個場地欄（顯示「橫跨」標示用） */
   span: number;
-  columnCount: number;
+  /** 水平位置（由 layoutColumnStyle 依欄寬計算） */
+  pos: { left: string; width: string };
   nowMin: number;
   /** 顯示用場地代號（例如 A~B~S） */
   venueLabel: string;
@@ -36,9 +37,8 @@ export interface GridEventBlockProps {
 const hasNumber = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 export function GridEventBlock(props: GridEventBlockProps) {
-  const { event: ev, startMin, endMin, minCol, span, columnCount, nowMin, selected, filterState, canEdit, dragging } = props;
+  const { event: ev, startMin, endMin, span, pos, nowMin, selected, filterState, canEdit, dragging } = props;
   const theme = eventColor(ev.color);
-  const pos = columnStyle(minCol, span, columnCount);
 
   const startIdx = Math.max(0, Math.round((startMin - DAY_START_MIN) / STEP_MINUTES));
   const durationSlots = Math.max(1, Math.round((endMin - startMin) / STEP_MINUTES));

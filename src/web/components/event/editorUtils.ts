@@ -1,4 +1,4 @@
-// 賽程表單的純函式（草稿檢查、場地與器材切換），可在 node 環境測試
+// 賽程表單的純函式（草稿檢查、場地與器材切換、清單排序），可在 node 環境測試
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import type { ScheduleEvent } from '@shared/types';
 
@@ -44,4 +44,16 @@ export function addItem(list: string[], raw: string): string[] {
   const item = raw.trim();
   if (!item || list.includes(item)) return list;
   return [...list, item];
+}
+
+/** 調整清單順序：把 from 位置的項目移到 to 位置（索引超出範圍或相同時回傳原清單） */
+export function moveItem<T>(list: readonly T[], from: number, to: number): T[] {
+  const n = list.length;
+  if (from === to || from < 0 || to < 0 || from >= n || to >= n || !Number.isInteger(from) || !Number.isInteger(to)) {
+    return list as T[];
+  }
+  const next = list.slice();
+  const [item] = next.splice(from, 1);
+  next.splice(to, 0, item as T);
+  return next;
 }

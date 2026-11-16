@@ -84,7 +84,16 @@ export function useGridDrag(opts: GridDragOptions) {
     if (!canvas) return { min: DAY_START_MIN, col: 0, inside: false };
     const r = canvas.getBoundingClientRect();
     const min = DAY_START_MIN + ((y - r.top) / SLOT_HEIGHT) * STEP_MINUTES;
-    const col = Math.floor((x - r.left) / (r.width / n));
+    // 欄寬不一定相等（細條、依賽程數分配），用實際欄位的位置判斷
+    const colEls = canvas.querySelectorAll<HTMLElement>('[data-venue-id]');
+    let col = Math.floor((x - r.left) / (r.width / n));
+    if (colEls.length === n) {
+      col = x < r.left ? -1 : n;
+      colEls.forEach((el, i) => {
+        const b = el.getBoundingClientRect();
+        if (x >= b.left && x < b.right) col = i;
+      });
+    }
     // 也要在捲動區可見範圍內才算放在格狀表上
     const scroll = optsRef.current.scrollRef.current?.getBoundingClientRect();
     const inView = !scroll || (x >= scroll.left && x <= scroll.right && y >= scroll.top && y <= scroll.bottom);
