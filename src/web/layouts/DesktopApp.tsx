@@ -5,6 +5,8 @@ import { EventEditorModal } from '../components/event/EventEditorModal';
 import { useCurrentDay } from '../hooks/useCurrentDay';
 import { useProject } from '../stores/project';
 import { useSession } from '../stores/session';
+import { GradeScheduleView } from '../features/gradeSchedule/GradeScheduleView';
+import { useGradeView } from '../features/gradeSchedule/useGradeView';
 import { CenterPane } from '../views/desktop/CenterPane';
 import { DaySidebar } from '../views/desktop/DaySidebar';
 import { DesktopHeader } from '../views/desktop/DesktopHeader';
@@ -27,6 +29,8 @@ export function DesktopApp() {
   const selectEvent = useSession((s) => s.selectEvent);
   const selectedDateId = useProject((s) => s.events.find((e) => e.id === selectedId)?.dateId ?? null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const view = useGradeView((s) => s.desktopView);
+  const setCurrentDay = useSession((s) => s.setCurrentDay);
 
   // 切換比賽日時，關閉不屬於這一天的細節面板（與舊版 selectDate 相同）
   useEffect(() => {
@@ -40,6 +44,19 @@ export function DesktopApp() {
       <style>{LIVE_PULSE_CSS}</style>
       <DesktopHeader />
       <div className="flex-1 flex min-h-0 overflow-hidden">
+        {view === 'grade' ? (
+          <main className="flex-1 min-w-0 overflow-y-auto select-text" data-testid="desktop-grade">
+            <GradeScheduleView
+              className="mx-auto max-w-3xl px-6 py-5"
+              onPick={(ev) => {
+                // 切到該賽程的比賽日，右側細節面板才會顯示；回到時間表時也停在這一天
+                setCurrentDay(ev.dateId);
+                selectEvent(ev.id);
+              }}
+            />
+          </main>
+        ) : (
+          <>
         <DaySidebar />
         {day ? (
           <CenterPane day={day} onOpenEditor={setEditingId} />
@@ -47,6 +64,8 @@ export function DesktopApp() {
           <main className="flex-1 flex items-center justify-center text-sm text-slate-500">
             {loaded ? '尚未建立比賽日，請由左側「管理」新增。' : '載入賽程中…'}
           </main>
+        )}
+          </>
         )}
         {showInspector && selectedId && (
           <InspectorPanel eventId={selectedId} onClose={() => selectEvent(null)} onEdit={() => setEditingId(selectedId)} />

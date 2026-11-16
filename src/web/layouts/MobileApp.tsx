@@ -1,6 +1,6 @@
 // I6：手機版排版（今日、賽程、場地時間軸、設定、底部導覽）
 // 寬度 < 1024px 使用；所有功能（含管理者功能）都要能在手機上操作（docs/mobile-ux.md）
-import { CalendarClock, ListOrdered, MapPin, Plus, Settings } from 'lucide-react';
+import { CalendarClock, GraduationCap, ListOrdered, MapPin, Plus, Settings } from 'lucide-react';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { DayPicker } from '../components/common/DayPicker';
 import { SyncBadge } from '../components/common/SyncBadge';
@@ -11,6 +11,7 @@ import { useProject } from '../stores/project';
 import { useSession } from '../stores/session';
 import { cn } from '../ui/cn';
 import { AgendaView } from '../views/mobile/AgendaView';
+import { GradeView } from '../views/mobile/GradeView';
 import { MobileOverlays } from '../views/mobile/MobileOverlays';
 import { useMobileUi, useMobileVenue } from '../views/mobile/mobileUi';
 import { SettingsView } from '../views/mobile/SettingsView';
@@ -20,6 +21,7 @@ import { VenueView } from '../views/mobile/VenueView';
 
 const TABS = [
   { to: '/', label: '今日', icon: CalendarClock },
+  { to: '/grade', label: '年級', icon: GraduationCap },
   { to: '/agenda', label: '賽程', icon: ListOrdered },
   { to: '/venue', label: '場地', icon: MapPin },
   { to: '/settings', label: '設定', icon: Settings },
@@ -32,15 +34,17 @@ export function MobileApp() {
   const loaded = useProject((s) => s.loaded);
   const hasDays = useProject((s) => s.dates.length > 0);
   const onSettings = pathname === '/settings';
+  // 年級賽程跨好幾天，不需要選比賽日
+  const onGrade = pathname === '/grade';
   // 管理者的「新增賽程」浮動按鈕（設定頁不需要）
-  const showFab = canEdit && hasDays && !onSettings;
+  const showFab = canEdit && hasDays && !onSettings && !onGrade;
 
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-safe backdrop-blur">
         <div className="flex min-h-14 items-center gap-2 px-3 py-1.5">
           <div className="min-w-0 flex-1">
-            <DayPicker layout="chips" />
+            {onGrade ? <span className="px-1 text-sm font-semibold text-slate-500">依年級查詢所有比賽日</span> : <DayPicker layout="chips" />}
           </div>
           <div className="shrink-0">
             <SyncBadge onClick={() => navigate({ pathname: '/settings', search })} />
@@ -62,6 +66,7 @@ export function MobileApp() {
         ) : (
           <Routes>
             <Route index element={<TodayView />} />
+            <Route path="grade" element={<GradeView />} />
             <Route path="agenda" element={<AgendaView />} />
             <Route path="venue" element={<VenueView />} />
             <Route path="settings" element={<SettingsView />} />
@@ -76,7 +81,7 @@ export function MobileApp() {
         aria-label="主選單"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-safe backdrop-blur"
       >
-        <ul className="mx-auto grid max-w-2xl grid-cols-4">
+        <ul className="mx-auto grid max-w-2xl grid-cols-5">
           {TABS.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <NavLink

@@ -14,6 +14,11 @@ export const KEYS = {
   simMin: `${STORAGE_PREFIX}simMin`,
   /** 電腦版篩選區是否展開（'1' = 展開） */
   filterOpen: `${STORAGE_PREFIX}filterOpen`,
+  /** 年級賽程：上次選的受眾、範圍 */
+  gradeAudience: `${STORAGE_PREFIX}gradeAudience`,
+  gradeRange: `${STORAGE_PREFIX}gradeRange`,
+  /** 電腦版目前的畫面：'grid' 時間表、'grade' 年級賽程 */
+  desktopView: `${STORAGE_PREFIX}desktopView`,
   /** 已處理過舊版設定搬移 */
   legacyMigrated: `${STORAGE_PREFIX}legacyMigrated`,
   cache: (projectId: string) => `${STORAGE_PREFIX}cache:${projectId}`,

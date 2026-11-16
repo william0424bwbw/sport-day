@@ -1,0 +1,146 @@
+// 年級賽程：選受眾 → 選範圍 → 依日期分組的直式清單（手機「年級」分頁、電腦版「年級賽程」共用）
+// 欄位依「顯示設定」決定（受眾、場地、檢錄）；點一筆開啟賽程細節。
+import { CalendarDays, Clock, MapPin } from 'lucide-react';
+import { audiencesOf } from '@shared/blocks';
+import { checkInStart } from '@shared/schedule';
+import { ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
+import type { ScheduleEvent } from '@shared/types';
+import { formatRange, minToTime } from '@shared/time';
+import { venueNames } from '../../components/common/labels';
+import { useAudienceLabel } from '../../hooks/useAudienceLabel';
+import { useVisibility } from '../../hooks/useVisibility';
+import { useProject } from '../../stores/project';
+import { Chip } from '../../ui/Chip';
+import { cn } from '../../ui/cn';
+import { eventColor } from '../../ui/eventColors';
+import { useGradeView } from './useGradeView';
+
+export function GradeScheduleView({ onPick, className }: { onPick: (ev: ScheduleEvent) => void; className?: string }) {
+  const dates = useProject((s) => s.dates);
+  const events = useProject((s) => s.events);
+  const audiences = audiencesOf(useProject((s) => s.settings));
+  const { audienceId: savedAudience, range: savedRange, setAudience, setRange } = useGradeView();
+
+  // 存過的選擇已被刪除（受眾積木或分類改了）時，當作沒選
+  const audience = audiences.find((a) => a.id === savedAudience) ?? null;
+  const ranges = rangeOptions(dates);
+  const range = ranges.includes(savedRange) ? savedRange : ALL_RANGE;
+  const groups = audience ? gradeSchedule(dates, events, audience.id, range) : [];
+  const total = groups.reduce((n, g) => n + g.events.length, 0);
+
+  return (
+    <div className={cn('space-y-4', className)} data-testid="grade-schedule">
+      <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div>
+          <h2 className="mb-1.5 text-sm font-semibold text-slate-700">選擇年級（受眾）</h2>
+          <div role="group" aria-label="選擇受眾" className="flex flex-wrap gap-1.5" data-testid="grade-audiences">
+            {audiences.map((a) => (
+              <Chip key={a.id} className="min-h-10" active={audience?.id === a.id} onClick={() => setAudience(a.id)}>
+                {a.label}
+              </Chip>
+            ))}
+          </div>
+        </div>
+        {ranges.length > 1 && (
+          <div>
+            <h2 className="mb-1.5 text-sm font-semibold text-slate-700">範圍</h2>
+            <div role="group" aria-label="選擇範圍" className="flex flex-wrap gap-1.5" data-testid="grade-ranges">
+              {ranges.map((r) => (
+                <Chip key={r} className="min-h-10" active={range === r} onClick={() => setRange(r)}>
+                  {r}
+                </Chip>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {!audience ? (
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+          先在上方選一個年級，就會依日期列出所有相關賽程
+        </p>
+      ) : groups.length === 0 ? (
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500" data-testid="grade-empty">
+          {range === ALL_RANGE ? `沒有${audience.label}的賽程` : `「${range}」沒有${audience.label}的賽程`}
+        </p>
+      ) : (
+        <>
+          <p className="text-sm text-slate-500" data-testid="grade-summary">
+            {audience.label}・{range}：{groups.length} 天、共 {total} 項
+          </p>
+          {groups.map(({ day, events: list }) => (
+            <section key={day.id} className="min-w-0" data-testid="grade-day" aria-label={day.label}>
+              <h3 className="sticky top-14 z-10 -mx-1 mb-1.5 flex items-center gap-2 bg-slate-50/95 px-1 py-1.5 backdrop-blur lg:top-0">
+                <CalendarDays className="size-4 shrink-0 text-blue-600" aria-hidden />
+                <span className="text-base font-bold text-slate-900">{day.label}</span>
+                {day.category && (
+                  <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-xs font-bold text-slate-600">{day.category}</span>
+                )}
+                <span className="ml-auto text-xs text-slate-500">{list.length} 項</span>
+              </h3>
+              <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+                {list.map((ev) => (
+                  <li key={ev.id}>
+                    <GradeRow event={ev} onClick={() => onPick(ev)} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+const MANY_VENUES = 4;
+
+function GradeRow({ event, onClick }: { event: ScheduleEvent; onClick: () => void }) {
+  const venues = useProject((s) => s.venues);
+  const audience = useAudienceLabel(event);
+  const show = useVisibility();
+  const color = eventColor(event.color);
+  // 4 個場地以上（例如全校典禮）縮成「全場（7 處）」，完整場地在細節裡看
+  const all = venueNames(event, venues);
+  const names = all.length >= MANY_VENUES ? `全場（${all.length} 處）` : all.join('、');
+  const hasCheckIn = checkInStart(event) < event.startMin;
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-testid="grade-row"
+      className="flex w-full min-w-0 items-start gap-3 px-3 py-2.5 text-left hover:bg-slate-50 active:bg-slate-100"
+    >
+      <span className={cn('mt-0.5 shrink-0 rounded-md px-1.5 py-0.5 font-mono text-sm font-bold tabular-nums', color.badge)}>
+        {formatRange(event.startMin, event.endMin)}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold leading-snug break-words text-slate-900">
+          {event.title || '未命名賽程'}
+          {show.audience && audience && (
+            <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">
+              {audience}
+            </span>
+          )}
+        </span>
+        {((show.venues && names) || (show.checkIn && hasCheckIn)) && (
+          <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-slate-600">
+            {show.venues && names && (
+              <span className="inline-flex items-center gap-1">
+                <MapPin className="size-3.5 shrink-0" aria-hidden />
+                {names}
+              </span>
+            )}
+            {show.checkIn && hasCheckIn && (
+              <span className="inline-flex items-center gap-1">
+                <Clock className="size-3.5 shrink-0" aria-hidden />
+                檢錄 {minToTime(checkInStart(event))}
+              </span>
+            )}
+          </span>
+        )}
+      </span>
+    </button>
+  );
+}

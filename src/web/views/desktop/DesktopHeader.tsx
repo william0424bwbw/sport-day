@@ -1,5 +1,5 @@
 // 電腦版頂部列：標題、同步狀態、角色切換、雲端同步／場地管理／細流表／JSON 匯出匯入
-import { CalendarRange, ClipboardList, Cloud, Download, Eye, FileSpreadsheet, MapPin, SlidersHorizontal, Upload } from 'lucide-react';
+import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, SlidersHorizontal, Upload } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { Role } from '@shared/types';
 import { SyncBadge } from '../../components/common/SyncBadge';
@@ -12,6 +12,12 @@ import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { Modal } from '../../ui/Modal';
 import { useVisibility } from '../../hooks/useVisibility';
+import { useGradeView, type DesktopView } from '../../features/gradeSchedule/useGradeView';
+
+const VIEWS: { id: DesktopView; label: string; icon: ReactNode }[] = [
+  { id: 'grid', label: '時間表', icon: <LayoutGrid className="size-3.5" /> },
+  { id: 'grade', label: '年級賽程', icon: <GraduationCap className="size-3.5" /> },
+];
 
 const ROLES: { id: Role; label: string; hint: string; icon: ReactNode }[] = [
   { id: 'admin', label: '管理者', hint: '（編輯）', icon: <SlidersHorizontal className="size-3.5" /> },
@@ -29,6 +35,8 @@ export function DesktopHeader() {
   const canEdit = useCanEdit();
   const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
+  const view = useGradeView((s) => s.desktopView);
+  const setView = useGradeView((s) => s.setDesktopView);
 
   return (
     <header className="bg-white border-b border-slate-200 px-5 py-2.5 flex items-center justify-between gap-3 shrink-0 z-30 shadow-sm">
@@ -43,6 +51,26 @@ export function DesktopHeader() {
           </div>
           <p className="text-[11px] text-slate-500 hidden xl:block">單一資料源 × 多視角權限 × 雙向磁吸與雲端即時同步</p>
         </div>
+      </div>
+
+      {/* 畫面切換：時間表／年級賽程 */}
+      <div className="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200/80 shrink-0" role="group" aria-label="切換畫面">
+        {VIEWS.map((v) => (
+          <button
+            key={v.id}
+            type="button"
+            data-testid={`view-${v.id}`}
+            aria-pressed={view === v.id}
+            onClick={() => setView(v.id)}
+            className={cn(
+              'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all',
+              view === v.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-600 hover:text-slate-900',
+            )}
+          >
+            {v.icon}
+            <span>{v.label}</span>
+          </button>
+        ))}
       </div>
 
       {/* 角色視角切換 */}
