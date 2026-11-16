@@ -36,7 +36,6 @@ export interface TimelineGridProps {
   /** 本日賽程 */
   dayEvents: ScheduleEvent[];
   filter: SessionStore['filter'];
-  showCrew: boolean;
   canEdit: boolean;
   selectedId: string | null;
   nowMin: number;
@@ -219,7 +218,6 @@ export function TimelineGrid(props: TimelineGridProps) {
                   selected={ev.id === props.selectedId}
                   filterState={hasActiveFilter ? (matched ? 'match' : 'dim') : 'none'}
                   checkInWarn={checkInOverlaps(allEvents, shown)}
-                  showCrew={props.showCrew}
                   canEdit={canEdit}
                   dragging={Boolean(p)}
                   onSelect={() => {

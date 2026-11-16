@@ -25,7 +25,6 @@ export interface CenterPaneProps {
 export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
   const venues = useProject((s) => s.venues);
   const events = useProject((s) => s.events);
-  const role = useSession((s) => s.role);
   const filter = useSession((s) => s.filter);
   const selectedId = useSession((s) => s.selectedEventId);
   const selectEvent = useSession((s) => s.selectEvent);
@@ -144,7 +143,6 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
           allEvents={events}
           dayEvents={dayEvents}
           filter={filter}
-          showCrew={role !== 'teacher'}
           canEdit={canEdit}
           selectedId={selectedId}
           nowMin={nowMin}

@@ -1,5 +1,5 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
-import { Blocks, Clock, History, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { Blocks, Clock, Eye, History, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
@@ -18,6 +18,7 @@ import { CONNECTION_DOT, CONNECTION_LABEL, ROLE_OPTIONS, formatVersion } from '.
 import { BlocksManager } from './BlocksManager';
 import { Segmented } from './Segmented';
 import { VersionHistory } from './VersionHistory';
+import { VisibilitySettings } from './VisibilitySettings';
 
 function Card({ title, icon, children, testId }: { title: string; icon: ReactNode; children: ReactNode; testId?: string }) {
   return (
@@ -276,6 +277,12 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
       {canEdit && (
         <Card title="積木管理" testId="blocks-manager" icon={<Blocks className="size-5 text-blue-600" aria-hidden />}>
           <BlocksManager />
+        </Card>
+      )}
+
+      {canEdit && (
+        <Card title="顯示設定" testId="visibility-settings" icon={<Eye className="size-5 text-blue-600" aria-hidden />}>
+          <VisibilitySettings />
         </Card>
       )}
 

@@ -11,10 +11,12 @@ import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
 import { PageTitle, Section } from './parts';
+import { useVisibility } from '../../hooks/useVisibility';
 
 export function SettingsView() {
   const canEdit = useCanEdit();
   const role = useSession((s) => s.role);
+  const show = useVisibility();
   const [rundownOpen, setRundownOpen] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -24,15 +26,19 @@ export function SettingsView() {
       <Section title="一般">
         <SettingsPanel />
       </Section>
-      {role !== 'teacher' && (
+      {(role !== 'teacher' || show.rundown) && (
         <Section title="細流表輸出 / JSON 匯出入" testId="export-section">
           <div className="grid grid-cols-1 gap-2">
-            <Button block icon={<FileSpreadsheet className="size-4" />} onClick={() => setRundownOpen(true)}>
-              細流表（列印 / CSV）
-            </Button>
-            <Button block icon={<Download className="size-4" />} onClick={exportBackup}>
-              匯出 JSON 備份
-            </Button>
+            {show.rundown && (
+              <Button block icon={<FileSpreadsheet className="size-4" />} onClick={() => setRundownOpen(true)}>
+                細流表（列印 / CSV）
+              </Button>
+            )}
+            {role !== 'teacher' && (
+              <Button block icon={<Download className="size-4" />} onClick={exportBackup}>
+                匯出 JSON 備份
+              </Button>
+            )}
             {canEdit && (
               <>
                 <Button block icon={<Upload className="size-4" />} onClick={() => importRef.current?.click()}>

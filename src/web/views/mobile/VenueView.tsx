@@ -19,6 +19,7 @@ import { useMobileUi, useMobileVenue } from './mobileUi';
 import { PageTitle } from './parts';
 import { layoutLanes, NEW_EVENT_DURATION } from './slots';
 import { useTimelineDrag, type DragPreview } from './useTimelineDrag';
+import { useVisibility } from '../../hooks/useVisibility';
 
 /** 每分鐘幾 px（與舊版相近：10 分鐘 = 20px） */
 const PX_PER_MIN = 2;
@@ -238,6 +239,7 @@ function TimelineBlock({
 }) {
   const color = eventColor(ev.color);
   const ci = checkInStart(ev);
+  const show = useVisibility();
   const height = Math.max(STEP_MINUTES * PX_PER_MIN, (ev.endMin - ev.startMin) * PX_PER_MIN);
   const left = `calc(${(lane / lanes) * 100}% + 2px)`;
   const width = `calc(${100 / lanes}% - 4px)`;
@@ -252,8 +254,8 @@ function TimelineBlock({
 
   return (
     <>
-      {/* 檢錄緩衝區 */}
-      {ci < ev.startMin && (
+      {/* 檢錄緩衝區（依顯示設定） */}
+      {show.checkIn && ci < ev.startMin && (
         <div
           className={cn(
             'pointer-events-none absolute rounded-t-md border border-b-0 border-dashed',

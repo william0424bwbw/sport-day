@@ -7,6 +7,7 @@ import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
 import { minToY, SLOT_HEIGHT } from './gridLayout';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
+import { useVisibility } from '../../hooks/useVisibility';
 
 export type ResizeEdge = 'top' | 'bottom';
 
@@ -27,7 +28,6 @@ export interface GridEventBlockProps {
   filterState: 'none' | 'match' | 'dim';
   checkInWarn: boolean;
   /** 顯示公差／志工人數（導師視角不顯示，與舊版相同） */
-  showCrew: boolean;
   canEdit: boolean;
   dragging: boolean;
   onSelect: () => void;
@@ -40,6 +40,7 @@ const hasNumber = (v: unknown): v is number => typeof v === 'number' && Number.i
 export function GridEventBlock(props: GridEventBlockProps) {
   const { event: ev, startMin, endMin, span, pos, nowMin, selected, filterState, canEdit, dragging } = props;
   const audience = useAudienceLabel(ev);
+  const show = useVisibility();
   const theme = eventColor(ev.color);
 
   const startIdx = Math.max(0, Math.round((startMin - DAY_START_MIN) / STEP_MINUTES));
@@ -76,7 +77,7 @@ export function GridEventBlock(props: GridEventBlockProps) {
 
   return (
     <>
-      {hasCheckIn && (
+      {show.checkIn && hasCheckIn && (
         <div
           data-testid={`grid-checkin-${ev.id}`}
           title={
@@ -171,7 +172,7 @@ export function GridEventBlock(props: GridEventBlockProps) {
               {completed && <span className="px-1 rounded text-[9px] font-bold bg-slate-600 text-white">已結束</span>}
             </div>
             <div className="flex items-center gap-1 shrink-0">
-              {hasAttachments && (
+              {show.attachments && hasAttachments && (
                 <span className="px-1 rounded bg-white/80 text-[9px] font-bold text-blue-700 border border-blue-200" title="附有道次表或選手名單">
                   📎道次表
                 </span>
@@ -181,14 +182,14 @@ export function GridEventBlock(props: GridEventBlockProps) {
           </div>
           <div className="text-sm font-extrabold leading-snug tracking-wide line-clamp-2 mt-0.5 break-all">
             {ev.title}
-            {audience && <span className="ml-1 rounded bg-white/70 px-1 text-[10px] font-bold text-indigo-700">{audience}</span>}
+            {show.audience && audience && <span className="ml-1 rounded bg-white/70 px-1 text-[10px] font-bold text-indigo-700">{audience}</span>}
           </div>
         </div>
 
         {height >= 52 && (
           <div className="text-[11px] opacity-85 truncate pt-1 border-t border-black/10 flex items-center justify-between gap-1">
-            <span className="truncate font-medium">{refSummary ? `裁判：${refSummary}` : '點擊查看詳細配置'}</span>
-            {props.showCrew && (students > 0 || volunteers > 0) && (
+            <span className="truncate font-medium">{show.referees && refSummary ? `裁判：${refSummary}` : '點擊查看詳細配置'}</span>
+            {show.crew && (students > 0 || volunteers > 0) && (
               <span className="font-bold shrink-0">
                 公差{students}/志{volunteers}
               </span>

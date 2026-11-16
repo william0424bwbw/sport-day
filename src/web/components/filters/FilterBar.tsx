@@ -10,6 +10,7 @@ import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
 import { SelectField } from '../../ui/Field';
+import { useVisibility } from '../../hooks/useVisibility';
 
 export interface FilterBarProps {
   /** horizontal：電腦版單列；stacked：手機篩選面板 */
@@ -25,6 +26,7 @@ export function FilterBar({ layout = 'horizontal' }: FilterBarProps) {
   const clearFilter = useSession((s) => s.clearFilter);
   const venues = useProject((s) => s.venues);
   const audiences = audiencesOf(useProject((s) => s.settings));
+  const show = useVisibility();
   const events = useProject((s) => s.events);
   const day = useCurrentDay();
   const uid = useId();
@@ -80,7 +82,8 @@ export function FilterBar({ layout = 'horizontal' }: FilterBarProps) {
     </div>
   );
 
-  const peopleChips = people.length > 0 && (
+  // 看不到裁判分工的身分，不列出裁判姓名
+  const peopleChips = show.referees && people.length > 0 && (
     <div role="group" aria-label="常見人員" className={cn('flex gap-1.5', stacked ? 'flex-wrap' : 'min-w-0 overflow-x-auto pb-1')}>
       {people.map((name) => (
         <Chip key={name} className={chipCls} active={q === name} onClick={() => setFilter({ query: q === name ? '' : name })}>

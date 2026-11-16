@@ -13,10 +13,12 @@ import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { PageTitle, Section } from './parts';
+import { useVisibility } from '../../hooks/useVisibility';
 
 /** 「12 分鐘後檢錄」「檢錄中，5 分鐘後開始」 */
-function checkInText(ev: ScheduleEvent, nowMin: number): string {
-  const ci = checkInStart(ev);
+function checkInText(ev: ScheduleEvent, nowMin: number, showCheckIn = true): string {
+  // 看不到檢錄時間的身分：只顯示開始時間
+  const ci = showCheckIn ? checkInStart(ev) : ev.startMin;
   const untilCheckIn = Math.ceil(ci - nowMin);
   if (ci < ev.startMin && untilCheckIn > 0) return `${minToTime(ci)} 檢錄（${untilCheckIn} 分鐘後）`;
   const untilStart = Math.ceil(ev.startMin - nowMin);
@@ -25,6 +27,7 @@ function checkInText(ev: ScheduleEvent, nowMin: number): string {
 }
 
 export function TodayView() {
+  const show = useVisibility();
   const day = useCurrentDay();
   const events = useProject((s) => s.events);
   const nowMin = useNowMin();
@@ -70,7 +73,7 @@ export function TodayView() {
         ) : (
           next.map((ev) => (
             <div key={ev.id} className="space-y-2">
-              <p className="text-sm font-bold text-amber-700">{checkInText(ev, nowMin)}</p>
+              <p className="text-sm font-bold text-amber-700">{checkInText(ev, nowMin, show.checkIn)}</p>
               <EventCard event={ev} variant="full" onClick={() => selectEvent(ev.id)} />
               {canEdit && <LiveControls eventId={ev.id} size="large" />}
             </div>

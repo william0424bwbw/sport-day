@@ -11,6 +11,7 @@ import { useCanEdit } from '../../hooks/useCanEdit';
 import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { Modal } from '../../ui/Modal';
+import { useVisibility } from '../../hooks/useVisibility';
 
 const ROLES: { id: Role; label: string; hint: string; icon: ReactNode }[] = [
   { id: 'admin', label: '管理者', hint: '（編輯）', icon: <SlidersHorizontal className="size-3.5" /> },
@@ -22,6 +23,7 @@ const toolBtn = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl border text-
 
 export function DesktopHeader() {
   const role = useSession((s) => s.role);
+  const show = useVisibility();
   const setRole = useSession((s) => s.setRole);
   const clearFilter = useSession((s) => s.clearFilter);
   const canEdit = useCanEdit();
@@ -91,7 +93,7 @@ export function DesktopHeader() {
             <span>管理場地</span>
           </button>
         )}
-        {role !== 'teacher' && (
+        {show.rundown && (
           <button
             type="button"
             onClick={() => setDialog('rundown')}
@@ -132,7 +134,7 @@ export function DesktopHeader() {
       <Modal open={dialog === 'settings'} onClose={() => setDialog(null)} title="雲端同步與設定" width="lg">
         <SettingsPanel />
       </Modal>
-      <Modal open={dialog === 'rundown' && role !== 'teacher'} onClose={() => setDialog(null)} title="賽務工作細流表" width="2xl">
+      <Modal open={dialog === 'rundown' && show.rundown} onClose={() => setDialog(null)} title="賽務工作細流表" width="2xl">
         <RundownPanel />
       </Modal>
       <Modal open={dialog === 'venues' && canEdit} onClose={() => setDialog(null)} title="管理場地" width="lg">

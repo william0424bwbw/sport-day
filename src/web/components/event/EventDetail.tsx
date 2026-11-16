@@ -19,6 +19,7 @@ import { STATUS_CLASS, STATUS_LABEL, venueNames } from '../common/labels';
 import { AttachmentList } from './Attachments';
 import { LiveControls } from './LiveControls';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
+import { useVisibility } from '../../hooks/useVisibility';
 
 export interface EventDetailProps {
   eventId: string;
@@ -48,11 +49,11 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const ev = useProject((s) => s.events.find((e) => e.id === eventId));
   const events = useProject((s) => s.events);
   const venues = useProject((s) => s.venues);
-  const role = useSession((s) => s.role);
   const canEdit = useCanEdit();
   const isDesktop = useIsDesktop();
   const nowMin = useNowMin();
   const audience = useAudienceLabel(ev);
+  const visibility = useVisibility();
 
   if (!ev) {
     return (
@@ -67,8 +68,8 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const ciStart = checkInStart(ev);
   const hasCheckIn = ciStart < ev.startMin;
   const overlap = checkInOverlaps(events, ev);
-  // 舊版：志工、公差、器材在導師視角自動隱藏
-  const showStaffInfo = role !== 'teacher';
+  // 依「設定 → 顯示設定」決定各身分看得到的欄位（管理者全部看得到）
+  const show = visibility;
   const referees = (ev.referees || []).filter((r) => (r.role || '').trim() || (r.name || '').trim());
 
   const duplicate = () => {
@@ -103,7 +104,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
           </div>
           <h2 className="mt-1.5 text-lg font-bold leading-snug break-words">
             {ev.title || '未命名賽程'}
-            {audience && <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">{audience}</span>}
+            {show.audience && audience && <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">{audience}</span>}
           </h2>
         </div>
       )}
@@ -131,17 +132,21 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
         <dt className="font-semibold text-slate-500">比賽時間</dt>
         <dd className="font-mono tabular-nums">{formatRange(ev.startMin, ev.endMin)}</dd>
-        <dt className="font-semibold text-slate-500">檢錄</dt>
-        <dd>
-          {hasCheckIn ? (
-            <span className="font-mono tabular-nums">
-              {formatRange(ciStart, ev.startMin)}
-              <span className="ml-1 font-sans text-slate-500">（提早 {ev.checkInOffsetMin} 分）</span>
-            </span>
-          ) : (
-            '無'
-          )}
-        </dd>
+        {show.checkIn && (
+          <>
+            <dt className="font-semibold text-slate-500">檢錄</dt>
+            <dd>
+              {hasCheckIn ? (
+                <span className="font-mono tabular-nums">
+                  {formatRange(ciStart, ev.startMin)}
+                  <span className="ml-1 font-sans text-slate-500">（提早 {ev.checkInOffsetMin} 分）</span>
+                </span>
+              ) : (
+                '無'
+              )}
+            </dd>
+          </>
+        )}
         {(ev.actualStartMin || ev.actualEndMin) && (
           <>
             <dt className="font-semibold text-slate-500">實際時間</dt>
@@ -150,19 +155,24 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
             </dd>
           </>
         )}
-        <dt className="font-semibold text-slate-500">場地</dt>
-        <dd className="min-w-0 break-words">{venueNames(ev, venues).join('、') || '—'}</dd>
+        {show.venues && (
+          <>
+            <dt className="font-semibold text-slate-500">場地</dt>
+            <dd className="min-w-0 break-words">{venueNames(ev, venues).join('、') || '—'}</dd>
+          </>
+        )}
         <dt className="font-semibold text-slate-500">磁吸連動</dt>
         <dd>{ev.linkPrev ? '與前一項目連動' : '不連動'}</dd>
       </dl>
 
-      {overlap && (
+      {show.checkIn && overlap && (
         <div role="alert" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
           <span>檢錄時段與同場地的前一項賽程重疊，請提醒選手在場邊等候或調整檢錄時間。</span>
         </div>
       )}
 
+      {show.referees && (
       <Section title="裁判">
         {referees.length ? (
           <ul className="space-y-1">
@@ -177,9 +187,9 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
           <p className="text-slate-400">尚未登錄裁判名單</p>
         )}
       </Section>
+      )}
 
-      {showStaffInfo && (
-        <>
+      {show.equipment && (
           <Section title="器材">
             {ev.equipment.length ? (
               <ul className="list-inside list-disc space-y-0.5">
@@ -191,6 +201,8 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
               <p className="text-slate-400">本項目無需額外搬運器材</p>
             )}
           </Section>
+      )}
+      {show.crew && (
           <Section title="志工與公差">
             <p>
               志工 {ev.volunteerCount || 0} 人：{ev.volunteerTask || '無特殊任務'}
@@ -199,16 +211,19 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
               公差學生 {ev.studentCount || 0} 人：{ev.studentTask || '無特殊任務'}
             </p>
           </Section>
-        </>
       )}
 
-      <Section title="道次備註">
-        {ev.laneNote ? <p className="whitespace-pre-wrap break-words">{ev.laneNote}</p> : <p className="text-slate-400">無</p>}
-      </Section>
+      {show.laneNote && (
+        <Section title="道次備註">
+          {ev.laneNote ? <p className="whitespace-pre-wrap break-words">{ev.laneNote}</p> : <p className="text-slate-400">無</p>}
+        </Section>
+      )}
 
-      <Section title="道次表／選手名單">
-        <AttachmentList attachments={ev.attachments || []} titlePrefix={ev.title} />
-      </Section>
+      {show.attachments && (
+        <Section title="道次表／選手名單">
+          <AttachmentList attachments={ev.attachments || []} titlePrefix={ev.title} />
+        </Section>
+      )}
     </div>
   );
 }

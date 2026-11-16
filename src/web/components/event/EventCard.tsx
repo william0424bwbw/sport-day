@@ -11,6 +11,7 @@ import { eventColor } from '../../ui/eventColors';
 import { STATUS_CLASS, STATUS_LABEL, refereeSummary, venueNames } from '../common/labels';
 import { LiveControls } from './LiveControls';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
+import { useVisibility } from '../../hooks/useVisibility';
 
 export interface EventCardProps {
   event: ScheduleEvent;
@@ -30,6 +31,7 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
   const nowMin = useNowMin();
   const venues = useProject((s) => s.venues);
   const audience = useAudienceLabel(event);
+  const show = useVisibility();
   const events = useProject((s) => s.events);
   const canEdit = useCanEdit();
   const color = eventColor(event.color);
@@ -48,10 +50,10 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
       </div>
       <div className="mt-1.5 text-base font-bold leading-snug break-words">
         {event.title || '未命名賽程'}
-        {audience && <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">{audience}</span>}
+        {show.audience && audience && <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">{audience}</span>}
       </div>
       <div className="mt-1 space-y-0.5 text-sm text-slate-600">
-        {hasCheckIn && (
+        {show.checkIn && hasCheckIn && (
           <div className={cn('flex items-center gap-1', checkInOverlaps(events, event) && 'text-amber-700')}>
             <Clock className="size-3.5 shrink-0" />
             <span>
@@ -59,13 +61,13 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
             </span>
           </div>
         )}
-        {names && (
+        {show.venues && names && (
           <div className="flex items-center gap-1 min-w-0">
             <MapPin className="size-3.5 shrink-0" />
             <span className="truncate">{names}</span>
           </div>
         )}
-        {refereeSummary(event) && (
+        {show.referees && refereeSummary(event) && (
           <div className="flex items-start gap-1 min-w-0">
             <Users className="mt-0.5 size-3.5 shrink-0" />
             <span className="line-clamp-2">{refereeSummary(event)}</span>
@@ -78,7 +80,7 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
       <span className="shrink-0 font-mono text-sm font-bold tabular-nums">{formatRange(event.startMin, event.endMin)}</span>
       <span className="min-w-0 flex-1 truncate font-semibold">
         {event.title || '未命名賽程'}
-        {audience && <span className="ml-1.5 text-xs font-bold text-indigo-700">{audience}</span>}
+        {show.audience && audience && <span className="ml-1.5 text-xs font-bold text-indigo-700">{audience}</span>}
       </span>
       <span className={cn('shrink-0 rounded-md px-1.5 py-0.5 text-xs font-bold', STATUS_CLASS[status])}>{STATUS_LABEL[status]}</span>
     </div>
