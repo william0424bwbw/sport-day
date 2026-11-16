@@ -4,6 +4,7 @@
 
 import { DAY_END_MIN, DAY_START_MIN, GRADE_BLOCKS, STEP_MINUTES } from './constants';
 import type { GradeId } from './constants';
+import { audienceMatches, hasAudience } from './blocks';
 import { clampToDay } from './time';
 import type { Day, EventStatus, Referee, ScheduleEvent } from './types';
 
@@ -410,6 +411,8 @@ export function liveAndNext(
  * 不認得的年級 id 一律 true。
  */
 function matchesGrade(ev: ScheduleEvent, gradeId: string): boolean {
+  // 管理者勾選過受眾（或自動勾選過）的賽程：以勾選為準
+  if (hasAudience(ev)) return audienceMatches(ev.audienceIds, gradeId);
   const g = GRADE_BLOCKS.find((x) => x.id === gradeId);
   if (!g) return true;
   const text = `${ev.title || ''} ${ev.laneNote || ''}`;
@@ -430,7 +433,7 @@ export function eventGrades(ev: ScheduleEvent): GradeId[] {
  */
 export function matchesFilter(
   ev: ScheduleEvent,
-  filter: { grade?: GradeId | null; venueId?: string | null; query?: string },
+  filter: { grade?: GradeId | string | null; venueId?: string | null; query?: string },
 ): boolean {
   if (filter.grade && !matchesGrade(ev, filter.grade)) return false;
   if (filter.venueId && !(ev.venueIds || []).includes(filter.venueId)) return false;

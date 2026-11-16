@@ -78,6 +78,8 @@ export interface ScheduleEvent {
   attachments: Attachment[];
   actualStartMin?: number | null;
   actualEndMin?: number | null;
+  /** 受眾積木 id（可多選；空陣列 = 所有人；沒有這個欄位 = 依標題判斷，見 shared/blocks.ts） */
+  audienceIds?: string[];
   [extra: string]: unknown;
 }
 
@@ -85,6 +87,12 @@ export interface ScheduleEvent {
 export interface ProjectSettings {
   /** 聯絡窗口，例如「體育組 楊合萍老師」 */
   contact?: string;
+  /** 受眾積木（依顯示順序）；沒有時用預設的一～六年級、特教班、全校 */
+  audiences?: { id: string; label: string }[];
+  /** 裁判職務積木 */
+  refereeRoles?: string[];
+  /** 常用器材積木 */
+  equipmentPresets?: string[];
   [extra: string]: unknown;
 }
 

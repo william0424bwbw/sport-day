@@ -15,6 +15,7 @@ import {
   setEventTime,
 } from '@shared/schedule';
 import type { CommandSlot, Day, ProjectData, ScheduleEvent, Venue } from '@shared/types';
+import { audiencesOf, guessAudienceIds, hasAudience } from '@shared/blocks';
 import type { ProjectStore } from './contracts';
 import { currentClockMin, useSession } from './session';
 
@@ -71,6 +72,28 @@ export const useProject = create<ProjectStore>((set, get) => {
 
     // ---- 專案設定 ----
     updateSettings: (patch) => commit({ settings: { ...get().settings, ...patch } }),
+    removeAudience: (audienceId) => {
+      const { settings, events } = get();
+      commit({
+        settings: { ...settings, audiences: audiencesOf(settings).filter((a) => a.id !== audienceId) },
+        events: events.map((e) =>
+          hasAudience(e) && e.audienceIds.includes(audienceId)
+            ? { ...e, audienceIds: e.audienceIds.filter((id) => id !== audienceId) }
+            : e,
+        ),
+      });
+    },
+    applyGuessedAudiences: () => {
+      const { events } = get();
+      let n = 0;
+      const next = events.map((e) => {
+        if (hasAudience(e)) return e;
+        n++;
+        return { ...e, audienceIds: guessAudienceIds(e.title) };
+      });
+      if (n) commit({ events: next });
+      return n;
+    },
 
     // ---- 賽程 ----
     addEvent: (init) => {

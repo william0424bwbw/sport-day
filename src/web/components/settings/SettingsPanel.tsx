@@ -1,5 +1,5 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
-import { Clock, History, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { Blocks, Clock, History, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
@@ -15,6 +15,8 @@ import { confirmDialog } from '../../ui/ConfirmDialog';
 import { TextField, Toggle } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
 import { CONNECTION_DOT, CONNECTION_LABEL, ROLE_OPTIONS, formatVersion } from '../common/labels';
+import { BlocksManager } from './BlocksManager';
+import { Segmented } from './Segmented';
 import { VersionHistory } from './VersionHistory';
 
 function Card({ title, icon, children, testId }: { title: string; icon: ReactNode; children: ReactNode; testId?: string }) {
@@ -26,39 +28,6 @@ function Card({ title, icon, children, testId }: { title: string; icon: ReactNod
       </h3>
       {children}
     </section>
-  );
-}
-
-/** 分段切換（角色、時鐘模式） */
-function Segmented<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: T;
-  options: readonly { id: T; label: string }[];
-  onChange: (v: T) => void;
-}) {
-  return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-slate-100 p-1">
-      {options.map((o) => (
-        <button
-          key={o.id}
-          type="button"
-          role="radio"
-          aria-checked={value === o.id}
-          onClick={() => onChange(o.id)}
-          className={cn(
-            'min-h-11 rounded-lg px-2 text-sm font-semibold transition-colors',
-            value === o.id ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600 hover:text-slate-900',
-          )}
-        >
-          {o.label}
-        </button>
-      ))}
-    </div>
   );
 }
 
@@ -303,6 +272,12 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
       <Card title="同步狀態" icon={<RefreshCw className="size-5 text-blue-600" aria-hidden />}>
         <SyncDetails />
       </Card>
+
+      {canEdit && (
+        <Card title="積木管理" testId="blocks-manager" icon={<Blocks className="size-5 text-blue-600" aria-hidden />}>
+          <BlocksManager />
+        </Card>
+      )}
 
       {canEdit && (
         <Card title="版本紀錄" testId="version-history" icon={<History className="size-5 text-blue-600" aria-hidden />}>

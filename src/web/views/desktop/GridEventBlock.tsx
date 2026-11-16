@@ -6,6 +6,7 @@ import type { ScheduleEvent } from '@shared/types';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
 import { minToY, SLOT_HEIGHT } from './gridLayout';
+import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 
 export type ResizeEdge = 'top' | 'bottom';
 
@@ -38,6 +39,7 @@ const hasNumber = (v: unknown): v is number => typeof v === 'number' && Number.i
 
 export function GridEventBlock(props: GridEventBlockProps) {
   const { event: ev, startMin, endMin, span, pos, nowMin, selected, filterState, canEdit, dragging } = props;
+  const audience = useAudienceLabel(ev);
   const theme = eventColor(ev.color);
 
   const startIdx = Math.max(0, Math.round((startMin - DAY_START_MIN) / STEP_MINUTES));
@@ -177,7 +179,10 @@ export function GridEventBlock(props: GridEventBlockProps) {
               {span > 1 && <span className="text-[10px] font-extrabold opacity-75">橫跨 {props.venueLabel} 區</span>}
             </div>
           </div>
-          <div className="text-sm font-extrabold leading-snug tracking-wide line-clamp-2 mt-0.5 break-all">{ev.title}</div>
+          <div className="text-sm font-extrabold leading-snug tracking-wide line-clamp-2 mt-0.5 break-all">
+            {ev.title}
+            {audience && <span className="ml-1 rounded bg-white/70 px-1 text-[10px] font-bold text-indigo-700">{audience}</span>}
+          </div>
         </div>
 
         {height >= 52 && (

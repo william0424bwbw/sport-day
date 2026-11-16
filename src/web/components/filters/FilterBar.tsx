@@ -1,7 +1,7 @@
 // I5：篩選列（年級晶片、場地、人員搜尋），讀寫 useSession().filter
 import { Search, X } from 'lucide-react';
 import { useId, useMemo } from 'react';
-import { GRADE_BLOCKS } from '@shared/constants';
+import { audiencesOf } from '@shared/blocks';
 import { peopleOfDay } from '@shared/schedule';
 import { useCurrentDay } from '../../hooks/useCurrentDay';
 import { useProject } from '../../stores/project';
@@ -24,6 +24,7 @@ export function FilterBar({ layout = 'horizontal' }: FilterBarProps) {
   const setFilter = useSession((s) => s.setFilter);
   const clearFilter = useSession((s) => s.clearFilter);
   const venues = useProject((s) => s.venues);
+  const audiences = audiencesOf(useProject((s) => s.settings));
   const events = useProject((s) => s.events);
   const day = useCurrentDay();
   const uid = useId();
@@ -39,7 +40,7 @@ export function FilterBar({ layout = 'horizontal' }: FilterBarProps) {
 
   const gradeChips = (
     <div role="group" aria-labelledby={`${uid}-grade`} className="flex flex-wrap gap-1.5">
-      {GRADE_BLOCKS.map((g) => (
+      {audiences.map((g) => (
         <Chip key={g.id} className={chipCls} active={filter.grade === g.id}
           onClick={() => setFilter({ grade: filter.grade === g.id ? null : g.id })}>
           {g.label}
@@ -99,7 +100,7 @@ export function FilterBar({ layout = 'horizontal' }: FilterBarProps) {
     return (
       <div className="space-y-4">
         <section>
-          <h3 id={`${uid}-grade`} className="mb-1.5 text-sm font-semibold text-slate-700">年級</h3>
+          <h3 id={`${uid}-grade`} className="mb-1.5 text-sm font-semibold text-slate-700">受眾</h3>
           {gradeChips}
         </section>
         {venueSelect}
@@ -116,7 +117,7 @@ export function FilterBar({ layout = 'horizontal' }: FilterBarProps) {
     <div className="space-y-2">
       <div className="flex flex-wrap items-end gap-3">
         <div className="min-w-0">
-          <span id={`${uid}-grade`} className="mb-1 block text-sm font-semibold text-slate-700">年級</span>
+          <span id={`${uid}-grade`} className="mb-1 block text-sm font-semibold text-slate-700">受眾</span>
           {gradeChips}
         </div>
         {venueSelect}

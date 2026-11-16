@@ -1,8 +1,9 @@
 // I5：新增／編輯賽程表單（手機全螢幕、電腦對話框）
 // 編輯草稿，按「儲存」才寫入 store；取消則捨棄
-import { Check, Plus, X } from 'lucide-react';
+import { Check, Plus, Star, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { COLOR_OPTIONS, EQUIPMENT_PRESETS, REFEREE_ROLE_PRESETS } from '@shared/constants';
+import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, hasAudience, refereeRolesOf } from '@shared/blocks';
+import { COLOR_OPTIONS } from '@shared/constants';
 import { createEvent } from '@shared/schedule';
 import type { Attachment, Referee, ScheduleEvent } from '@shared/types';
 import { useProject } from '../../stores/project';
@@ -40,12 +41,15 @@ function initialDraft(eventId: string | undefined, init: EventEditorModalProps['
   const { events, dates, venues } = useProject.getState();
   if (eventId) {
     const ev = events.find((e) => e.id === eventId);
-    return ev ? structuredClone(ev) : null;
+    if (!ev) return null;
+    const draft = structuredClone(ev);
+    return { ...draft, audienceIds: hasAudience(ev) ? [...ev.audienceIds] : guessAudienceIds(ev.title) };
   }
   const currentDayId = useSession.getState().currentDayId;
   const dateId = init?.dateId ?? (dates.find((d) => d.id === currentDayId) ?? dates[0])?.id ?? '';
   const venueIds = init?.venueIds?.length ? init.venueIds : venues[0] ? [venues[0].id] : [];
-  return createEvent({ title: '', ...init, dateId, venueIds, startMin: init?.startMin ?? 540 }, 'draft');
+  const created = createEvent({ title: '', ...init, dateId, venueIds, startMin: init?.startMin ?? 540 }, 'draft');
+  return { ...created, audienceIds: init?.audienceIds ?? guessAudienceIds(created.title) };
 }
 
 function Group({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
@@ -64,7 +68,14 @@ function Group({ title, children, hint }: { title: string; children: ReactNode; 
 function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps) {
   const dates = useProject((s) => s.dates);
   const venues = useProject((s) => s.venues);
+  const settings = useProject((s) => s.settings);
+  const audiences = audiencesOf(settings);
+  const roleBlocks = refereeRolesOf(settings);
+  const equipmentBlocks = equipmentPresetsOf(settings);
   const [draft, setDraft] = useState<EventDraft | null>(() => initialDraft(eventId, init));
+  // 新增賽程時，還沒手動點過受眾前，依標題自動建議
+  const [audienceTouched, setAudienceTouched] = useState(!!eventId);
+  const audienceLabelId = `${useId()}-audience`;
   const [error, setError] = useState<string | null>(null);
   const [customEq, setCustomEq] = useState('');
   const uid = useId();
@@ -107,6 +118,8 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
       volunteerCount: Math.max(0, Math.round(draft.volunteerCount || 0)),
       studentCount: Math.max(0, Math.round(draft.studentCount || 0)),
       checkInOffsetMin: Math.max(0, Math.round(draft.checkInOffsetMin)),
+      // 一律存成陣列：之後以勾選為準，不再依標題判斷
+      audienceIds: (draft.audienceIds ?? []).filter((id) => audiences.some((a) => a.id === id)),
     };
     // 不使用草稿的 id：新增時由 store 產生，編輯時以 eventId 為準
     const { id: _draftId, ...fields } = data;
@@ -131,7 +144,22 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
     onClose();
   };
 
-  const presetSet = new Set<string>(EQUIPMENT_PRESETS);
+  const presetSet = new Set<string>(equipmentBlocks);
+  const roleSet = new Set<string>(roleBlocks);
+  const draftAudience = draft.audienceIds ?? [];
+  /** 把自訂器材／職務存成積木，之後其他賽程可以直接點 */
+  const saveEquipmentBlock = (eq: string) => {
+    const v = eq.trim();
+    if (!v || presetSet.has(v)) return;
+    useProject.getState().updateSettings({ equipmentPresets: [...equipmentBlocks, v] });
+    toast(`已存成常用器材：${v}`, 'success');
+  };
+  const saveRoleBlock = (role: string) => {
+    const v = role.trim();
+    if (!v || roleSet.has(v)) return;
+    useProject.getState().updateSettings({ refereeRoles: [...roleBlocks, v] });
+    toast(`已存成常用職務：${v}`, 'success');
+  };
 
   return (
     <Modal
@@ -156,7 +184,30 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
         onSubmit={(e) => e.preventDefault()}
       >
         <Group title="基本資料">
-          <TextField label="標題" value={draft.title} placeholder="例如：三年級 60M 決賽" onChange={(e) => patch({ title: e.target.value })} />
+          <TextField label="標題" value={draft.title} placeholder="例如：60M 預賽"
+            onChange={(e) => patch(audienceTouched ? { title: e.target.value } : { title: e.target.value, audienceIds: guessAudienceIds(e.target.value) })} />
+          <div>
+            <FieldLabel>
+              <span id={audienceLabelId}>受眾</span>
+              <span className="ml-2 text-xs font-normal text-slate-400">可多選；都不選 = 所有人都看得到</span>
+            </FieldLabel>
+            <div role="group" aria-labelledby={audienceLabelId} className="flex flex-wrap gap-2" data-testid="audience-chips">
+              {audiences.map((a) => (
+                <Chip key={a.id} className="min-h-11" active={draftAudience.includes(a.id)}
+                  onClick={() => {
+                    setAudienceTouched(true);
+                    patch({ audienceIds: toggleItem(draftAudience, a.id) });
+                  }}>
+                  {a.label}
+                </Chip>
+              ))}
+            </div>
+            <p className="mt-1.5 text-sm text-slate-600" data-testid="audience-summary">
+              {draftAudience.length
+                ? <>顯示為：<strong className="text-slate-900">{formatAudiences(draftAudience, audiences)}</strong></>
+                : '未指定：所有年級都看得到'}
+            </p>
+          </div>
           <div>
             <FieldLabel>
               <span id={colorLabelId}>顏色</span>
@@ -229,7 +280,7 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
 
         <Group title="裁判">
           <datalist id={roleListId}>
-            {REFEREE_ROLE_PRESETS.map((r) => (
+            {roleBlocks.map((r) => (
               <option key={r} value={r} />
             ))}
           </datalist>
@@ -252,18 +303,26 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
                   className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 sm:flex-1" />
               </div>
             )}
-            renderActions={(_, idx) => (
+            renderActions={(r, idx) => (
+              <>
+              {(r.role ?? '').trim() && !roleSet.has((r.role ?? '').trim()) && (
+                <IconButton label={`把「${(r.role ?? '').trim()}」存成常用職務`} className="shrink-0 hover:text-amber-600"
+                  onClick={() => saveRoleBlock(r.role ?? '')}>
+                  <Star className="size-4" />
+                </IconButton>
+              )}
               <IconButton label={`移除裁判 ${idx + 1}`} className="shrink-0 hover:text-rose-600"
                 onClick={() => patch({ referees: draft.referees.filter((_, i) => i !== idx) })}>
                 <X className="size-4" />
               </IconButton>
+              </>
             )}
           />
           <div className="flex flex-wrap gap-2">
             <Button size="md" icon={<Plus className="size-4" />} onClick={() => patch({ referees: [...draft.referees, { role: '', name: '' }] })}>
               新增裁判
             </Button>
-            {REFEREE_ROLE_PRESETS.map((role) => (
+            {roleBlocks.map((role) => (
               <Chip key={role} className="min-h-11" aria-label={`新增 ${role}`}
                 onClick={() => patch({ referees: [...draft.referees, { role, name: '' }] })}>
                 + {role}
@@ -274,7 +333,7 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
 
         <Group title="器材">
           <div className="flex flex-wrap gap-2">
-            {EQUIPMENT_PRESETS.map((eq) => (
+            {equipmentBlocks.map((eq) => (
               <Chip key={eq} className="min-h-11 whitespace-normal text-left" active={draft.equipment.includes(eq)}
                 onClick={() => patch({ equipment: toggleItem(draft.equipment, eq) })}>
                 {eq}
@@ -313,14 +372,22 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
                 renderItem={(eq) => (
                   <span className="block break-words text-sm">
                     {eq}
-                    {!presetSet.has(eq) && <span className="ml-1.5 text-xs text-slate-400">自訂</span>}
+                    {!presetSet.has(eq) && <span className="ml-1.5 text-xs text-slate-400">自訂（點 ☆ 存成常用）</span>}
                   </span>
                 )}
                 renderActions={(eq) => (
-                  <IconButton label={`移除器材 ${eq}`} className="shrink-0 hover:text-rose-600"
-                    onClick={() => patch({ equipment: draft.equipment.filter((x) => x !== eq) })}>
-                    <X className="size-4" />
-                  </IconButton>
+                  <>
+                    {!presetSet.has(eq) && (
+                      <IconButton label={`把「${eq}」存成常用器材`} className="shrink-0 hover:text-amber-600"
+                        onClick={() => saveEquipmentBlock(eq)}>
+                        <Star className="size-4" />
+                      </IconButton>
+                    )}
+                    <IconButton label={`移除器材 ${eq}`} className="shrink-0 hover:text-rose-600"
+                      onClick={() => patch({ equipment: draft.equipment.filter((x) => x !== eq) })}>
+                      <X className="size-4" />
+                    </IconButton>
+                  </>
                 )}
               />
             </div>

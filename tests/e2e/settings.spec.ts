@@ -58,8 +58,8 @@ test('版本紀錄：管理者可以還原到之前的版本，還原後雲端�
   await card.getByRole('button', { name: '查看版本紀錄' }).click();
   const list = card.getByTestId('version-list');
   await expect(list.getByRole('listitem').first()).toContainText('目前版本', { timeout: 15_000 });
-  // 第二筆是版本 A：還原
-  await list.getByRole('listitem').nth(1).getByRole('button', { name: '還原' }).click();
+  // 找到版本 A（${original.events.length} 筆賽程）還原；管理者載入時可能先自動勾選受眾而多一個版本，所以不依位置找
+  await list.getByRole('listitem').filter({ hasText: `${original.events.length} 筆賽程` }).first().getByRole('button', { name: '還原' }).click();
   await expect(page.getByTestId('restore-summary')).toContainText(`${original.events.length} 筆賽程`);
   await page.getByRole('button', { name: '還原', exact: true }).last().click();
   await expect.poll(async () => (await readProject(page)).events.length, { timeout: 10_000 }).toBe(original.events.length);

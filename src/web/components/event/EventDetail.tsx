@@ -18,6 +18,7 @@ import { toast } from '../../ui/Toast';
 import { STATUS_CLASS, STATUS_LABEL, venueNames } from '../common/labels';
 import { AttachmentList } from './Attachments';
 import { LiveControls } from './LiveControls';
+import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 
 export interface EventDetailProps {
   eventId: string;
@@ -51,6 +52,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const canEdit = useCanEdit();
   const isDesktop = useIsDesktop();
   const nowMin = useNowMin();
+  const audience = useAudienceLabel(ev);
 
   if (!ev) {
     return (
@@ -99,7 +101,10 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
             </span>
             <span className={cn('rounded-md px-1.5 py-0.5 text-xs font-bold', STATUS_CLASS[status])}>{STATUS_LABEL[status]}</span>
           </div>
-          <h2 className="mt-1.5 text-lg font-bold leading-snug break-words">{ev.title || '未命名賽程'}</h2>
+          <h2 className="mt-1.5 text-lg font-bold leading-snug break-words">
+            {ev.title || '未命名賽程'}
+            {audience && <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">{audience}</span>}
+          </h2>
         </div>
       )}
 

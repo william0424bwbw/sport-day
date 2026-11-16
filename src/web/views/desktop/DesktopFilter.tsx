@@ -2,7 +2,7 @@
 // 避免擋住下方的時間 × 場地格狀表。展開／收合狀態記在這台電腦（localStorage）。
 import { ChevronDown, ChevronUp, SlidersHorizontal, X } from 'lucide-react';
 import { useState } from 'react';
-import { GRADE_BLOCKS } from '@shared/constants';
+import { audiencesOf } from '@shared/blocks';
 import { FilterBar } from '../../components/filters/FilterBar';
 import { KEYS, readString, writeString } from '../../services/storage';
 import { useProject } from '../../stores/project';
@@ -15,9 +15,10 @@ function useActiveFilters() {
   const filter = useSession((s) => s.filter);
   const setFilter = useSession((s) => s.setFilter);
   const venues = useProject((s) => s.venues);
+  const audiences = audiencesOf(useProject((s) => s.settings));
   const items: { key: string; label: string; clear: () => void }[] = [];
   if (filter.grade) {
-    const g = GRADE_BLOCKS.find((x) => x.id === filter.grade);
+    const g = audiences.find((x) => x.id === filter.grade);
     items.push({ key: 'grade', label: g?.label ?? filter.grade, clear: () => setFilter({ grade: null }) });
   }
   if (filter.venueId) {
@@ -59,7 +60,7 @@ export function DesktopFilter() {
         {!open && (
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto" data-testid="filter-summary">
             {active.length === 0 ? (
-              <span className="text-xs text-slate-400">年級、場地、人員搜尋</span>
+              <span className="text-xs text-slate-400">受眾、場地、人員搜尋</span>
             ) : (
               <>
                 {active.map((f) => (

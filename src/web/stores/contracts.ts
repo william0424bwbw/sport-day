@@ -1,7 +1,6 @@
 // 前端 store 的介面合約（UI 元件只依賴這裡定義的 API）
 // 實作：src/web/stores/project.ts、session.ts，同步：src/web/services/*
 
-import type { GradeId } from '@shared/constants';
 import type { CommandSlot, Day, ProjectData, ProjectSettings, Role, ScheduleEvent, Venue } from '@shared/types';
 
 /** 雲端連線狀態 */
@@ -32,6 +31,10 @@ export interface ProjectStore extends ProjectData {
 
   // ---- 專案設定（聯絡窗口等） ----
   updateSettings(patch: Partial<ProjectSettings>): void;
+  /** 刪除受眾積木，並從所有賽程移除這個受眾 */
+  removeAudience(audienceId: string): void;
+  /** 還沒設定受眾的賽程，依標題自動勾選；回傳處理了幾筆 */
+  applyGuessedAudiences(): number;
 
   // ---- 賽程 ----
   addEvent(init: Partial<ScheduleEvent> & { dateId: string; venueIds: string[]; startMin: number }): string;
@@ -77,7 +80,8 @@ export interface SessionStore {
   adminToken: string;
   currentDayId: string | null;
   selectedEventId: string | null;
-  filter: { grade: GradeId | null; venueId: string | null; query: string };
+  /** grade = 受眾積木 id（一年級…、全校，或管理者自訂的受眾） */
+  filter: { grade: string | null; venueId: string | null; query: string };
   clock: ClockState;
   sync: SyncStatus;
 
