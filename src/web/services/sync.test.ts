@@ -184,9 +184,12 @@ describe('延遲寫入', () => {
     expect(server.count('GET', GET_P)).toBe(fullGets);
     expect(t.useProject.getState().events[0].title).toBe('本機');
 
+    // 3. 上傳時雲端已是別人的版本：不覆蓋（409），本機修改另存，改顯示雲端最新版本
     server.releasePuts();
     await flush();
-    expect(server.project?.events[0].title).toBe('本機');
+    expect(server.project?.events[0].title).toBe('別人');
+    expect(server.rejected).toHaveLength(1);
+    expect(t.useProject.getState().events[0].title).toBe('別人');
     expect(t.useSession.getState().sync.pending).toBe(false);
     stop();
   });
@@ -238,6 +241,53 @@ describe('延遲寫入', () => {
     await flush();
     expect(t.useSession.getState().sync.pending).toBe(false);
     expect(t.useSession.getState().sync.error).toContain('資料格式錯誤');
+    stop();
+  });
+
+  it('存檔時帶上這台裝置看到的雲端版本', async () => {
+    server.project = project(7, [ev('a')]);
+    const t = await setup({ role: 'admin', token: 'secret' });
+    const stop = t.startSync();
+    await flush();
+    t.useProject.getState().updateEvent('a', { title: '改名' });
+    await vi.advanceTimersByTimeAsync(800);
+    await flush();
+    const put = server.calls.find((c) => c.method === 'PUT');
+    expect(put?.base).toBe('7');
+    expect(server.project?.events[0].title).toBe('改名');
+    stop();
+  });
+
+  it('其他裝置先存檔：不覆蓋雲端，改載入最新版本並提醒', async () => {
+    server.project = project(7, [ev('a')]);
+    const t = await setup({ role: 'admin', token: 'secret' });
+    const stop = t.startSync();
+    await flush();
+    // 另一台裝置把雲端改成版本 8（這台還沒收到通知）
+    server.project = project(8, [ev('a', { title: '別人的修改' })]);
+    t.useProject.getState().updateEvent('a', { title: '我的修改' });
+    await vi.advanceTimersByTimeAsync(800);
+    await flush();
+    expect(server.project?.events[0].title).toBe('別人的修改'); // 雲端沒被蓋掉
+    expect(server.rejected).toHaveLength(1); // 我的修改另存起來
+    expect(t.toast).toHaveBeenCalledWith(expect.stringContaining('版本紀錄'), 'error');
+    expect(t.useProject.getState().events[0].title).toBe('別人的修改');
+    expect(t.useSession.getState().sync.pending).toBe(false);
+    stop();
+  });
+
+  it('離線時的修改：重新整理後雲端已被別人改過 → 不覆蓋，另存並載入最新版本', async () => {
+    server.project = project(9, [ev('a', { title: '別人的修改' })]);
+    const t = await setup({
+      role: 'admin',
+      token: 'secret',
+      cache: { ...project(7, [ev('a', { title: '離線修改' })]), pending: true },
+    });
+    const stop = t.startSync();
+    await flush();
+    expect(server.project?.events[0].title).toBe('別人的修改');
+    expect(server.rejected).toHaveLength(1);
+    expect(t.useProject.getState().events[0].title).toBe('別人的修改');
     stop();
   });
 

@@ -41,6 +41,10 @@ try {
   console.log('▶ 準備獨立的本機測試資料庫');
   rmSync(PERSIST, { recursive: true, force: true });
   wrangler(['d1', 'migrations', 'apply', 'sport-day-db', '--local', '--persist-to', PERSIST]);
+  // 模擬「啟用版本紀錄之前就有的資料」（給版本紀錄 initial 測試用）
+  wrangler(['d1', 'execute', 'sport-day-db', '--local', '--persist-to', PERSIST, '--command',
+    "INSERT INTO projects (id, updated_at) VALUES ('t-legacy', 1000); " +
+    "INSERT INTO venues (project_id, id, sort_order, name) VALUES ('t-legacy', 'v-old', 0, '啟用前的場地');"]);
 
   console.log('▶ 啟動 wrangler dev');
   dev = spawn(process.execPath, [wranglerBin, 'dev', '--port', String(PORT), '--persist-to', PERSIST,

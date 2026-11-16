@@ -21,7 +21,13 @@ export interface ProjectRecord {
 }
 
 // ---------- 寫入 ----------
-// ?1 = projectId，?2 = 整份 JSON 字串
+// ?1 = projectId，?2 = 整份 JSON 字串，?3 = 新版本號，?4 = 裝置看到的版本號（null = 雲端還沒有這個專案），
+// ?5 = 1 時檢查版本（0 = 不檢查，例如舊版前端或匯入腳本）
+// 版本檢查放在同一個 batch（交易）的第一條：版本不符時違反 write_guard 的 CHECK，整批回復
+const GUARD_SQL = `INSERT INTO write_guard (ok)
+   SELECT CASE WHEN ?5 = 0 OR (SELECT updated_at FROM projects WHERE id = ?1) IS ?4 THEN 1 ELSE 0 END`;
+const GUARD_CLEAR_SQL = `DELETE FROM write_guard`;
+
 const WRITE_SQL = [
   // settings（聯絡窗口等）：PUT 內容沒有 settings 時保留原值，
   // 避免還在用舊版快取的裝置存檔時把管理者設定清空
@@ -113,19 +119,238 @@ const WRITE_SQL = [
     WHERE e.type = 'object' AND a.type = 'object'`,
 ];
 
-export async function writeProject(db: D1Database, projectId: string, body: ProjectDataParsed): Promise<number> {
-  const updatedAt = Date.now();
+/** 存檔被拒絕：雲端版本和裝置看到的不一樣（其他裝置剛存過） */
+export class VersionConflictError extends Error {
+  constructor() {
+    super('version_conflict');
+    this.name = 'VersionConflictError';
+  }
+}
+
+/** 整份賽程 JSON（寫入資料表與版本紀錄用的格式） */
+function toPayload(body: ProjectDataParsed): string {
   // 其他頂層屬性（例如 currentDateId）屬於裝置畫面狀態，不寫入資料庫（與原本行為相同）
-  const payload = JSON.stringify({
+  return JSON.stringify({
     venues: body.venues ?? [],
     dates: body.dates ?? [],
     events: body.events,
     ...(body.settings ? { settings: body.settings } : {}),
   });
-  const args: (string | number)[] = [projectId, payload, updatedAt];
+}
+
+// ---------- 版本紀錄 ----------
+// 附件（base64 圖片）佔資料的絕大部分，而且很少改變：
+// 版本紀錄裡的附件只存 dataRef（SHA-256），內容放在 snapshot_blobs，同一張圖片所有版本共用一份。
+
+/** D1 單一欄位上限約 2 MB；版本紀錄（不含附件內容）超過時這次不保存 */
+export const SNAPSHOT_MAX_BYTES = 1_900_000;
+
+const byteLength = (s: string) => new TextEncoder().encode(s).length;
+
+async function sha256(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** 把附件的 dataUrl 換成 dataRef，回傳精簡後的 JSON 與附件內容 */
+export async function splitAttachments(payload: string): Promise<{ data: string; blobs: Map<string, string> }> {
+  const obj = JSON.parse(payload) as { events?: JsonObject[] };
+  const blobs = new Map<string, string>();
+  for (const ev of obj.events ?? []) {
+    if (!Array.isArray(ev.attachments)) continue;
+    ev.attachments = await Promise.all((ev.attachments as JsonObject[]).map(async (a) => {
+      if (typeof a?.dataUrl !== 'string' || !a.dataUrl) return a;
+      const { dataUrl, ...rest } = a;
+      const hash = await sha256(dataUrl);
+      blobs.set(hash, dataUrl);
+      return { ...rest, dataRef: hash };
+    }));
+  }
+  return { data: JSON.stringify(obj), blobs };
+}
+
+// ?1 = projectId，?2 = 版本紀錄 JSON，?3 = 時間，?4 = reason，?5 = base_version
+const SNAPSHOT_SQL = `INSERT INTO project_snapshots
+   (project_id, data, created_at, reason, base_version, venue_count, day_count, event_count)
+   VALUES (?1, ?2, ?3, ?4, ?5,
+           COALESCE(json_array_length(?2, '$.venues'), 0),
+           COALESCE(json_array_length(?2, '$.dates'), 0),
+           COALESCE(json_array_length(?2, '$.events'), 0))`;
+// 剛插入的版本引用的附件（同一個交易內，這個專案 AUTOINCREMENT 的最大值就是它）；?1 = projectId，?2 = hash 陣列 JSON
+const SNAPSHOT_REFS_SQL = `INSERT OR IGNORE INTO snapshot_blob_refs (snapshot_id, hash)
+   SELECT (SELECT MAX(id) FROM project_snapshots WHERE project_id = ?1), value FROM json_each(?2)`;
+const BLOB_SQL = `INSERT OR IGNORE INTO snapshot_blobs (hash, data) VALUES (?1, ?2)`;
+
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+/**
+ * 版本紀錄保留規則（每次存檔時執行，?1 = projectId，?2 = 現在時間）：
+ *   - 一般存檔：保留最近 100 筆；14 天內每小時保留最後一筆；更早的每天保留最後一筆
+ *   - 被拒絕的存檔（conflict）：保留 180 天
+ *   - 啟用前的原始資料（initial）：永久保留
+ * 之後清掉沒有任何版本引用的附件（BLOB_GC_SQL）。
+ */
+const PRUNE_SQL = [
+  `DELETE FROM project_snapshots
+    WHERE project_id = ?1 AND reason = 'write'
+      AND id NOT IN (SELECT id FROM project_snapshots WHERE project_id = ?1 AND reason = 'write' ORDER BY id DESC LIMIT 100)
+      AND id NOT IN (SELECT MAX(id) FROM project_snapshots
+                      WHERE project_id = ?1 AND reason = 'write' AND created_at >= ?2 - ${14 * DAY}
+                      GROUP BY created_at / ${HOUR})
+      AND id NOT IN (SELECT MAX(id) FROM project_snapshots
+                      WHERE project_id = ?1 AND reason = 'write'
+                      GROUP BY created_at / ${DAY})`,
+  `DELETE FROM project_snapshots WHERE project_id = ?1 AND reason = 'conflict' AND created_at < ?2 - ${180 * DAY}`,
+];
+const BLOB_GC_SQL = [
+  `DELETE FROM snapshot_blob_refs WHERE snapshot_id NOT IN (SELECT id FROM project_snapshots)`,
+  `DELETE FROM snapshot_blobs WHERE hash NOT IN (SELECT hash FROM snapshot_blob_refs)`,
+];
+
+/**
+ * 產生「存一份版本紀錄」的 SQL（已經存過的附件不重複上傳）。
+ * 太大時回傳空陣列（只是少一筆版本紀錄，不影響存檔）。
+ */
+async function snapshotStatements(
+  db: D1Database, projectId: string, payload: string, createdAt: number,
+  reason: 'write' | 'initial' | 'conflict', baseVersion: number | null,
+): Promise<D1PreparedStatement[]> {
+  const { data, blobs } = await splitAttachments(payload);
+  if (byteLength(data) > SNAPSHOT_MAX_BYTES) {
+    console.warn('版本紀錄太大，這次沒有保存', projectId);
+    return [];
+  }
+  const hashes = [...blobs.keys()];
+  const existing = new Set<string>();
+  if (hashes.length) {
+    const { results } = await db.prepare('SELECT hash FROM snapshot_blobs WHERE hash IN (SELECT value FROM json_each(?1))')
+      .bind(JSON.stringify(hashes)).all<{ hash: string }>();
+    for (const r of results) existing.add(r.hash);
+  }
+  return [
+    ...hashes.filter((h) => !existing.has(h)).map((h) => db.prepare(BLOB_SQL).bind(h, blobs.get(h) as string)),
+    db.prepare(SNAPSHOT_SQL).bind(projectId, data, createdAt, reason, baseVersion),
+    ...(hashes.length ? [db.prepare(SNAPSHOT_REFS_SQL).bind(projectId, JSON.stringify(hashes))] : []),
+  ];
+}
+
+export interface WriteOptions {
+  /** 裝置看到的雲端版本號；undefined = 不檢查（舊版前端、匯入腳本），null = 裝置認為雲端還沒有這個專案 */
+  baseVersion?: number | null;
+  /** 目前的雲端版本號（新版本號一定比它大） */
+  currentVersion: number | null;
+}
+
+/**
+ * 整份寫入（單一交易）＋存一份版本紀錄。
+ * 版本不符時丟出 VersionConflictError，資料完全不變。
+ */
+export async function writeProject(db: D1Database, projectId: string, body: ProjectDataParsed, opts: WriteOptions): Promise<number> {
+  const updatedAt = Math.max(Date.now(), (opts.currentVersion ?? 0) + 1);
+  const payload = toPayload(body);
+  const check = opts.baseVersion === undefined ? 0 : 1;
+  const base = opts.baseVersion ?? null;
+  const args: (string | number | null)[] = [projectId, payload, updatedAt, base, check];
+  const bind = (sql: string) => db.prepare(sql).bind(...args.slice(0, maxParam(sql)));
+
+  const snapshot = await snapshotStatements(db, projectId, payload, updatedAt, 'write', base);
+  const statements = [
+    bind(GUARD_SQL),
+    ...WRITE_SQL.map(bind),
+    db.prepare(GUARD_CLEAR_SQL),
+    ...snapshot,
+    ...(snapshot.length ? PRUNE_SQL.map((sql) => db.prepare(sql).bind(projectId, updatedAt)) : []),
+    ...(snapshot.length ? BLOB_GC_SQL.map((sql) => db.prepare(sql)) : []),
+  ];
+
   // batch = 單一交易：任何一條失敗就整批回復
-  await db.batch(WRITE_SQL.map((sql) => db.prepare(sql).bind(...args.slice(0, maxParam(sql)))));
+  try {
+    await db.batch(statements);
+  } catch (err) {
+    // 這批 SQL 裡只有 write_guard 的 CHECK 可能失敗（其他 CHECK 的值都由程式固定）
+    const message = String(err instanceof Error ? err.message : err);
+    if (/CHECK constraint failed/i.test(message)) throw new VersionConflictError();
+    throw err;
+  }
   return updatedAt;
+}
+
+/** 保存一份沒有寫入的資料（版本衝突時），讓管理者之後可以查看或還原 */
+export async function saveRejected(db: D1Database, projectId: string, body: ProjectDataParsed, baseVersion: number | null): Promise<number | null> {
+  const statements = await snapshotStatements(db, projectId, toPayload(body), Date.now(), 'conflict', baseVersion);
+  if (!statements.length) return null;
+  await db.batch(statements);
+  const row = await db.prepare(`SELECT MAX(id) AS id FROM project_snapshots WHERE project_id = ?1 AND reason = 'conflict'`)
+    .bind(projectId).first<{ id: number }>();
+  return row?.id ?? null;
+}
+
+/** 第一次存檔前，先把目前的雲端資料存成 initial 版本（啟用版本紀錄之前的資料也能還原） */
+export async function ensureInitialSnapshot(db: D1Database, projectId: string): Promise<void> {
+  const has = await db.prepare('SELECT 1 FROM project_snapshots WHERE project_id = ?1 LIMIT 1').bind(projectId).first();
+  if (has) return;
+  const current = await readProject(db, projectId);
+  if (!current) return;
+  const { updatedAt, ...data } = current;
+  const statements = await snapshotStatements(db, projectId, JSON.stringify(data), updatedAt, 'initial', null);
+  if (statements.length) await db.batch(statements);
+}
+
+export interface SnapshotMeta {
+  id: number;
+  createdAt: number;
+  reason: 'write' | 'initial' | 'conflict';
+  baseVersion: number | null;
+  venues: number;
+  dates: number;
+  events: number;
+}
+
+interface SnapshotRow {
+  id: number; created_at: number; reason: SnapshotMeta['reason']; base_version: number | null;
+  venue_count: number; day_count: number; event_count: number;
+  data?: string;
+}
+
+const toMeta = (r: SnapshotRow): SnapshotMeta => ({
+  id: r.id, createdAt: r.created_at, reason: r.reason, baseVersion: r.base_version,
+  venues: r.venue_count, dates: r.day_count, events: r.event_count,
+});
+
+const SNAPSHOT_COLUMNS = 'id, created_at, reason, base_version, venue_count, day_count, event_count';
+
+/** 版本紀錄列表（新的在前；只讀摘要欄位，不讀內容） */
+export async function listSnapshots(db: D1Database, projectId: string, limit = 300): Promise<SnapshotMeta[]> {
+  const { results } = await db.prepare(
+    `SELECT ${SNAPSHOT_COLUMNS} FROM project_snapshots WHERE project_id = ?1 ORDER BY id DESC LIMIT ?2`,
+  ).bind(projectId, limit).all<SnapshotRow>();
+  return results.map(toMeta);
+}
+
+/** 單一版本的完整資料（附件內容從 snapshot_blobs 補回） */
+export async function readSnapshot(db: D1Database, projectId: string, id: number): Promise<(SnapshotMeta & { data: JsonObject }) | null> {
+  const row = await db.prepare(
+    `SELECT ${SNAPSHOT_COLUMNS}, data FROM project_snapshots WHERE project_id = ?1 AND id = ?2`,
+  ).bind(projectId, id).first<SnapshotRow>();
+  if (!row?.data) return null;
+  const data = JSON.parse(row.data) as { events?: JsonObject[] } & JsonObject;
+  const refs = new Set<string>();
+  for (const ev of data.events ?? []) {
+    for (const a of (ev.attachments as JsonObject[] | undefined) ?? []) if (typeof a.dataRef === 'string') refs.add(a.dataRef);
+  }
+  if (refs.size) {
+    const { results } = await db.prepare('SELECT hash, data FROM snapshot_blobs WHERE hash IN (SELECT value FROM json_each(?1))')
+      .bind(JSON.stringify([...refs])).all<{ hash: string; data: string }>();
+    const blobs = new Map(results.map((r) => [r.hash, r.data]));
+    for (const ev of data.events ?? []) {
+      if (!Array.isArray(ev.attachments)) continue;
+      ev.attachments = (ev.attachments as JsonObject[]).map(({ dataRef, ...rest }) => {
+        const dataUrl = typeof dataRef === 'string' ? blobs.get(dataRef) : undefined;
+        return dataUrl ? { ...rest, dataUrl } : rest;
+      });
+    }
+  }
+  return { ...toMeta(row), data };
 }
 
 // 每條 SQL 只綁定用到的參數（?1..?N），多綁會被 D1 視為錯誤

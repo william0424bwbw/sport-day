@@ -46,3 +46,21 @@ test('沒有設定聯絡窗口時，導師看不到這個區塊', async ({ page 
   await expect(page.getByRole('heading', { name: '聯絡窗口' })).toHaveCount(0);
   if (!isMobile) await expect(page.getByTestId('sidebar-contact')).toHaveCount(0);
 });
+
+test('版本紀錄：管理者可以還原到之前的版本，還原後雲端資料跟著改', async ({ page }, testInfo) => {
+  const isMobile = testInfo.project.name === 'mobile';
+  // seedProject 已存一次（版本 A）；再存一次只剩一筆賽程的版本 B
+  const original = await readProject(page);
+  await seedProject(page, { ...original, events: original.events.slice(0, 1) });
+  await openSettings(page, isMobile, true);
+
+  const card = page.getByTestId('version-history');
+  await card.getByRole('button', { name: '查看版本紀錄' }).click();
+  const list = card.getByTestId('version-list');
+  await expect(list.getByRole('listitem').first()).toContainText('目前版本', { timeout: 15_000 });
+  // 第二筆是版本 A：還原
+  await list.getByRole('listitem').nth(1).getByRole('button', { name: '還原' }).click();
+  await expect(page.getByTestId('restore-summary')).toContainText(`${original.events.length} 筆賽程`);
+  await page.getByRole('button', { name: '還原', exact: true }).last().click();
+  await expect.poll(async () => (await readProject(page)).events.length, { timeout: 10_000 }).toBe(original.events.length);
+});

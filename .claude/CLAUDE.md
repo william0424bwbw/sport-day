@@ -20,12 +20,15 @@
 - `src/worker/`：`index.ts` API 路由與權限；`db.ts` JSON ⇄ 資料表的讀寫；`project-room.ts` Durable Object（WebSocket 即時推送）。
 - 舊版單檔前端只保留在 `legacy/index.html` 當參考，不再部署。功能對照見 `docs/feature-matrix.md`。
 - D1 資料表：`venues`、`days`、`command_slots`、`events`、`event_venues`、`event_referees`、`event_equipment`、`event_attachments`，以及 view `v_schedule`、`v_integrity_issues`。
+- 資料保護（詳見 `docs/data-safety.md`）：`project_snapshots` 存每次存檔的版本紀錄（設定頁可還原）；PUT 帶 `X-Base-Version`，雲端版本不同回 409 並把該份另存，不覆蓋；`write_guard` 讓版本檢查在同一個交易內。
 - API 對前端仍是同一份 JSON（`{ venues, dates, events }`）。資料表沒有對應欄位的屬性會存進 `extra`。
 - **新增欄位時**：新增 migration 加欄位，同時修改 `src/worker/db.ts` 的 `WRITE_SQL`（含 `json_remove` 清單）與 `readProject`，再執行測試。
 
 ## 常用指令
 - 本機開發：`npm run dev`
 - 測試：`bash scripts/test.sh`（獨立本機資料庫；CI 部署前也會執行）
-- 部署：`bash scripts/deploy.sh`（**push 不會自動部署**；GitHub Actions 的 `test.yml` 只跑測試，`deploy.yml` 只能手動觸發）
+- 部署：`bash scripts/deploy.sh`（測試 → 備份 → 用正式資料預演 migrations → 部署 → 部署前後資料比對；**push 不會自動部署**；GitHub Actions 的 `test.yml` 只跑測試，`deploy.yml` 只能手動觸發）
 - 新增 D1 migration：`npm run db:new -- <名稱>`
-- 備份：`bash scripts/backup.sh`
+- 備份：`bash scripts/backup.sh`（SQL + 每個專案 JSON，複製到 `.env` 的 `BACKUP_MIRROR_DIR`）
+- 還原：網頁「設定 → 版本紀錄」；`bash scripts/import-json.sh <json> <專案>`；整個資料庫用 `bash scripts/restore-time.sh <時間>`
+- **不可以讓資料減少**：migration 若會刪除資料，deploy 的預演會擋下，需 `ALLOW_DATA_LOSS=1` 並先確認備份

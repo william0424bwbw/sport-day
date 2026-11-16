@@ -255,6 +255,14 @@ scripts/           *.sh（不變，部署前多一步 npm run build）
 3. 直接切換到新版，不保留 `/legacy/`。
 4. 管理者功能不分裝置都要完整提供。
 
+### K. 資料保護（2026-11-16）
+- [x] K1. 防覆蓋：PUT 帶 `X-Base-Version`，版本不同回 409，不覆蓋；被擋下的資料另存（`write_guard` 交易內檢查）
+- [x] K2. 版本紀錄：`project_snapshots` 每次存檔保留一份，「設定 → 版本紀錄」可下載、還原；啟用前的資料存成 `initial`
+- [x] K3. `backup.sh` 另存每個專案 JSON（可直接匯入還原），並複製到 `BACKUP_MIRROR_DIR`（OneDrive）
+- [x] K4. `deploy.sh`：測試 → 備份 → 用正式資料預演 migrations（筆數減少就停止）→ 部署 → 部署前後資料比對
+- [x] K5. `restore-time.sh`（D1 Time Travel）、`docs/data-safety.md`
+- [ ] K6. 觀察 D1 容量（版本紀錄含附件，附件改存 R2 後會小很多，見 H7）
+
 ### J. 即時同步：以 Durable Object 取代輪詢
 
 **現況**：每台裝置每 4 秒問一次「版本有沒有變」。全校 100 支手機開著，就是每分鐘約 1,500 個請求，而且最慢要 4 秒才看到更新。

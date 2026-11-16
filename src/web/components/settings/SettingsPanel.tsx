@@ -1,5 +1,5 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
-import { Clock, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { Clock, History, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
@@ -15,6 +15,7 @@ import { confirmDialog } from '../../ui/ConfirmDialog';
 import { TextField, Toggle } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
 import { CONNECTION_DOT, CONNECTION_LABEL, ROLE_OPTIONS, formatVersion } from '../common/labels';
+import { VersionHistory } from './VersionHistory';
 
 function Card({ title, icon, children, testId }: { title: string; icon: ReactNode; children: ReactNode; testId?: string }) {
   return (
@@ -278,6 +279,7 @@ function ContactCard() {
 
 export function SettingsPanel({ className }: SettingsPanelProps) {
   const role = useSession((s) => s.role);
+  const canEdit = useCanEdit();
 
   const changeRole = (r: Role) => {
     if (r === role) return;
@@ -301,6 +303,12 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
       <Card title="同步狀態" icon={<RefreshCw className="size-5 text-blue-600" aria-hidden />}>
         <SyncDetails />
       </Card>
+
+      {canEdit && (
+        <Card title="版本紀錄" testId="version-history" icon={<History className="size-5 text-blue-600" aria-hidden />}>
+          <VersionHistory />
+        </Card>
+      )}
 
       <Card title="專案" icon={<KeyRound className="size-5 text-blue-600" aria-hidden />}>
         <ProjectCode />

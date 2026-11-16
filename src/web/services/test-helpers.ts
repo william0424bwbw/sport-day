@@ -95,6 +95,8 @@ interface Call {
   url: string;
   body?: unknown;
   auth?: string;
+  /** PUT 帶的 X-Base-Version */
+  base?: string;
 }
 
 /** 假的 API 伺服器（取代 fetch） */
@@ -108,6 +110,8 @@ export class FakeServer {
   /** 設定後 PUT 會等到 release() 才回應 */
   private gate: { promise: Promise<void>; release: () => void } | null = null;
   calls: Call[] = [];
+  /** 因版本不符被拒絕（409）而另存的資料 */
+  rejected: unknown[] = [];
   private nextVersion = 100;
 
   holdPuts() {
@@ -128,7 +132,7 @@ export class FakeServer {
   fetch = async (input: string, init: RequestInit = {}) => {
     const method = init.method ?? 'GET';
     const headers = (init.headers ?? {}) as Record<string, string>;
-    const call: Call = { method, url: input, auth: headers.Authorization };
+    const call: Call = { method, url: input, auth: headers.Authorization, base: headers['X-Base-Version'] };
     if (init.body) call.body = JSON.parse(String(init.body));
     this.calls.push(call);
     if (this.down) throw new TypeError('Failed to fetch');
@@ -153,6 +157,12 @@ export class FakeServer {
         return respond(status, { error: 'x', message: '資料格式錯誤' });
       }
       if (call.auth !== `Bearer ${this.adminToken}`) return respond(401, { error: 'unauthorized' });
+      // 與 Worker 相同：帶了版本號且和雲端不同 → 409，不寫入
+      const current = this.project ? String(this.project.updatedAt) : 'none';
+      if (call.base !== undefined && call.base !== current) {
+        this.rejected.push(call.body);
+        return respond(409, { error: 'conflict', message: '雲端賽程已被其他裝置更新', updatedAt: this.project?.updatedAt ?? null });
+      }
       const updatedAt = ++this.nextVersion;
       this.project = { ...(call.body as ProjectResponse), updatedAt };
       return respond(200, { ok: true, updatedAt });

@@ -61,12 +61,23 @@ export async function fetchVersion(id: string): Promise<number | null> {
   return typeof data?.updatedAt === 'number' ? data.updatedAt : null;
 }
 
-/** 上傳整份賽程（需要管理者密碼），回傳新的版本號 */
-export async function putProject(id: string, data: ProjectData, token: string): Promise<number> {
+/** 存檔時帶上「這台裝置看到的雲端版本」；伺服器版本不同時回 409，不會蓋掉別人的修改 */
+export const BASE_VERSION_HEADER = 'X-Base-Version';
+
+/**
+ * 上傳整份賽程（需要管理者密碼），回傳新的版本號。
+ * baseVersion = 這台裝置最後一次與雲端一致的版本（null = 雲端還沒有這個專案）。
+ * 雲端已被其他裝置更新時丟出 ApiError(409)，伺服器會把這份資料另存到版本紀錄。
+ */
+export async function putProject(id: string, data: ProjectData, token: string, baseVersion: number | null): Promise<number> {
   const body: ProjectData = { venues: data.venues, dates: data.dates, events: data.events, settings: data.settings ?? {} };
   const res = await request<{ updatedAt: number }>(projectPath(id), {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      [BASE_VERSION_HEADER]: baseVersion === null ? 'none' : String(baseVersion),
+    },
     body: JSON.stringify(body),
   });
   return res.updatedAt;
@@ -79,4 +90,31 @@ export async function checkAdmin(token: string): Promise<boolean> {
     headers: { Authorization: `Bearer ${token}` },
   });
   return Boolean(res?.admin);
+}
+
+// ---- 版本紀錄（只有管理者可以讀取） ----
+
+export type SnapshotReason = 'write' | 'initial' | 'conflict';
+
+export interface SnapshotMeta {
+  id: number;
+  createdAt: number;
+  reason: SnapshotReason;
+  baseVersion: number | null;
+  venues: number;
+  dates: number;
+  events: number;
+}
+
+const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
+
+/** 版本紀錄列表（新的在前） */
+export async function fetchSnapshots(id: string, token: string): Promise<SnapshotMeta[]> {
+  const res = await request<{ snapshots: SnapshotMeta[] }>(`${projectPath(id)}/snapshots`, { headers: authHeader(token) });
+  return Array.isArray(res?.snapshots) ? res.snapshots : [];
+}
+
+/** 單一版本的完整資料 */
+export async function fetchSnapshot(id: string, snapshotId: number, token: string): Promise<SnapshotMeta & { data: ProjectData }> {
+  return request(`${projectPath(id)}/snapshots/${snapshotId}`, { headers: authHeader(token) });
 }

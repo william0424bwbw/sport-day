@@ -76,6 +76,82 @@ export async function runApiTests({ base, token, snapshotFile }) {
   const empty = await get('t-empty');
   t.check('空專案可以存取', empty && empty.events.length === 0 && empty.venues.length === 0);
 
+  // ---- 防覆蓋：存檔時帶 X-Base-Version，雲端版本不同就拒絕（409），被拒絕的資料另存成版本紀錄 ----
+  const putV = (project, body, baseVersion) => api(`/api/projects/${project}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, 'X-Base-Version': String(baseVersion) },
+    body: JSON.stringify(body),
+  });
+  const authed = { headers: { Authorization: `Bearer ${token}` } };
+  const snaps = async (project) => (await (await api(`/api/projects/${project}/snapshots`, authed)).json()).snapshots;
+
+  const v0 = await putV('t-guard', fixture, 'none');
+  const v0Body = await v0.json();
+  t.check('新專案帶 none → 200', v0.ok, JSON.stringify(v0Body));
+  const again = await putV('t-guard', fixture, 'none');
+  t.check('專案已存在還帶 none → 409', again.status === 409);
+
+  const mine = structuredClone(fixture);
+  mine.events[0].title = '裝置 A 的修改';
+  const v1 = await (await putV('t-guard', mine, v0Body.updatedAt)).json();
+  t.check('版本相符 → 寫入，版本號變大', v1.ok && v1.updatedAt > v0Body.updatedAt, JSON.stringify(v1));
+
+  const stale = structuredClone(fixture);
+  stale.events[0].title = '裝置 B 用舊版本存檔';
+  const conflict = await putV('t-guard', stale, v0Body.updatedAt);
+  const conflictBody = await conflict.json();
+  t.check('用舊版本號存檔 → 409', conflict.status === 409, JSON.stringify(conflictBody));
+  t.check('409 回傳目前的雲端版本號', conflictBody.updatedAt === v1.updatedAt);
+  t.check('409 時雲端資料沒有被蓋掉', (await get('t-guard')).events[0].title === '裝置 A 的修改');
+  t.check('X-Base-Version 格式錯誤 → 400', (await putV('t-guard', mine, 'abc')).status === 400);
+
+  // 版本紀錄的附件：圖片沒變的版本共用一份；圖片換了，舊版本仍是舊圖、新版本是新圖
+  const withImage = (dataUrl, title) => ({
+    venues: [], dates: [],
+    events: [{ id: 'img', title, attachments: [{ name: '道次表.png', type: 'image', dataUrl }] }],
+  });
+  const imgA = `data:image/png;base64,${'A'.repeat(5000)}`;
+  const imgB = `data:image/png;base64,${'B'.repeat(5000)}`;
+  await put('t-img', withImage(imgA, '第一版'));
+  await put('t-img', withImage(imgA, '只改標題'));
+  await put('t-img', withImage(imgB, '換了圖片'));
+  const imgSnaps = (await snaps('t-img')).reverse(); // 舊 → 新
+  const imgData = [];
+  for (const s of imgSnaps) imgData.push((await (await api(`/api/projects/t-img/snapshots/${s.id}`, authed)).json()).data);
+  const urls = imgData.map((d) => d.events[0].attachments[0].dataUrl);
+  t.check('每個版本的附件都能完整讀回，換圖前是舊圖、換圖後是新圖',
+    urls.length === 3 && urls[0] === imgA && urls[1] === imgA && urls[2] === imgB,
+    JSON.stringify(urls.map((u) => u?.slice(22, 26))));
+  t.check('版本紀錄讀回的附件不含內部欄位 dataRef', imgData.every((d) => !('dataRef' in d.events[0].attachments[0])));
+
+  // 版本紀錄
+  t.check('沒帶密碼讀版本紀錄 → 401', (await api('/api/projects/t-guard/snapshots')).status === 401);
+  const list = await snaps('t-guard');
+  t.check('每次存檔都有版本紀錄，被拒絕的也另存（2 筆存檔 + 2 筆 conflict）',
+    list.map((s) => s.reason).join() === 'conflict,write,conflict,write',
+    JSON.stringify(list.map((s) => s.reason)));
+  t.check('版本紀錄的筆數摘要正確', list[1].events === mine.events.length && list[1].venues === mine.venues.length);
+  const rejected = await (await api(`/api/projects/t-guard/snapshots/${conflictBody.snapshotId}`, authed)).json();
+  t.check('被拒絕的資料可以完整讀回', rejected.data?.events?.[0]?.title === '裝置 B 用舊版本存檔');
+  const firstSnap = await (await api(`/api/projects/t-guard/snapshots/${list[3].id}`, authed)).json();
+  const firstDiffSnap = firstDiff(canonical(fixture), canonical(firstSnap.data));
+  t.check('最早的版本與當時存的資料相同', !firstDiffSnap, firstDiffSnap || '');
+  t.check('不存在的版本 → 404', (await api('/api/projects/t-guard/snapshots/999999', authed)).status === 404);
+  t.check('其他專案看不到這個專案的版本', (await api(`/api/projects/t-other/snapshots/${list[0].id}`, authed)).status === 404);
+
+  // 舊版前端（不帶 X-Base-Version）仍可存檔，而且會先保存啟用前的原始資料（initial）
+  //   t-legacy 由 run.mjs 在啟動前直接寫進資料庫，模擬「啟用版本紀錄之前就有的資料」
+  const legacyRes = await put('t-legacy', fixture);
+  t.check('不帶版本號的存檔仍可寫入（相容舊版）', legacyRes.ok);
+  const legacySnaps = await snaps('t-legacy');
+  const initial = legacySnaps.find((s) => s.reason === 'initial');
+  t.check('第一次存檔前先保存原本的資料（initial）', initial && initial.venues === 1 && legacySnaps.length === 2,
+    JSON.stringify(legacySnaps));
+  if (initial) {
+    const initialData = (await (await api(`/api/projects/t-legacy/snapshots/${initial.id}`, authed)).json()).data;
+    t.check('initial 版本內容是原本的資料', initialData?.venues?.[0]?.name === '啟用前的場地', JSON.stringify(initialData));
+  }
+
   // 選用：用正式資料快照做來回測試（不進版控）
   if (snapshotFile) {
     const snap = JSON.parse(readFileSync(snapshotFile, 'utf8'));

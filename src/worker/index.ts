@@ -1,6 +1,15 @@
 import { describeIssues, projectDataSchema } from '../shared/schema.ts';
-import { readProject, readVersion, writeProject } from './db.ts';
-import { UPDATED_AT_HEADER, type Env } from './env.ts';
+import {
+  ensureInitialSnapshot,
+  listSnapshots,
+  readProject,
+  readSnapshot,
+  readVersion,
+  saveRejected,
+  VersionConflictError,
+  writeProject,
+} from './db.ts';
+import { BASE_VERSION_HEADER, UPDATED_AT_HEADER, type Env } from './env.ts';
 
 // 注意：src/worker 內一律用相對路徑引用共用程式（wrangler 的 esbuild 不讀 @shared/* 別名）
 
@@ -33,6 +42,19 @@ function isAdmin(request: Request, env: Env): boolean {
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
+/**
+ * 存檔時裝置帶的「我看到的雲端版本」：
+ *   沒帶 → undefined（不檢查，舊版前端與匯入腳本），none → null（雲端還沒有這個專案），數字 → 版本號
+ */
+function parseBaseVersion(request: Request): number | null | undefined | 'invalid' {
+  const raw = request.headers.get(BASE_VERSION_HEADER);
+  if (raw === null || raw === '') return undefined;
+  if (raw === 'none') return null;
+  return /^\d{1,16}$/.test(raw) ? Number(raw) : 'invalid';
+}
+
+const CONFLICT_MESSAGE = '雲端賽程已被其他裝置更新，這次的修改沒有覆蓋雲端，已另存在「版本紀錄」';
+
 /** 取得這場運動會的 Durable Object（每個 projectId 一個實例） */
 const roomFor = (env: Env, id: string) => env.PROJECT_ROOM.get(env.PROJECT_ROOM.idFromName(id));
 
@@ -55,10 +77,21 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   }
 
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws
-  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws))?$/);
+  //  /api/projects/:id/snapshots、/api/projects/:id/snapshots/:snapshotId（版本紀錄）
+  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots)(?:\/(\d{1,15}))?)?$/);
   if (!m || !ID_RE.test(m[1])) return json({ error: 'not_found' }, 404);
   const id = m[1];
-  const sub = m[2] as 'version' | 'ws' | undefined;
+  const sub = m[2] as 'version' | 'ws' | 'snapshots' | undefined;
+  if (m[3] !== undefined && sub !== 'snapshots') return json({ error: 'not_found' }, 404);
+
+  // 版本紀錄：只有管理者可以看（內容是完整資料）
+  if (sub === 'snapshots') {
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    if (m[3] === undefined) return json({ snapshots: await listSnapshots(env.DB, id) });
+    const snap = await readSnapshot(env.DB, id, Number(m[3]));
+    return snap ? json(snap) : json({ error: 'not_found' }, 404);
+  }
 
   // WebSocket：即時接收「有新版本」通知（§J）
   if (sub === 'ws') {
@@ -92,7 +125,26 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
       return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
     }
 
-    const updatedAt = await writeProject(env.DB, id, parsed.data);
+    const baseVersion = parseBaseVersion(request);
+    if (baseVersion === 'invalid') return json({ error: 'bad_base_version' }, 400);
+
+    const currentVersion = await readVersion(env.DB, id);
+    // 不覆蓋：把這份另存成版本紀錄，回傳 409 讓裝置改載入最新版本
+    const conflict = async () => {
+      const snapshotId = await saveRejected(env.DB, id, parsed.data, baseVersion ?? null);
+      return json({ error: 'conflict', message: CONFLICT_MESSAGE, updatedAt: await readVersion(env.DB, id), snapshotId }, 409);
+    };
+    if (baseVersion !== undefined && baseVersion !== currentVersion) return conflict();
+
+    let updatedAt: number;
+    try {
+      if (currentVersion !== null) await ensureInitialSnapshot(env.DB, id);
+      updatedAt = await writeProject(env.DB, id, parsed.data, { baseVersion, currentVersion });
+    } catch (err) {
+      // 檢查之後、寫入之前剛好有其他裝置存檔：交易內的檢查會擋下來
+      if (err instanceof VersionConflictError) return conflict();
+      throw err;
+    }
     // 通知所有連線中的裝置；廣播失敗不影響這次儲存（資料已寫入 D1）
     ctx.waitUntil(notifyRoom(env, id, updatedAt));
     return json({ ok: true, updatedAt });

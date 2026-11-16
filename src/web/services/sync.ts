@@ -22,7 +22,7 @@ const MSG = {
   tokenWrong: '管理者密碼不正確，目前只能瀏覽',
   readOnly: '尚未輸入管理者密碼：修改只存在這台裝置，不會存到雲端（到「設定」輸入密碼）',
   storageFull: '提醒：本機空間較滿，建議刪除過大的道次表圖片或改用 PDF',
-  conflict: '雲端賽程已被其他裝置更新，這台裝置離線時的修改沒有上傳',
+  conflict: '雲端賽程已被其他裝置更新，已改為顯示最新版本。這台裝置剛才的修改沒有覆蓋雲端，已另存在「設定 → 版本紀錄」',
   notVerified: '管理者密碼尚未通過驗證，這台裝置離線時的修改沒有上傳',
   saveFailed: (m: string) => `雲端儲存失敗：${m}`,
 };
@@ -154,13 +154,14 @@ class ProjectSync {
 
     if (data) {
       if (this.dirty && !this.inFlight && !this.pushTimer) {
-        // 離線時修改過：雲端沒有被別人改過才補傳，否則以雲端為準
-        if (canPush() && data.updatedAt === this.version) {
+        // 離線時修改過：一律補傳，由伺服器比對版本。
+        // 雲端沒被別人改過就寫入；改過的話伺服器回 409，並把這份修改另存到版本紀錄（不會遺失）
+        if (canPush()) {
           void this.flushPush();
           return;
         }
         this.dirty = false;
-        toast(canPush() ? MSG.conflict : MSG.notVerified, 'error');
+        toast(MSG.notVerified, 'error');
       }
       if (data.updatedAt !== this.version || !useProject.getState().loaded) this.applyRemote(data);
       return;
@@ -277,7 +278,7 @@ class ProjectSync {
     setSync({ pending: true });
     const token = session().adminToken;
     try {
-      const updatedAt = await putProject(this.projectId, projectSnapshot(), token);
+      const updatedAt = await putProject(this.projectId, projectSnapshot(), token, this.version);
       if (this.stopped) return;
       // 用伺服器回傳的版本號，避免把自己剛寫入的資料當成新版本
       this.version = updatedAt;
@@ -285,7 +286,12 @@ class ProjectSync {
       setSync({ updatedAt });
     } catch (err) {
       if (this.stopped) return;
-      if (err instanceof ApiError && err.status === 401) {
+      if (err instanceof ApiError && err.status === 409) {
+        // 其他裝置先存檔了：不覆蓋，改載入最新版本（伺服器已把這份另存到版本紀錄）
+        this.dirty = false;
+        this.remoteSeen = true;
+        toast(MSG.conflict, 'error');
+      } else if (err instanceof ApiError && err.status === 401) {
         this.dirty = false;
         setSync({ adminVerified: false });
         toast(MSG.tokenExpired, 'error');
