@@ -1,11 +1,12 @@
 // 電腦版頂部列：標題、同步狀態、角色切換、雲端同步／場地管理／細流表／JSON 匯出匯入
-import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, SlidersHorizontal, Upload } from 'lucide-react';
+import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, SlidersHorizontal, Table, Upload } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { Role } from '@shared/types';
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
 import { exportBackup, onImportFileChange } from '../../features/backup';
+import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
 import { RundownPanel } from '../../features/Rundown';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useSession } from '../../stores/session';
@@ -33,7 +34,7 @@ export function DesktopHeader() {
   const setRole = useSession((s) => s.setRole);
   const clearFilter = useSession((s) => s.clearFilter);
   const canEdit = useCanEdit();
-  const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | null>(null);
+  const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | 'export' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const view = useGradeView((s) => s.desktopView);
   const setView = useGradeView((s) => s.setDesktopView);
@@ -132,6 +133,17 @@ export function DesktopHeader() {
             <span>輸出細流表</span>
           </button>
         )}
+        {canEdit && (
+          <button
+            type="button"
+            onClick={() => setDialog('export')}
+            title="匯出器材清單、志工表、公差表、裁判分工表，或自己選欄位"
+            className={cn(toolBtn, 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200')}
+          >
+            <Table className="size-3.5" />
+            <span>自訂匯出</span>
+          </button>
+        )}
         <button
           type="button"
           onClick={exportBackup}
@@ -164,6 +176,9 @@ export function DesktopHeader() {
       </Modal>
       <Modal open={dialog === 'rundown' && show.rundown} onClose={() => setDialog(null)} title="賽務工作細流表" width="2xl">
         <RundownPanel />
+      </Modal>
+      <Modal open={dialog === 'export' && canEdit} onClose={() => setDialog(null)} title="自訂匯出" width="2xl">
+        <CustomExportPanel />
       </Modal>
       <Modal open={dialog === 'venues' && canEdit} onClose={() => setDialog(null)} title="管理場地" width="lg">
         <VenueManager />

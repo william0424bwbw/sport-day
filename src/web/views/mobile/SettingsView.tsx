@@ -1,10 +1,11 @@
 // 手機「設定」：角色、密碼、同步、模擬時間；細流表與 JSON 匯出入；管理者另有場地、比賽日管理
-import { Download, FileSpreadsheet, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Table, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DayManager } from '../../components/manage/DayManager';
 import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
 import { exportBackup, onImportFileChange } from '../../features/backup';
+import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
 import { RundownPanel } from '../../features/Rundown';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useSession } from '../../stores/session';
@@ -18,6 +19,7 @@ export function SettingsView() {
   const role = useSession((s) => s.role);
   const show = useVisibility();
   const [rundownOpen, setRundownOpen] = useState(false);
+  const [exportOpen, setExportOpen] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
 
   return (
@@ -32,6 +34,11 @@ export function SettingsView() {
             {show.rundown && (
               <Button block icon={<FileSpreadsheet className="size-4" />} onClick={() => setRundownOpen(true)}>
                 細流表（列印 / CSV）
+              </Button>
+            )}
+            {canEdit && (
+              <Button block icon={<Table className="size-4" />} onClick={() => setExportOpen(true)}>
+                自訂匯出（器材、志工、公差…）
               </Button>
             )}
             {role !== 'teacher' && (
@@ -62,6 +69,9 @@ export function SettingsView() {
       )}
       <Modal open={rundownOpen} onClose={() => setRundownOpen(false)} title="賽務工作細流表" variant="fullscreen" width="2xl">
         <RundownPanel />
+      </Modal>
+      <Modal open={exportOpen && canEdit} onClose={() => setExportOpen(false)} title="自訂匯出" variant="fullscreen" width="2xl">
+        <CustomExportPanel />
       </Modal>
     </div>
   );

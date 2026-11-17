@@ -298,8 +298,8 @@ scripts/           *.sh（不變，部署前多一步 npm run build）
 - [x] L1. 第 1 階段：電腦版篩選可收合；無關場地在電腦版縮成窄條、寬度自動填滿（管理者未篩選時全部展開），手機版隱藏；裁判、器材可排序（commit 3d9ffc2）
 - [x] L2. 第 2 階段：受眾、裁判職務、常用器材做成可自訂的積木；受眾和標題分開設定，舊資料自動勾一次；受眾標籤一律顯示（commit 9419905）
 - [x] L3. 顯示設定：管理者勾選導師、工作人員看得到哪些欄位，只影響畫面、不是保密（commit ea58c4b）
-- [ ] L4. （2026-11-17 已做好、測試通過，**等使用者看截圖確認後才 commit／部署**；檔案：src/shared/gradeSchedule.ts、src/web/features/gradeSchedule/、src/web/views/mobile/GradeView.tsx、tests/e2e/grade-schedule.spec.ts）第 3 階段：「年級賽程」查詢（手機、電腦都要）：選受眾 → 選範圍（會前賽／運動會／全部，依 day.category）→ 依日期分組的直式清單（參考使用者手繪草圖）；要遵守顯示設定。已決定：導師打開仍先到「今日」，自己點「年級」；4 個場地以上顯示「全場（N 處）」；沒勾受眾的項目（如頒獎梯次）維持每個年級都看得到，由管理者自己勾
-- [ ] L5. 第 4 階段：輸出二選一：細流表（現有，管理者／工作人員）或簡易海報版賽程（A4，可依受眾、範圍篩選）。待問：簡易版要不要也能存成圖片（傳 LINE 用）
+- [x] L4. （2026-11-17 部署，commit 6e989ca；檔案：src/shared/gradeSchedule.ts、src/web/features/gradeSchedule/、src/web/views/mobile/GradeView.tsx、tests/e2e/grade-schedule.spec.ts）第 3 階段：「年級賽程」查詢（手機、電腦都要）：選受眾 → 選範圍（會前賽／運動會／全部，依 day.category）→ 依日期分組的直式清單（參考使用者手繪草圖）；要遵守顯示設定。已決定：導師打開仍先到「今日」，自己點「年級」；4 個場地以上顯示「全場（N 處）」；沒勾受眾的項目（如頒獎梯次）維持每個年級都看得到，由管理者自己勾
+- [x] L5. （2026-11-17 部署：簡易賽程表（A4，列印／PDF／存成圖片，所有人）＋管理者自訂匯出（器材清單、器材總表、志工表、公差表、裁判分工表、自己選欄位；Excel／PDF／圖片）；檔案：src/web/features/gradeSchedule/SimpleSchedule.tsx、venueText.ts、src/web/features/customExport/、saveImage.ts、A4Preview.tsx）第 4 階段：輸出二選一：細流表（現有，管理者／工作人員）或簡易海報版賽程（A4，可依受眾、範圍篩選）。待問：簡易版要不要也能存成圖片（傳 LINE 用）
 
 ---
 

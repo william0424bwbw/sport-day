@@ -65,3 +65,32 @@ test('選五年級 → 依日期列出（含全校賽程）；改範圍只剩運
     await expect(page.getByTestId('inspector')).toBeVisible();
   }
 });
+
+test('簡易賽程表：預設標題、可以改標題，列印內容只有該年級的賽程', async ({ page }, testInfo) => {
+  const view = await openGrade(page, testInfo.project.name === 'mobile');
+  await view.getByTestId('grade-audiences').getByRole('button', { name: '五年級', exact: true }).click();
+  await view.getByRole('button', { name: /簡易賽程表/ }).click();
+  const dialog = page.getByTestId('simple-schedule');
+  await expect(dialog.getByTestId('simple-preview')).toContainText('五年級 運動會賽程表');
+  await dialog.getByLabel('標題', { exact: true }).fill('五年級 115 學年度運動會賽程');
+  await expect(dialog.getByTestId('simple-preview')).toContainText('五年級 115 學年度運動會賽程');
+  const printRoot = page.locator('#print-root');
+  await expect(printRoot).toContainText('五年級 115 學年度運動會賽程');
+  await expect(printRoot).toContainText('100M + 60M');
+  await expect(printRoot).not.toContainText('跨三個場地');
+});
+
+test('簡易賽程表存成圖片：下載 PNG，檔名是標題', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', '手機會打開分享選單，這裡只測電腦的下載');
+  const view = await openGrade(page, false);
+  await view.getByTestId('grade-audiences').getByRole('button', { name: '五年級', exact: true }).click();
+  await view.getByRole('button', { name: /簡易賽程表/ }).click();
+  const dialog = page.getByTestId('simple-schedule');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: '存成圖片' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('五年級 運動會賽程表.png');
+  const path = await file.path();
+  const { statSync } = await import('node:fs');
+  expect(statSync(path).size).toBeGreaterThan(10_000);
+});

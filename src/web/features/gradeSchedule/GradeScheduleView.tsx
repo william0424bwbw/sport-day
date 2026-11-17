@@ -1,6 +1,7 @@
 // 年級賽程：選受眾 → 選範圍 → 依日期分組的直式清單（手機「年級」分頁、電腦版「年級賽程」共用）
 // 欄位依「顯示設定」決定（受眾、場地、檢錄）；點一筆開啟賽程細節。
-import { CalendarDays, Clock, MapPin } from 'lucide-react';
+import { CalendarDays, Clock, MapPin, Printer } from 'lucide-react';
+import { useState } from 'react';
 import { audiencesOf } from '@shared/blocks';
 import { checkInStart } from '@shared/schedule';
 import { ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
@@ -13,7 +14,9 @@ import { useProject } from '../../stores/project';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
+import { SimpleScheduleDialog } from './SimpleSchedule';
 import { useGradeView } from './useGradeView';
+import { venueText } from './venueText';
 
 export function GradeScheduleView({ onPick, className }: { onPick: (ev: ScheduleEvent) => void; className?: string }) {
   const dates = useProject((s) => s.dates);
@@ -27,6 +30,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   const range = ranges.includes(savedRange) ? savedRange : ALL_RANGE;
   const groups = audience ? gradeSchedule(dates, events, audience.id, range) : [];
   const total = groups.reduce((n, g) => n + g.events.length, 0);
+  const [printing, setPrinting] = useState(false);
 
   return (
     <div className={cn('space-y-4', className)} data-testid="grade-schedule">
@@ -65,9 +69,26 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
         </p>
       ) : (
         <>
-          <p className="text-sm text-slate-500" data-testid="grade-summary">
-            {audience.label}・{range}：{groups.length} 天、共 {total} 項
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-slate-500" data-testid="grade-summary">
+              {audience.label}・{range}：{groups.length} 天、共 {total} 項
+            </p>
+            <button
+              type="button"
+              onClick={() => setPrinting(true)}
+              className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 text-sm font-bold text-blue-700 hover:bg-blue-100"
+            >
+              <Printer className="size-4" aria-hidden />
+              簡易賽程表（列印／PDF）
+            </button>
+          </div>
+          <SimpleScheduleDialog
+            open={printing}
+            onClose={() => setPrinting(false)}
+            audienceLabel={audience.label}
+            range={range}
+            groups={groups}
+          />
           {groups.map(({ day, events: list }) => (
             <section key={day.id} className="min-w-0" data-testid="grade-day" aria-label={day.label}>
               <h3 className="sticky top-14 z-10 -mx-1 mb-1.5 flex items-center gap-2 bg-slate-50/95 px-1 py-1.5 backdrop-blur lg:top-0">
@@ -93,16 +114,12 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   );
 }
 
-const MANY_VENUES = 4;
-
 function GradeRow({ event, onClick }: { event: ScheduleEvent; onClick: () => void }) {
   const venues = useProject((s) => s.venues);
   const audience = useAudienceLabel(event);
   const show = useVisibility();
   const color = eventColor(event.color);
-  // 4 個場地以上（例如全校典禮）縮成「全場（7 處）」，完整場地在細節裡看
-  const all = venueNames(event, venues);
-  const names = all.length >= MANY_VENUES ? `全場（${all.length} 處）` : all.join('、');
+  const names = venueText(venueNames(event, venues));
   const hasCheckIn = checkInStart(event) < event.startMin;
 
   return (
