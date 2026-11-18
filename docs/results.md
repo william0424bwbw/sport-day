@@ -1,0 +1,68 @@
+# 成績登錄（M5 ③）設計
+
+大會成績以**手寫＋蓋章的紙本**為正式依據。系統負責：印成績記錄表 → 紀錄組照紙本輸入、拍照上傳 → 自動排名、預賽晉級 → 管理者公布 → 成績公告、總錦標、頒獎名單。
+
+## 名詞
+
+- **比賽單位（unit）**：一個年級＋項目＋性別＋輪次。id：`{年級}-{項目}-{性別}-{輪次}`，例 `6-60M-男-heat`、`5-壘球擲遠-女-final`、`3-大隊接力-全-final`。
+  - 項目：`ITEM_NAMES`（shared/roster.ts）＋ `大隊接力`。
+  - 性別：`男`、`女`；大隊接力是 `全`。
+  - 輪次：`heat`（預賽）、`final`（決賽）。賽程裡有這個年級、這個項目的「預賽」賽程時才有 heat；田賽只有 final。
+- **一列（row）**：個人項目一位選手（key = 名單 id，例 `601-60M-男-1`）；接力、大隊接力一班（key = `{班級}-{項目}-{性別}`，例 `601-4×100接力-女`）。
+
+## 資料（migration 0009_results.sql）
+
+```sql
+result_units  (project_id, unit_id, status 'draft'|'published', rule_id TEXT NULL, qualify_n INTEGER NULL,
+               rows TEXT JSON, updated_at, updated_by 'record'|'admin', published_at NULL, PK(project_id, unit_id))
+result_log    (id AUTOINCREMENT, project_id, unit_id, at, by, previous TEXT JSON)   -- 每次寫入前的舊內容，不讓資料無聲消失
+result_photos (project_id, id TEXT, unit_id, mime, data BLOB, size, created_at, PK(project_id, id))
+project_secrets (project_id, name, value, updated_at, PK(project_id, name))       -- 紀錄組密碼的雜湊（不放 settings，settings 所有人都讀得到）
+```
+
+`rows` 的每一列（shared/results.ts 的 `ResultRow`）：
+
+```ts
+{ key: string; classCode: string; heat: number | null; lane: number | null;
+  mark: string;                       // 照紙本輸入的成績原字，空字串 = 還沒有
+  status: '' | 'DNS' | 'DNF' | 'DQ';  // 棄權、未跑完、犯規
+  place: number | null }              // 手動指定名次（同分時由管理者決定）；null = 依成績自動
+```
+
+## 權限
+
+- **管理者**：`Authorization: Bearer <ADMIN_TOKEN>`（現有）。
+- **紀錄組**：`X-Record-Password: <密碼>`。管理者在「競賽資料 → 成績」設定（可換、可停用）。伺服器存 SHA-256(`{projectId}:{密碼}`) 的 hex 在 `project_secrets`（name = `record_password`），比對用固定時間比較。
+- 紀錄組**只能寫成績和照片**；已公布的單位只有管理者能改（改了留 log）。
+- 紀錄組讀名單時拿全名（和管理者一樣，不遮名），但讀不到匯入紀錄。
+
+## API
+
+| 方法 | 路徑 | 權限 | 說明 |
+|---|---|---|---|
+| GET | `/api/projects/:id/record-password` | 管理者 | `{ set: boolean, updatedAt: number \| null }` |
+| PUT | `/api/projects/:id/record-password` | 管理者 | `{ password: string(4–64) \| null }`，null = 停用 |
+| GET | `/api/projects/:id/record-check` | — | 帶 `X-Record-Password`，對 → 200 `{ ok: true }`，錯 → 401 |
+| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[] }`；一般人只拿到 published；紀錄組、管理者拿到全部 |
+| PUT | `/api/projects/:id/results/:unitId` | 紀錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；已公布且不是管理者 → 403 `published` |
+| POST | `/api/projects/:id/results/:unitId/publish` | 管理者 | `{ published: boolean }` |
+| POST | `/api/projects/:id/results/:unitId/photos` | 紀錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id }` |
+| GET | `/api/projects/:id/photos/:photoId` | 公布後所有人；之前紀錄組／管理者 | 圖片 |
+| DELETE | `/api/projects/:id/photos/:photoId` | 紀錄組（未公布）／管理者 | |
+
+`ResultUnit`：`{ id, status, ruleId, qualifyN, rows, photos: { id, size, createdAt }[], updatedAt, updatedBy, publishedAt }`
+
+## 計算（shared/results.ts，純函式）
+
+- 徑賽（60M、100M、4×100接力、大隊接力）時間越少越好；田賽距離／高度越大越好。
+- 成績寫法：徑賽 `8.53`、`8"53`、`1:05.3`（分:秒）；田賽公尺 `3.45`。
+- 排名：同成績同名次（1、2、2、4）並標「同分」；有 status 的不排名；`place` 有填的以手填為準。
+- 預賽晉級：全部小組合併，取成績最好的 N 名（`qualifyN`，預設 6）；第 N 名同分時全部標黃，由管理者手動指定名次決定。
+- 決賽名單：預賽單位的晉級者；沒有預賽的直接用報名名單。列的順序依抽籤組道。
+- 計分規則：單位的 `ruleId`；沒設定時個人項目 `individual6`、團體（接力、大隊接力）`team4`。名次數 = 規則的分數個數（頒獎名單也取這麼多名）。
+
+## 畫面
+
+- `/record`：紀錄組獨立頁面（不放在底部分頁），輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
+- 「競賽資料 → 成績」（管理者）：設定紀錄組密碼、看各單位狀態與照片、按「公布」。
+- 之後（③b、④）：成績記錄表列印、頒獎名單、成績公告、總錦標。

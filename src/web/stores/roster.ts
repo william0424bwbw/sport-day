@@ -2,7 +2,7 @@
 // 名單不常變動：打開會用到名單的畫面時讀一次，管理者匯入、復原後再讀一次。
 import { create } from 'zustand';
 import type { RosterEntry } from '@shared/roster';
-import { fetchRoster, putRoster, undoRosterImport, type RosterImportMeta } from '../services/api';
+import { fetchRoster, putRoster, undoRosterImport, type Auth, type RosterImportMeta } from '../services/api';
 import { useSession } from './session';
 
 interface RosterStore {
@@ -12,8 +12,8 @@ interface RosterStore {
   loaded: boolean;
   loading: boolean;
   error: string | null;
-  /** 讀名單（管理者帶密碼） */
-  load: () => Promise<void>;
+  /** 讀名單（管理者帶密碼；成績登錄頁沒有管理者密碼時改帶紀錄組密碼） */
+  load: (auth?: Auth) => Promise<void>;
   /** 依班級整份取代，完成後重新讀取 */
   replace: (classes: string[], entries: RosterEntry[]) => Promise<{ replaced: number; inserted: number }>;
   /** 復原最近一次匯入 */
@@ -33,11 +33,12 @@ export const useRoster = create<RosterStore>()((set, get) => ({
   loading: false,
   error: null,
 
-  load: async () => {
+  load: async (auth) => {
     if (get().loading) return;
     set({ loading: true, error: null });
     try {
-      const res = await fetchRoster(useSession.getState().projectId, adminToken() || undefined);
+      const token = adminToken();
+      const res = await fetchRoster(useSession.getState().projectId, token ? { admin: token } : auth);
       set({
         entries: Array.isArray(res.entries) ? res.entries : [],
         importedAt: res.importedAt ?? null,

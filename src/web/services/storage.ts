@@ -23,6 +23,8 @@ export const KEYS = {
   /** 已處理過舊版設定搬移 */
   legacyMigrated: `${STORAGE_PREFIX}legacyMigrated`,
   cache: (projectId: string) => `${STORAGE_PREFIX}cache:${projectId}`,
+  /** 紀錄組密碼（成績登錄頁，依專案） */
+  recordPassword: (projectId: string) => `${STORAGE_PREFIX}recordPassword:${projectId}`,
 } as const;
 
 function storage(): Storage | null {

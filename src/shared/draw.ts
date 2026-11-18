@@ -51,7 +51,19 @@ export function drawIdOfEntry(e: RosterEntry): string | null {
   return null;
 }
 
-const ID_RE = /^([1-6]\d{2})-(60M|100M|4×100接力|大隊接力)-(男|女|全)-([12])$/;
+/**
+ * 田賽（跳高、跳遠、擲遠、立定跳遠）不抽籤，依班級順序編號：一班 N 個名額時，第 c 班第 s 位 = (c-1)×N + s。
+ * 例：六年級每班男生 2 人 → 604 是 7、8 號，610 是 19、20 號。跳高一班 1 人 → 編號 = 班號。
+ * 不是田賽回傳 null。
+ */
+export const FIELD_SLOTS: Record<string, number> = { 立定跳遠: 2, 網球擲遠: 2, 壘球擲遠: 2, 跳遠: 2, 跳高: 1 };
+export function fieldOrderNo(e: Pick<RosterEntry, 'item' | 'classCode' | 'slot'>): number | null {
+  const per = FIELD_SLOTS[e.item];
+  if (!per || e.slot < 1 || e.slot > per) return null;
+  return (Number(e.classCode.slice(-2)) - 1) * per + e.slot;
+}
+
+const ID_RE =/^([1-6]\d{2})-(60M|100M|4×100接力|大隊接力)-(男|女|全)-([12])$/;
 export const isDrawId = (id: string) => ID_RE.test(id);
 export const gradeOfDrawId = (id: string) => Number(id[0]);
 

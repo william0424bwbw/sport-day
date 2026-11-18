@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkDraws, drawBlocks, drawId, drawIdOfEntry, drawText, lanesOf, parseDrawCode, randomDraw } from './draw';
+import { checkDraws, drawBlocks, drawId, drawIdOfEntry, drawText, fieldOrderNo, lanesOf, parseDrawCode, randomDraw } from './draw';
 import type { RosterEntry } from './roster';
 import type { ScheduleEvent } from './types';
 
@@ -107,5 +107,15 @@ describe('randomDraw', () => {
     expect(lanesOf({ drawLanes: 8 })).toBe(8);
     expect(lanesOf({ drawLanes: 99 })).toBe(5);
     expect(lanesOf(undefined)).toBe(5);
+  });
+});
+
+describe('fieldOrderNo（田賽依班級編號）', () => {
+  it('一班兩人：604 是 7、8 號，610 是 19、20 號；跳高一班一人 = 班號；徑賽沒有', () => {
+    expect(fieldOrderNo({ item: '跳遠', classCode: '604', slot: 1 })).toBe(7);
+    expect(fieldOrderNo({ item: '壘球擲遠', classCode: '604', slot: 2 })).toBe(8);
+    expect(fieldOrderNo({ item: '跳遠', classCode: '610', slot: 2 })).toBe(20);
+    expect(fieldOrderNo({ item: '跳高', classCode: '610', slot: 1 })).toBe(10);
+    expect(fieldOrderNo({ item: '60M', classCode: '604', slot: 1 })).toBeNull();
   });
 });

@@ -13,6 +13,24 @@ import { BASE_VERSION_HEADER, UPDATED_AT_HEADER, type Env } from './env.ts';
 import { googleSheetCsvUrl, readNameMode, readRoster, replaceRoster, rosterPutSchema, undoLastImport } from './roster.ts';
 import { applyNameMode, nameModeOf, type RosterEntry } from '../shared/roster.ts';
 import { drawsPutSchema, readDraws, replaceDraws, undoLastDrawSave } from './draws.ts';
+import {
+  addPhoto,
+  checkRecordPassword,
+  deletePhoto,
+  getRecordPasswordMeta,
+  publishUnit,
+  readPhoto,
+  readPhotoInfo,
+  readResults,
+  recordPasswordPutSchema,
+  resultPutSchema,
+  safeEqual,
+  setRecordPassword,
+  unitIdFromPath,
+  unitStatus,
+  writeUnit,
+} from './results.ts';
+import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
 
 // 注意：src/worker 內一律用相對路徑引用共用程式（wrangler 的 esbuild 不讀 @shared/* 別名）
 
@@ -26,17 +44,6 @@ const JSON_HEADERS = {
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
 
-// 用固定時間比較，避免 timing attack
-function safeEqual(a = '', b = ''): boolean {
-  const enc = new TextEncoder();
-  const x = enc.encode(a);
-  const y = enc.encode(b);
-  if (x.length !== y.length) return false;
-  let diff = 0;
-  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
-  return diff === 0;
-}
-
 function isAdmin(request: Request, env: Env): boolean {
   const auth = request.headers.get('Authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
@@ -44,6 +51,25 @@ function isAdmin(request: Request, env: Env): boolean {
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 紀錄組密碼的標頭；前端用 encodeURIComponent 編碼（標頭只能放 ASCII） */
+const RECORD_PASSWORD_HEADER = 'X-Record-Password';
+
+function recordPasswordOf(request: Request): string {
+  const raw = request.headers.get(RECORD_PASSWORD_HEADER) ?? '';
+  try {
+    return decodeURIComponent(raw);
+  } catch {
+    return raw;
+  }
+}
+
+/** 紀錄組：管理者，或帶了正確的紀錄組密碼 */
+async function isRecorder(request: Request, env: Env, projectId: string): Promise<boolean> {
+  if (isAdmin(request, env)) return true;
+  const given = recordPasswordOf(request);
+  return given ? checkRecordPassword(env.DB, projectId, given) : false;
+}
 
 /**
  * 存檔時裝置帶的「我看到的雲端版本」：
@@ -106,6 +132,16 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (d) {
     if (!ID_RE.test(d[1])) return json({ error: 'not_found' }, 404);
     return handleDraws(request, env, d[1], Boolean(d[2]));
+  }
+
+  // 成績登錄（docs/results.md）：
+  //  /api/projects/:id/record-password、/api/projects/:id/record-check
+  //  /api/projects/:id/results、/api/projects/:id/results/:unitId(/publish|/photos)
+  //  /api/projects/:id/photos/:photoId
+  const rs = url.pathname.match(/^\/api\/projects\/([^/]+)\/(record-password|record-check|results|photos)(?:\/([^/]+)(?:\/(publish|photos))?)?$/);
+  if (rs) {
+    if (!ID_RE.test(rs[1])) return json({ error: 'not_found' }, 404);
+    return handleResults(request, env, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as 'publish' | 'photos' | undefined);
   }
 
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws
@@ -196,8 +232,8 @@ async function handleRoster(request: Request, env: Env, id: string, undo: boolea
   }
   if (request.method === 'GET') {
     const roster = await readRoster(env.DB, id, admin);
-    // 管理者看全名；其他人依「姓名顯示方式」在伺服器端先遮好，不會把全名送到手機
-    if (!admin) roster.entries = applyNameMode(roster.entries, nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) }));
+    // 管理者、紀錄組看全名（紀錄組讀不到匯入紀錄）；其他人依「姓名顯示方式」在伺服器端先遮好，不會把全名送到手機
+    if (!admin && !(await isRecorder(request, env, id))) roster.entries = applyNameMode(roster.entries, nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) }));
     return json(roster);
   }
   if (request.method === 'PUT') {
@@ -239,6 +275,138 @@ async function handleDraws(request: Request, env: Env, id: string, undo: boolean
     return json({ ok: true, ...(await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes)) });
   }
   return json({ error: 'method_not_allowed' }, 405);
+}
+
+type ResultsRoute = 'record-password' | 'record-check' | 'results' | 'photos';
+
+const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const PUBLISHED = { error: 'published', message: '已公布，只有管理者能修改' };
+
+async function readJson(request: Request): Promise<{ ok: true; body: unknown } | { ok: false }> {
+  try {
+    return { ok: true, body: await request.json() };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * 成績登錄（見 docs/results.md）
+ *   紀錄組（X-Record-Password 或管理者）：寫成績、上傳／刪除照片，但已公布的單位只有管理者能改
+ *   管理者：公布、設定紀錄組密碼
+ *   所有人：讀已公布的成績與照片
+ */
+async function handleResults(
+  request: Request,
+  env: Env,
+  id: string,
+  route: ResultsRoute,
+  param: string | undefined,
+  action: 'publish' | 'photos' | undefined,
+): Promise<Response> {
+  const admin = isAdmin(request, env);
+  const method = request.method;
+
+  // 紀錄組密碼：管理者查看是否設定、設定或停用
+  if (route === 'record-password') {
+    if (param !== undefined) return json({ error: 'not_found' }, 404);
+    if (method !== 'GET' && method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (method === 'GET') return json(await getRecordPasswordMeta(env.DB, id));
+    const body = await readJson(request);
+    if (!body.ok) return json({ error: 'bad_json' }, 400);
+    const parsed = recordPasswordPutSchema.safeParse(body.body);
+    if (!parsed.success) return json({ error: 'invalid_payload', message: '密碼需要 4～64 個字' }, 400);
+    await setRecordPassword(env.DB, id, parsed.data.password);
+    return json({ ok: true, ...(await getRecordPasswordMeta(env.DB, id)) });
+  }
+
+  // 檢查紀錄組密碼（不寫入任何資料）
+  if (route === 'record-check') {
+    if (param !== undefined) return json({ error: 'not_found' }, 404);
+    if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    const given = recordPasswordOf(request);
+    if (!given || !(await checkRecordPassword(env.DB, id, given))) {
+      return json({ error: 'unauthorized', message: '紀錄組密碼不對，或管理者還沒有設定' }, 401);
+    }
+    return json({ ok: true });
+  }
+
+  // 照片：/photos/:photoId
+  if (route === 'photos') {
+    if (!param || action || !PHOTO_ID_RE.test(param)) return json({ error: 'not_found' }, 404);
+    if (method === 'GET') {
+      const photo = await readPhoto(env.DB, id, param);
+      // 還沒公布的照片：不是紀錄組就當作不存在
+      if (!photo || (photo.status !== 'published' && !(await isRecorder(request, env, id)))) return json({ error: 'not_found' }, 404);
+      return new Response(photo.data, {
+        headers: {
+          'Content-Type': photo.mime,
+          'Content-Length': String(photo.data.byteLength),
+          'Cache-Control': photo.status === 'published' ? 'public, max-age=300' : 'private, no-store',
+          'X-Content-Type-Options': 'nosniff',
+        },
+      });
+    }
+    if (method === 'DELETE') {
+      if (!(await isRecorder(request, env, id))) return json({ error: 'unauthorized' }, 401);
+      const info = await readPhotoInfo(env.DB, id, param);
+      if (!info) return json({ error: 'not_found' }, 404);
+      if (info.status === 'published' && !admin) return json(PUBLISHED, 403);
+      await deletePhoto(env.DB, id, param);
+      return json({ ok: true });
+    }
+    return json({ error: 'method_not_allowed' }, 405);
+  }
+
+  // 全部成績：一般人只拿到已公布的
+  if (param === undefined) {
+    if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    return json(await readResults(env.DB, id, await isRecorder(request, env, id)));
+  }
+
+  const unit = unitIdFromPath(param);
+  if (!unit) return json({ error: 'not_found' }, 404);
+
+  // 公布／取消公布：管理者
+  if (action === 'publish') {
+    if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    const body = await readJson(request);
+    if (!body.ok) return json({ error: 'bad_json' }, 400);
+    const published = (body.body as { published?: unknown } | null)?.published;
+    if (typeof published !== 'boolean') return json({ error: 'invalid_payload', message: 'published 要是 true 或 false' }, 400);
+    return json({ ok: true, unit: await publishUnit(env.DB, id, unit.unitId, published) });
+  }
+
+  // 寫成績、上傳照片：紀錄組；已公布只有管理者
+  const expectedMethod = action === 'photos' ? 'POST' : 'PUT';
+  if (method !== expectedMethod) return json({ error: 'method_not_allowed' }, 405);
+  if (!(await isRecorder(request, env, id))) return json({ error: 'unauthorized' }, 401);
+  const by = admin ? 'admin' : 'record';
+  if (!admin && (await unitStatus(env.DB, id, unit.unitId)) === 'published') return json(PUBLISHED, 403);
+
+  if (action === 'photos') {
+    const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+    if (!(PHOTO_TYPES as readonly string[]).includes(type)) {
+      return json({ error: 'bad_type', message: '照片只接受 JPEG、PNG、WebP' }, 415);
+    }
+    const tooLarge = () => json({ error: 'too_large', message: '照片太大（上限 1.5 MB）' }, 413);
+    if (Number(request.headers.get('Content-Length') ?? 0) > MAX_PHOTO_BYTES) return tooLarge();
+    const data = await request.arrayBuffer();
+    if (data.byteLength > MAX_PHOTO_BYTES) return tooLarge();
+    if (data.byteLength === 0) return json({ error: 'empty', message: '沒有照片內容' }, 400);
+    const result = await addPhoto(env.DB, id, unit.unitId, type, data, by);
+    if ('error' in result) return json({ error: 'too_many_photos', message: '這個單位的照片太多了，請先刪掉不要的' }, 400);
+    return json({ ok: true, id: result.id });
+  }
+
+  const body = await readJson(request);
+  if (!body.ok) return json({ error: 'bad_json' }, 400);
+  const parsed = resultPutSchema(unit.grade).safeParse(body.body);
+  if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+  return json({ ok: true, unit: await writeUnit(env.DB, id, unit.unitId, parsed.data, by) });
 }
 
 export default {

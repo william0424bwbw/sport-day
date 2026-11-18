@@ -231,6 +231,144 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('抽籤：復原後六年級回到上一次', d3.codes['601-60M-男-1'] === '1-5' && d3.codes['602-大隊接力-全-1'] === '2', JSON.stringify(d3.codes));
   }
 
+  // 成績登錄：紀錄組密碼、寫入、公布、照片、權限（姓名都是假的）
+  {
+    const P = 't-results';
+    const RPW = '紀錄組pw1';
+    const hdr = ({ admin, record } = {}) => ({
+      ...(admin ? { Authorization: `Bearer ${admin}` } : {}),
+      ...(record ? { 'X-Record-Password': encodeURIComponent(record) } : {}),
+    });
+    const asAdmin = { admin: token };
+    const asRec = { record: RPW };
+    const resApi = (path, method, body, auth) => api(`/api/projects/${P}/${path}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', ...hdr(auth) },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const unit = (id) => `results/${encodeURIComponent(id)}`;
+    const U = '6-60M-男-heat';
+    const row = (key, classCode, mark, extra = {}) => ({ key, classCode, heat: 1, lane: 3, mark, status: '', place: null, ...extra });
+    await put(P, fixture);
+
+    // 紀錄組密碼
+    t.check('成績：沒帶管理者密碼看紀錄組密碼 → 401', (await resApi('record-password', 'GET')).status === 401);
+    t.check('成績：紀錄組密碼太短 → 400', (await resApi('record-password', 'PUT', { password: '12' }, asAdmin)).status === 400);
+    const meta0 = await (await resApi('record-password', 'GET', undefined, asAdmin)).json();
+    t.check('成績：一開始沒有紀錄組密碼', meta0.set === false && meta0.updatedAt === null, JSON.stringify(meta0));
+    t.check('成績：沒設定密碼時檢查 → 401', (await resApi('record-check', 'GET', undefined, asRec)).status === 401);
+    t.check('成績：紀錄組不能設定密碼 → 401', (await resApi('record-password', 'PUT', { password: 'abcd' }, asRec)).status === 401);
+    await resApi('record-password', 'PUT', { password: RPW }, asAdmin);
+    const meta1 = await (await resApi('record-password', 'GET', undefined, asAdmin)).json();
+    t.check('成績：設定後 set = true', meta1.set === true && typeof meta1.updatedAt === 'number', JSON.stringify(meta1));
+    t.check('成績：紀錄組密碼正確 → 200', (await resApi('record-check', 'GET', undefined, asRec)).status === 200);
+    t.check('成績：紀錄組密碼錯誤 → 401', (await resApi('record-check', 'GET', undefined, { record: 'wrong' })).status === 401);
+    t.check('成績：別的專案用同一個密碼 → 401',
+      (await api('/api/projects/t-results-other/record-check', { headers: hdr(asRec) })).status === 401);
+
+    // 寫入
+    const body1 = { rows: [row('601-60M-男-1', '601', '8.53'), row('602-60M-男-1', '602', '', { status: 'DNS', lane: 4 })], qualifyN: 4 };
+    t.check('成績：沒帶密碼 PUT → 401', (await resApi(unit(U), 'PUT', body1)).status === 401);
+    t.check('成績：錯誤的紀錄組密碼 PUT → 401', (await resApi(unit(U), 'PUT', body1, { record: 'wrong' })).status === 401);
+    t.check('成績：單位編號不對 → 404', (await resApi(unit('6-鉛球-男-final'), 'PUT', body1, asRec)).status === 404);
+    t.check('成績：輪次不對 → 404', (await resApi(unit('6-60M-男-semi'), 'PUT', body1, asRec)).status === 404);
+    t.check('成績：內容不對 → 400', (await resApi(unit(U), 'PUT', { rows: [{ key: 'x' }] }, asRec)).status === 400);
+    t.check('成績：rows 不是陣列 → 400', (await resApi(unit(U), 'PUT', { rows: {} }, asRec)).status === 400);
+    t.check('成績：班級和單位年級不同 → 400', (await resApi(unit(U), 'PUT', { rows: [row('501-60M-男-1', '501', '9.1')] }, asRec)).status === 400);
+    t.check('成績：key 重複 → 400',
+      (await resApi(unit(U), 'PUT', { rows: [row('601-60M-男-1', '601', '9'), row('601-60M-男-1', '601', '8')] }, asRec)).status === 400);
+    const w1 = await resApi(unit(U), 'PUT', body1, asRec);
+    const w1Body = await w1.json();
+    t.check('成績：紀錄組 PUT → 200', w1.ok && w1Body.unit?.status === 'draft' && w1Body.unit?.updatedBy === 'record' && w1Body.unit?.qualifyN === 4,
+      JSON.stringify(w1Body));
+    // 沒帶 qualifyN 時保留原值
+    const w2 = await (await resApi(unit(U), 'PUT', { rows: [row('601-60M-男-1', '601', '8.50')], ruleId: 'individual6' }, asRec)).json();
+    t.check('成績：沒帶 qualifyN 時保留原值', w2.unit?.qualifyN === 4 && w2.unit?.ruleId === 'individual6' && w2.unit?.rows?.length === 1,
+      JSON.stringify(w2.unit));
+    await resApi(unit('3-大隊接力-全-final'), 'PUT', { rows: [row('301-大隊接力-全', '301', '3:05.2')] }, asRec);
+
+    // 讀取：一般人看不到草稿
+    const pub0 = await (await resApi('results', 'GET')).json();
+    t.check('成績：一般人看不到草稿', Array.isArray(pub0.units) && pub0.units.length === 0, JSON.stringify(pub0));
+    const rec0 = await (await resApi('results', 'GET', undefined, asRec)).json();
+    t.check('成績：紀錄組看得到草稿', rec0.units?.length === 2 && rec0.units.find((u) => u.id === U)?.rows?.[0]?.mark === '8.50',
+      JSON.stringify(rec0));
+
+    // 照片（假的 JPEG 內容）
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 0xff, 0xd9]);
+    const upload = (u, data, type, auth) => api(`/api/projects/${P}/${unit(u)}/photos`, {
+      method: 'POST', headers: { 'Content-Type': type, ...hdr(auth) }, body: data,
+    });
+    t.check('照片：沒帶密碼上傳 → 401', (await upload(U, jpeg, 'image/jpeg')).status === 401);
+    t.check('照片：不是圖片 → 415', (await upload(U, jpeg, 'text/plain', asRec)).status === 415);
+    t.check('照片：太大 → 413', (await upload(U, new Uint8Array(1_500_001), 'image/jpeg', asRec)).status === 413);
+    const up = await upload(U, jpeg, 'image/jpeg', asRec);
+    const photoId = (await up.json()).id;
+    t.check('照片：紀錄組上傳 → id', up.ok && typeof photoId === 'string', String(photoId));
+    const photo = (auth) => api(`/api/projects/${P}/photos/${photoId}`, { headers: hdr(auth) });
+    t.check('照片：公布前一般人讀 → 404', (await photo()).status === 404);
+    const recPhoto = await photo(asRec);
+    const recBytes = new Uint8Array(await recPhoto.arrayBuffer());
+    t.check('照片：公布前紀錄組讀得到原內容', recPhoto.ok && recPhoto.headers.get('Content-Type') === 'image/jpeg'
+      && recBytes.length === jpeg.length && recBytes.every((b, i) => b === jpeg[i]));
+    const rec1 = await (await resApi('results', 'GET', undefined, asRec)).json();
+    t.check('照片：單位列出照片（沒有內容）', rec1.units.find((u) => u.id === U)?.photos?.[0]?.id === photoId
+      && rec1.units.find((u) => u.id === U)?.photos?.[0]?.size === jpeg.length);
+
+    // 公布
+    t.check('公布：沒帶密碼 → 401', (await resApi(`${unit(U)}/publish`, 'POST', { published: true })).status === 401);
+    t.check('公布：紀錄組不能公布', [401, 403].includes((await resApi(`${unit(U)}/publish`, 'POST', { published: true }, asRec)).status));
+    t.check('公布：內容不對 → 400', (await resApi(`${unit(U)}/publish`, 'POST', { published: 'yes' }, asAdmin)).status === 400);
+    const pubRes = await (await resApi(`${unit(U)}/publish`, 'POST', { published: true }, asAdmin)).json();
+    t.check('公布：管理者公布', pubRes.unit?.status === 'published' && typeof pubRes.unit?.publishedAt === 'number', JSON.stringify(pubRes));
+    const pub1 = await (await resApi('results', 'GET')).json();
+    t.check('公布：一般人只看到已公布的單位', pub1.units?.length === 1 && pub1.units[0].id === U && pub1.units[0].rows[0].mark === '8.50',
+      JSON.stringify(pub1));
+    t.check('照片：公布後一般人讀得到', (await photo()).ok);
+
+    const recPut = await resApi(unit(U), 'PUT', { rows: [] }, asRec);
+    t.check('公布後：紀錄組 PUT → 403 published', recPut.status === 403 && (await recPut.json()).error === 'published');
+    t.check('公布後：紀錄組上傳照片 → 403', (await upload(U, jpeg, 'image/jpeg', asRec)).status === 403);
+    t.check('公布後：紀錄組刪照片 → 403',
+      (await api(`/api/projects/${P}/photos/${photoId}`, { method: 'DELETE', headers: hdr(asRec) })).status === 403);
+    const adminPut = await (await resApi(unit(U), 'PUT', { rows: [row('601-60M-男-1', '601', '8.49')] }, asAdmin)).json();
+    t.check('公布後：管理者可以改，仍是已公布', adminPut.unit?.status === 'published' && adminPut.unit?.updatedBy === 'admin'
+      && adminPut.unit?.rows?.[0]?.mark === '8.49', JSON.stringify(adminPut));
+
+    // 公布還沒有成績的單位（建立空的單位）、取消公布
+    const pubEmpty = await (await resApi(`${unit('5-壘球擲遠-女-final')}/publish`, 'POST', { published: true }, asAdmin)).json();
+    t.check('公布：沒有成績的單位也能公布', pubEmpty.unit?.status === 'published' && pubEmpty.unit?.rows?.length === 0, JSON.stringify(pubEmpty));
+    const unpub = await (await resApi(`${unit(U)}/publish`, 'POST', { published: false }, asAdmin)).json();
+    t.check('取消公布：回到草稿', unpub.unit?.status === 'draft' && unpub.unit?.publishedAt === null, JSON.stringify(unpub));
+    t.check('取消公布後：照片一般人讀 → 404', (await photo()).status === 404);
+
+    // 刪照片
+    t.check('照片：沒帶密碼刪除 → 401', (await api(`/api/projects/${P}/photos/${photoId}`, { method: 'DELETE' })).status === 401);
+    t.check('照片：紀錄組刪除（未公布）', (await api(`/api/projects/${P}/photos/${photoId}`, { method: 'DELETE', headers: hdr(asRec) })).ok);
+    t.check('照片：刪除後讀 → 404', (await photo(asAdmin)).status === 404);
+    t.check('照片：不合法的照片編號 → 404', (await api(`/api/projects/${P}/photos/not-a-photo`, { headers: hdr(asAdmin) })).status === 404);
+
+    // 名單：遮名模式下，紀錄組拿到全名但沒有匯入紀錄
+    await put(P, { ...fixture, settings: { rosterNameMode: 'mask' } });
+    await api(`/api/projects/${P}/roster`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...hdr(asAdmin) },
+      body: JSON.stringify({ classes: ['601'], entries: [{
+        id: '601-60M-男-1', classCode: '601', grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: '3', name: '林測試',
+      }] }),
+    });
+    const rosterAnon = await (await api(`/api/projects/${P}/roster`)).json();
+    const rosterRec = await (await api(`/api/projects/${P}/roster`, { headers: hdr(asRec) })).json();
+    t.check('名單：遮名模式下一般人拿到遮好的名字', rosterAnon.entries?.[0]?.name === '林○試', JSON.stringify(rosterAnon.entries));
+    t.check('名單：紀錄組拿到全名、沒有匯入紀錄', rosterRec.entries?.[0]?.name === '林測試' && rosterRec.lastImport === undefined,
+      JSON.stringify(rosterRec));
+
+    // 停用紀錄組密碼
+    await resApi('record-password', 'PUT', { password: null }, asAdmin);
+    t.check('成績：停用後紀錄組密碼 → 401', (await resApi('record-check', 'GET', undefined, asRec)).status === 401);
+    t.check('成績：停用後紀錄組不能寫入', (await resApi(unit(U), 'PUT', body1, asRec)).status === 401);
+  }
+
   // 選用：用正式資料快照做來回測試（不進版控）
   if (snapshotFile) {
     const snap = JSON.parse(readFileSync(snapshotFile, 'utf8'));

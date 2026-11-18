@@ -1,6 +1,6 @@
 // 每個賽程項目下面的本班選手（年級賽程、簡易賽程表共用）；抽過籤的徑賽加上「第幾組第幾道」
 import { Users } from 'lucide-react';
-import { drawIdOfEntry, drawText } from '@shared/draw';
+import { drawIdOfEntry, drawText, fieldOrderNo } from '@shared/draw';
 import type { RosterEntry } from '@shared/roster';
 import type { ScheduleEvent } from '@shared/types';
 import { useDraws } from '../../stores/draws';
@@ -89,7 +89,9 @@ export function EventRosterList({
               .map((e) => {
                 const id = drawIdOfEntry(e);
                 const team = id !== null && id !== e.id; // 接力：整隊同一格
-                const badge = id && !shown.has(id) ? drawText(codes[id]) : null;
+                // 田賽：依班級順序的編號；徑賽：抽到的組道
+                const no = fieldOrderNo(e);
+                const badge = no !== null ? `編號 ${no}` : id && !shown.has(id) ? drawText(codes[id]) : null;
                 if (id) shown.add(id);
                 return (
                   <span key={e.id} className="inline-flex flex-wrap items-baseline gap-x-1">
