@@ -93,6 +93,19 @@ const announcementSchema = z.looseObject({
 export const projectSettingsSchema = z.looseObject({
   contact: z.string().max(200).optional(),
   announcements: z.array(announcementSchema).max(30).optional(),
+  /** 各年級班級數（見 shared/competition.ts） */
+  classCounts: z.record(z.string().max(2), z.number().int().min(0).max(30)).optional(),
+  /** 積分規則：每個名次幾分 */
+  scoringRules: z
+    .array(
+      z.looseObject({
+        id: z.string().min(1).max(64),
+        label: z.string().max(60),
+        points: z.array(z.number().min(0).max(1000)).max(12),
+      }),
+    )
+    .max(20)
+    .optional(),
 });
 
 export const projectDataSchema = z

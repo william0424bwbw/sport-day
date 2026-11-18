@@ -1,10 +1,11 @@
 // 手機「設定」：角色、密碼、同步、模擬時間；細流表與 JSON 匯出入；管理者另有場地、比賽日管理
-import { Download, FileSpreadsheet, Table, Upload } from 'lucide-react';
+import { Download, FileSpreadsheet, Table, Trophy, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { DayManager } from '../../components/manage/DayManager';
 import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
 import { exportBackup, onImportFileChange } from '../../features/backup';
+import { CompetitionPanel } from '../../features/competition/CompetitionPanel';
 import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
 import { RundownPanel } from '../../features/Rundown';
 import { useCanEdit } from '../../hooks/useCanEdit';
@@ -20,11 +21,19 @@ export function SettingsView() {
   const show = useVisibility();
   const [rundownOpen, setRundownOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [competitionOpen, setCompetitionOpen] = useState(false);
   const importRef = useRef<HTMLInputElement>(null);
 
   return (
     <div className="space-y-4">
       <PageTitle title="設定" />
+      {canEdit && (
+        <Section title="競賽資料" testId="competition-section">
+          <Button block icon={<Trophy className="size-4" />} onClick={() => setCompetitionOpen(true)}>
+            競賽資料（班級、積分規則）
+          </Button>
+        </Section>
+      )}
       <Section title="一般">
         <SettingsPanel />
       </Section>
@@ -69,6 +78,9 @@ export function SettingsView() {
       )}
       <Modal open={rundownOpen} onClose={() => setRundownOpen(false)} title="賽務工作細流表" variant="fullscreen" width="2xl">
         <RundownPanel />
+      </Modal>
+      <Modal open={competitionOpen && canEdit} onClose={() => setCompetitionOpen(false)} title="競賽資料" variant="fullscreen" width="lg">
+        <CompetitionPanel />
       </Modal>
       <Modal open={exportOpen && canEdit} onClose={() => setExportOpen(false)} title="自訂匯出" variant="fullscreen" width="2xl">
         <CustomExportPanel />
