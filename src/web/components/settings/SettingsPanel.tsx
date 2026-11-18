@@ -1,5 +1,5 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
-import { Blocks, Clock, Eye, History, KeyRound, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { Blocks, Clock, Eye, History, KeyRound, Megaphone, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
@@ -19,6 +19,7 @@ import { BlocksManager } from './BlocksManager';
 import { Segmented } from './Segmented';
 import { VersionHistory } from './VersionHistory';
 import { VisibilitySettings } from './VisibilitySettings';
+import { AnnouncementManager } from '../../features/announcements/AnnouncementManager';
 
 function Card({ title, icon, children, testId }: { title: string; icon: ReactNode; children: ReactNode; testId?: string }) {
   return (
@@ -259,6 +260,11 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
 
   return (
     <div className={cn('space-y-4', className)}>
+      {canEdit && (
+        <Card title="公告（跑馬燈）" testId="announcement-card" icon={<Megaphone className="size-5 text-blue-600" aria-hidden />}>
+          <AnnouncementManager />
+        </Card>
+      )}
       <ContactCard />
       <Card title="角色" icon={<UserRound className="size-5 text-blue-600" aria-hidden />}>
         <Segmented label="角色" value={role} options={ROLE_OPTIONS} onChange={changeRole} />

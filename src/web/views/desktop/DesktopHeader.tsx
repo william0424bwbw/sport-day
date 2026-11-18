@@ -1,11 +1,12 @@
 // 電腦版頂部列：標題、同步狀態、角色切換、雲端同步／場地管理／細流表／JSON 匯出匯入
-import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, SlidersHorizontal, Table, Upload } from 'lucide-react';
+import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, Megaphone, SlidersHorizontal, Table, Upload } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
 import type { Role } from '@shared/types';
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
 import { exportBackup, onImportFileChange } from '../../features/backup';
+import { AnnouncementManager } from '../../features/announcements/AnnouncementManager';
 import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
 import { RundownPanel } from '../../features/Rundown';
 import { useCanEdit } from '../../hooks/useCanEdit';
@@ -34,7 +35,7 @@ export function DesktopHeader() {
   const setRole = useSession((s) => s.setRole);
   const clearFilter = useSession((s) => s.clearFilter);
   const canEdit = useCanEdit();
-  const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | 'export' | null>(null);
+  const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | 'export' | 'announce' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const view = useGradeView((s) => s.desktopView);
   const setView = useGradeView((s) => s.setDesktopView);
@@ -114,6 +115,18 @@ export function DesktopHeader() {
         {canEdit && (
           <button
             type="button"
+            onClick={() => setDialog('announce')}
+            title="發布公告：所有人畫面上方的跑馬燈"
+            aria-label="公告"
+            className={cn(toolBtn, 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200')}
+          >
+            <Megaphone className="size-3.5" />
+            <span className="hidden xl:inline">公告</span>
+          </button>
+        )}
+        {canEdit && (
+          <button
+            type="button"
             onClick={() => setDialog('venues')}
             title="新增、刪除或修改場地名稱"
             aria-label="管理場地"
@@ -182,6 +195,9 @@ export function DesktopHeader() {
       </Modal>
       <Modal open={dialog === 'export' && canEdit} onClose={() => setDialog(null)} title="自訂匯出" width="2xl">
         <CustomExportPanel />
+      </Modal>
+      <Modal open={dialog === 'announce' && canEdit} onClose={() => setDialog(null)} title="公告（跑馬燈）" width="lg">
+        <AnnouncementManager />
       </Modal>
       <Modal open={dialog === 'venues' && canEdit} onClose={() => setDialog(null)} title="管理場地" width="lg">
         <VenueManager />

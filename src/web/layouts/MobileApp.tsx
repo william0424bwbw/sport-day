@@ -4,6 +4,7 @@ import { CalendarClock, GraduationCap, ListOrdered, MapPin, Plus, Settings } fro
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { DayPicker } from '../components/common/DayPicker';
 import { SyncBadge } from '../components/common/SyncBadge';
+import { AnnouncementBar } from '../features/announcements/AnnouncementBar';
 import { useCanEdit } from '../hooks/useCanEdit';
 import { useCurrentDay } from '../hooks/useCurrentDay';
 import { useNowMin } from '../hooks/useNowMin';
@@ -50,6 +51,7 @@ export function MobileApp() {
             <SyncBadge onClick={() => navigate({ pathname: '/settings', search })} />
           </div>
         </div>
+        <AnnouncementBar variant="banner" onNavigate={(to) => navigate({ pathname: `/${to}`, search })} />
       </header>
 
       <main

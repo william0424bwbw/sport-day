@@ -62,3 +62,19 @@ body {
     print-color-adjust: exact;
   }
 }
+
+/* 公告跑馬燈：內容複製兩份，移動一半寬度剛好接回開頭 */
+@keyframes sd-marquee {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+.sd-marquee { animation: sd-marquee linear infinite; }
+@keyframes sd-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
+}
+.sd-fade-in { animation: sd-fade-in 0.35s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .sd-marquee { animation: none; }
+  .sd-fade-in { animation: none; }
+}

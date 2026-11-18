@@ -81,8 +81,18 @@ function uniqueIds<T extends { id: string }>(label: string) {
 }
 
 /** 專案設定（管理者在「設定」頁修改） */
+/** 公告（見 shared/announcements.ts）：限制則數與長度，避免設定被塞爆 */
+const announcementSchema = z.looseObject({
+  id: z.string().min(1).max(64),
+  text: z.string().max(500),
+  link: z.string().max(500).optional(),
+  until: z.number().optional(),
+  createdAt: z.number(),
+});
+
 export const projectSettingsSchema = z.looseObject({
   contact: z.string().max(200).optional(),
+  announcements: z.array(announcementSchema).max(30).optional(),
 });
 
 export const projectDataSchema = z

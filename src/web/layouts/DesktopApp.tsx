@@ -2,6 +2,7 @@
 // 外觀與操作流程沿用舊版 legacy/index.html
 import { useEffect, useState } from 'react';
 import { EventEditorModal } from '../components/event/EventEditorModal';
+import { AnnouncementBar } from '../features/announcements/AnnouncementBar';
 import { useCurrentDay } from '../hooks/useCurrentDay';
 import { useProject } from '../stores/project';
 import { useSession } from '../stores/session';
@@ -43,6 +44,13 @@ export function DesktopApp() {
     <div className="h-full flex flex-col overflow-hidden select-none" data-testid="desktop-app">
       <style>{LIVE_PULSE_CSS}</style>
       <DesktopHeader />
+      <AnnouncementBar
+        variant="ticker"
+        onNavigate={(to) => {
+          // 電腦版沒有「賽程清單」，都到年級賽程
+          useGradeView.getState().setDesktopView(to === 'agenda' ? 'grade' : to);
+        }}
+      />
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {view === 'grade' ? (
           <main className="flex-1 min-w-0 overflow-y-auto select-text" data-testid="desktop-grade">
