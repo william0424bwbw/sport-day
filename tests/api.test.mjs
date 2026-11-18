@@ -152,6 +152,53 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('initial 版本內容是原本的資料', initialData?.venues?.[0]?.name === '啟用前的場地', JSON.stringify(initialData));
   }
 
+  // 選手名單：依班級整份取代、遮名、復原、權限、輸入檢查（姓名都是假的）
+  {
+    const rosterApi = (project, method, body, auth = token) =>
+      api(`/api/projects/${project}/roster${method === 'POST' ? '/undo' : ''}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    const entry = (classCode, name, slot = 1) => ({
+      id: `${classCode}-60M-男-${slot}`, classCode, grade: Number(classCode[0]), item: '60M', gender: '男', slot, reserve: false, seat: '3', name,
+    });
+    await put('t-roster', fixture);
+    t.check('名單：沒帶密碼 PUT → 401', (await rosterApi('t-roster', 'PUT', { classes: [], entries: [] }, null)).status === 401);
+    const bad = await rosterApi('t-roster', 'PUT', { classes: ['601'], entries: [{ ...entry('601', '王小明'), id: 'wrong' }] });
+    t.check('名單：id 不符 → 400', bad.status === 400);
+    const badClass = await rosterApi('t-roster', 'PUT', { classes: ['601'], entries: [entry('602', '王小明')] });
+    t.check('名單：班級不在 classes → 400', badClass.status === 400);
+
+    await rosterApi('t-roster', 'PUT', { classes: ['601', '602'], entries: [entry('601', '王小明'), entry('601', '李大華', 2), entry('602', '陳美美')] });
+    const r1 = await (await rosterApi('t-roster', 'GET', null, null)).json();
+    t.check('名單：寫入後讀回 3 筆（全名）', r1.entries?.length === 3 && r1.entries[0].name === '王小明', JSON.stringify(r1.entries));
+    t.check('名單：沒登入讀不到匯入紀錄', r1.lastImport === undefined);
+
+    // 只重新匯入 601：601 整份取代，602 不動
+    await rosterApi('t-roster', 'PUT', { classes: ['601'], entries: [entry('601', '張新新')] });
+    const r2 = await (await rosterApi('t-roster', 'GET', null, token)).json();
+    t.check('名單：重新匯入 601 只取代 601', r2.entries.map((e) => e.name).join() === '張新新,陳美美', JSON.stringify(r2.entries));
+    t.check('名單：管理者看得到最近一次匯入', r2.lastImport?.classes?.join() === '601');
+
+    // 遮名：一般使用者拿到的是遮好的名字；管理者仍是全名
+    await put('t-roster', { ...fixture, settings: { rosterNameMode: 'mask' } });
+    const masked = await (await rosterApi('t-roster', 'GET', null, null)).json();
+    t.check('名單：遮名模式下一般使用者拿到 張○新', masked.entries[0].name === '張○新', JSON.stringify(masked.entries[0]));
+    const adminView = await (await rosterApi('t-roster', 'GET', null, token)).json();
+    t.check('名單：管理者仍看到全名', adminView.entries[0].name === '張新新');
+
+    // 復原上一次匯入：601 換回匯入前的兩位
+    t.check('名單：沒帶密碼復原 → 401', (await rosterApi('t-roster', 'POST', null, null)).status === 401);
+    await rosterApi('t-roster', 'POST', null);
+    const r3 = await (await rosterApi('t-roster', 'GET', null, token)).json();
+    t.check('名單：復原後 601 回到王小明、李大華', r3.entries.map((e) => e.name).join() === '王小明,李大華,陳美美', JSON.stringify(r3.entries));
+
+    t.check('試算表：沒帶密碼 → 401', (await api('/api/sheet?url=x')).status === 401);
+    const badSheet = await api('/api/sheet?url=https://example.com/a.csv', { headers: { Authorization: `Bearer ${token}` } });
+    t.check('試算表：不是 Google 試算表網址 → 400', badSheet.status === 400);
+  }
+
   // 選用：用正式資料快照做來回測試（不進版控）
   if (snapshotFile) {
     const snap = JSON.parse(readFileSync(snapshotFile, 'utf8'));

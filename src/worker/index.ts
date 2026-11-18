@@ -10,6 +10,8 @@ import {
   writeProject,
 } from './db.ts';
 import { BASE_VERSION_HEADER, UPDATED_AT_HEADER, type Env } from './env.ts';
+import { googleSheetCsvUrl, readNameMode, readRoster, replaceRoster, rosterPutSchema, undoLastImport } from './roster.ts';
+import { applyNameMode, nameModeOf, type RosterEntry } from '../shared/roster.ts';
 
 // 注意：src/worker 內一律用相對路徑引用共用程式（wrangler 的 esbuild 不讀 @shared/* 別名）
 
@@ -74,6 +76,28 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   // /api/auth：檢查 Authorization 標頭裡的管理者密碼是否正確（不寫入任何資料）
   if (url.pathname === '/api/auth' && request.method === 'GET') {
     return json({ admin: isAdmin(request, env) });
+  }
+
+  // /api/sheet?url=…：管理者匯入名單時，由伺服器讀 Google 試算表的 CSV（瀏覽器直接讀會被 CORS 擋）
+  if (url.pathname === '/api/sheet' && request.method === 'GET') {
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    const csvUrl = googleSheetCsvUrl(url.searchParams.get('url') ?? '');
+    if (!csvUrl) return json({ error: 'bad_url', message: '請貼上 Google 試算表的網址（docs.google.com/spreadsheets/…）' }, 400);
+    const res = await fetch(csvUrl, { redirect: 'follow' });
+    const type = res.headers.get('Content-Type') ?? '';
+    if (!res.ok || type.includes('text/html')) {
+      return json({ error: 'not_shared', message: '讀不到這份試算表：請確認共用設定是「知道連結的人都能查看」，或改用下載 CSV 檔再上傳' }, 400);
+    }
+    const text = await res.text();
+    if (text.length > 2_000_000) return json({ error: 'too_large', message: '試算表太大' }, 400);
+    return new Response(text, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store' } });
+  }
+
+  // /api/projects/:id/roster（選手名單）、/api/projects/:id/roster/undo（復原上一次匯入）
+  const r = url.pathname.match(/^\/api\/projects\/([^/]+)\/roster(\/undo)?$/);
+  if (r) {
+    if (!ID_RE.test(r[1])) return json({ error: 'not_found' }, 404);
+    return handleRoster(request, env, r[1], Boolean(r[2]));
   }
 
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws
@@ -150,6 +174,37 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     return json({ ok: true, updatedAt });
   }
 
+  return json({ error: 'method_not_allowed' }, 405);
+}
+
+/** 選手名單：GET 所有人（依設定遮名）；PUT 依班級取代、POST /undo 復原，限管理者 */
+async function handleRoster(request: Request, env: Env, id: string, undo: boolean): Promise<Response> {
+  const admin = isAdmin(request, env);
+  if (undo) {
+    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    const result = await undoLastImport(env.DB, id);
+    return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的匯入' }, 404);
+  }
+  if (request.method === 'GET') {
+    const roster = await readRoster(env.DB, id, admin);
+    // 管理者看全名；其他人依「姓名顯示方式」在伺服器端先遮好，不會把全名送到手機
+    if (!admin) roster.entries = applyNameMode(roster.entries, nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) }));
+    return json(roster);
+  }
+  if (request.method === 'PUT') {
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'bad_json' }, 400);
+    }
+    const parsed = rosterPutSchema.safeParse(body);
+    if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+    const result = await replaceRoster(env.DB, id, parsed.data.classes, parsed.data.entries as RosterEntry[]);
+    return json({ ok: true, ...result });
+  }
   return json({ error: 'method_not_allowed' }, 405);
 }
 

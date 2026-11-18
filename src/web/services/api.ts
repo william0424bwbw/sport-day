@@ -1,5 +1,6 @@
 // API client：與網頁同網域的 /api/...（Worker 提供）
 
+import type { RosterEntry } from '@shared/roster';
 import type { ProjectData, ProjectResponse } from '@shared/types';
 
 /** API 回應錯誤（status 0 = 網路錯誤、連不上） */
@@ -117,4 +118,58 @@ export async function fetchSnapshots(id: string, token: string): Promise<Snapsho
 /** 單一版本的完整資料 */
 export async function fetchSnapshot(id: string, snapshotId: number, token: string): Promise<SnapshotMeta & { data: ProjectData }> {
   return request(`${projectPath(id)}/snapshots/${snapshotId}`, { headers: authHeader(token) });
+}
+
+// ---- 選手名單（見 shared/roster.ts、worker/roster.ts） ----
+
+export interface RosterImportMeta {
+  id: number;
+  createdAt: number;
+  classes: string[];
+  entryCount: number;
+}
+
+export interface RosterResponse {
+  entries: RosterEntry[];
+  importedAt: number | null;
+  /** 管理者才有 */
+  lastImport?: RosterImportMeta | null;
+}
+
+/** 讀名單；帶管理者密碼看全名，其他人依「姓名顯示方式」由伺服器先遮好 */
+export async function fetchRoster(id: string, token?: string): Promise<RosterResponse> {
+  return request(`${projectPath(id)}/roster`, token ? { headers: authHeader(token) } : undefined);
+}
+
+/** 依班級整份取代 */
+export async function putRoster(
+  id: string,
+  token: string,
+  body: { classes: string[]; entries: RosterEntry[] },
+): Promise<{ importId: number; replaced: number; inserted: number }> {
+  return request(`${projectPath(id)}/roster`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify(body),
+  });
+}
+
+/** 復原最近一次匯入 */
+export async function undoRosterImport(id: string, token: string): Promise<{ restored: number; classes: string[] }> {
+  return request(`${projectPath(id)}/roster/undo`, { method: 'POST', headers: authHeader(token) });
+}
+
+/** 透過伺服器讀 Google 試算表的 CSV（管理者） */
+export async function fetchSheetCsv(url: string, token: string): Promise<string> {
+  let res: Response;
+  try {
+    res = await fetch(`/api/sheet?url=${encodeURIComponent(url)}`, { cache: 'no-store', headers: authHeader(token) });
+  } catch {
+    throw new ApiError(0, '無法連線雲端，請檢查網路');
+  }
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { message?: string } | null;
+    throw new ApiError(res.status, body?.message ?? `讀取失敗（HTTP ${res.status}）`);
+  }
+  return res.text();
 }
