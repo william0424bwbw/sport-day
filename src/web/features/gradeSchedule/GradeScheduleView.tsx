@@ -1,8 +1,10 @@
 // 年級賽程：選受眾 → 選範圍 → 依日期分組的直式清單（手機「年級」分頁、電腦版「年級賽程」共用）
 // 欄位依「顯示設定」決定（受眾、場地、檢錄）；點一筆開啟賽程細節。
 import { CalendarDays, Clock, MapPin, Printer } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { audiencesOf } from '@shared/blocks';
+import { classesOfGrade, GRADES } from '@shared/competition';
+import type { RosterEntry } from '@shared/roster';
 import { checkInStart } from '@shared/schedule';
 import { ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
 import type { ScheduleEvent } from '@shared/types';
@@ -14,6 +16,8 @@ import { useProject } from '../../stores/project';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
+import { useRoster } from '../../stores/roster';
+import { EventRosterList } from './EventRosterList';
 import { SimpleScheduleDialog } from './SimpleSchedule';
 import { useGradeView } from './useGradeView';
 import { venueText } from './venueText';
@@ -21,13 +25,26 @@ import { venueText } from './venueText';
 export function GradeScheduleView({ onPick, className }: { onPick: (ev: ScheduleEvent) => void; className?: string }) {
   const dates = useProject((s) => s.dates);
   const events = useProject((s) => s.events);
-  const audiences = audiencesOf(useProject((s) => s.settings));
-  const { audienceId: savedAudience, range: savedRange, setAudience, setRange } = useGradeView();
+  const settings = useProject((s) => s.settings);
+  const audiences = audiencesOf(settings);
+  const { audienceId: savedAudience, range: savedRange, classCode: savedClass, setAudience, setRange, setClass } = useGradeView();
+  const rosterEntries = useRoster((s) => s.entries);
+
+  // 選手名單和賽程分開讀：打開年級賽程時讀一次
+  useEffect(() => {
+    if (!useRoster.getState().loaded) void useRoster.getState().load();
+  }, []);
 
   // 存過的選擇已被刪除（受眾積木或分類改了）時，當作沒選
   const audience = audiences.find((a) => a.id === savedAudience) ?? null;
   const ranges = rangeOptions(dates);
   const range = ranges.includes(savedRange) ? savedRange : ALL_RANGE;
+  // 班級：選了年級才有（班級設定 + 名單裡有的班）；存過的班不屬於這個年級時當作沒選
+  const grade = GRADES.find((g) => g.label === audience?.id)?.n ?? null;
+  const classes = grade
+    ? [...new Set([...classesOfGrade(settings, grade), ...rosterEntries.filter((e) => e.grade === grade).map((e) => e.classCode)])].sort()
+    : [];
+  const classCode = savedClass && classes.includes(savedClass) ? savedClass : null;
   const groups = audience ? gradeSchedule(dates, events, audience.id, range) : [];
   const total = groups.reduce((n, g) => n + g.events.length, 0);
   const [printing, setPrinting] = useState(false);
@@ -35,16 +52,45 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   return (
     <div className={cn('space-y-4', className)} data-testid="grade-schedule">
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
-        <div>
-          <h2 className="mb-1.5 text-sm font-semibold text-slate-700">選擇年級（受眾）</h2>
-          <div role="group" aria-label="選擇受眾" className="flex flex-wrap gap-1.5" data-testid="grade-audiences">
-            {audiences.map((a) => (
-              <Chip key={a.id} className="min-h-10" active={audience?.id === a.id} onClick={() => setAudience(a.id)}>
-                {a.label}
-              </Chip>
-            ))}
-          </div>
+        {/* 兩欄：左邊選年級、右邊選第幾班（例：五年級 → 8 班 = 508） */}
+        <div className="grid grid-cols-2 gap-2">
+          <label className="min-w-0 text-sm font-semibold text-slate-700">
+            年級
+            <select
+              data-testid="grade-audiences"
+              value={audience?.id ?? ''}
+              onChange={(e) => setAudience(e.target.value || null)}
+              className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-900"
+            >
+              {!audience && <option value="">請選擇</option>}
+              {audiences.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="min-w-0 text-sm font-semibold text-slate-700">
+            班級
+            <select
+              data-testid="grade-classes"
+              value={classCode ?? ''}
+              onChange={(e) => setClass(e.target.value || null)}
+              disabled={classes.length === 0}
+              className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-900 disabled:bg-slate-100 disabled:text-slate-400"
+            >
+              <option value="">{classes.length ? '整個年級' : '—'}</option>
+              {classes.map((c) => (
+                <option key={c} value={c}>
+                  {Number(c.slice(-2))} 班（{c}）
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        {classes.length > 0 && !classCode && (
+          <p className="text-xs text-slate-500">選了班級，會在每個項目下面列出本班選手</p>
+        )}
         {ranges.length > 1 && (
           <div>
             <h2 className="mb-1.5 text-sm font-semibold text-slate-700">範圍</h2>
@@ -71,7 +117,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-slate-500" data-testid="grade-summary">
-              {audience.label}・{range}：{groups.length} 天、共 {total} 項
+              {classCode ?? audience.label}・{range}：{groups.length} 天、共 {total} 項
             </p>
             <button
               type="button"
@@ -85,9 +131,11 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
           <SimpleScheduleDialog
             open={printing}
             onClose={() => setPrinting(false)}
-            audienceLabel={audience.label}
+            audienceLabel={classCode ?? audience.label}
             range={range}
             groups={groups}
+            classCode={classCode}
+            rosterEntries={rosterEntries}
           />
           {groups.map(({ day, events: list }) => (
             <section key={day.id} className="min-w-0" data-testid="grade-day" aria-label={day.label}>
@@ -102,7 +150,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
               <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
                 {list.map((ev) => (
                   <li key={ev.id}>
-                    <GradeRow event={ev} onClick={() => onPick(ev)} />
+                    <GradeRow event={ev} onClick={() => onPick(ev)} classCode={classCode} rosterEntries={rosterEntries} />
                   </li>
                 ))}
               </ul>
@@ -114,7 +162,17 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   );
 }
 
-function GradeRow({ event, onClick }: { event: ScheduleEvent; onClick: () => void }) {
+function GradeRow({
+  event,
+  onClick,
+  classCode,
+  rosterEntries,
+}: {
+  event: ScheduleEvent;
+  onClick: () => void;
+  classCode: string | null;
+  rosterEntries: RosterEntry[];
+}) {
   const venues = useProject((s) => s.venues);
   const audience = useAudienceLabel(event);
   const show = useVisibility();
@@ -157,6 +215,7 @@ function GradeRow({ event, onClick }: { event: ScheduleEvent; onClick: () => voi
             )}
           </span>
         )}
+        <EventRosterList event={event} entries={rosterEntries} classCode={classCode} />
       </span>
     </button>
   );

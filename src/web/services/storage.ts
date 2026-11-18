@@ -17,6 +17,7 @@ export const KEYS = {
   /** 年級賽程：上次選的受眾、範圍 */
   gradeAudience: `${STORAGE_PREFIX}gradeAudience`,
   gradeRange: `${STORAGE_PREFIX}gradeRange`,
+  gradeClass: `${STORAGE_PREFIX}gradeClass`,
   /** 電腦版目前的畫面：'grid' 時間表、'grade' 年級賽程 */
   desktopView: `${STORAGE_PREFIX}desktopView`,
   /** 已處理過舊版設定搬移 */

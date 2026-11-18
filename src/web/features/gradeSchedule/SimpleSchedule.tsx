@@ -17,6 +17,8 @@ import { toast } from '../../ui/Toast';
 import { A4Preview } from '../A4Preview';
 import { saveNodeAsImage } from '../saveImage';
 import { venueText } from './venueText';
+import { EventRosterList } from './EventRosterList';
+import type { RosterEntry } from '@shared/roster';
 
 export function SimpleScheduleDialog({
   open,
@@ -24,12 +26,17 @@ export function SimpleScheduleDialog({
   audienceLabel,
   range,
   groups,
+  classCode = null,
+  rosterEntries = [],
 }: {
   open: boolean;
   onClose: () => void;
   audienceLabel: string;
   range: string;
   groups: GradeDay[];
+  /** 選了班級：每個項目下面列出本班選手 */
+  classCode?: string | null;
+  rosterEntries?: RosterEntry[];
 }) {
   const defaultTitle = `${audienceLabel} 運動會賽程表`;
   const defaultSubtitle = range === '全部' ? '' : range;
@@ -95,14 +102,14 @@ export function SimpleScheduleDialog({
 
         {/* 預覽：模擬 A4 紙張 */}
         <A4Preview testId="simple-preview">
-          <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} />
+          <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} />
         </A4Preview>
       </div>
 
       {open &&
         createPortal(
           <div id="print-root" className="hidden print:block">
-            <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} />
+            <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} />
           </div>,
           document.body,
         )}
@@ -111,7 +118,7 @@ export function SimpleScheduleDialog({
         createPortal(
           <div aria-hidden className="pointer-events-none fixed top-0 -left-[10000px] print:hidden">
             <div ref={imageRef} className="w-[210mm] bg-white p-[12mm]" data-testid="simple-image-source">
-              <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} />
+              <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} />
             </div>
           </div>,
           document.body,
@@ -121,7 +128,19 @@ export function SimpleScheduleDialog({
 }
 
 /** 紙本內容（預覽與列印共用） */
-export function SimpleScheduleSheet({ title, subtitle, groups }: { title: string; subtitle: string; groups: GradeDay[] }) {
+export function SimpleScheduleSheet({
+  title,
+  subtitle,
+  groups,
+  classCode = null,
+  rosterEntries = [],
+}: {
+  title: string;
+  subtitle: string;
+  groups: GradeDay[];
+  classCode?: string | null;
+  rosterEntries?: RosterEntry[];
+}) {
   const venues = useProject((s) => s.venues);
   const audiences = audiencesOf(useProject((s) => s.settings));
   const show = useVisibility();
@@ -153,6 +172,7 @@ export function SimpleScheduleSheet({ title, subtitle, groups }: { title: string
                       <td className="py-1.5 pr-2 font-bold">
                         {ev.title || '未命名賽程'}
                         {audience && <span className="ml-1.5 text-[13px] font-semibold text-slate-500">（{audience}）</span>}
+                        <EventRosterList event={ev} entries={rosterEntries} classCode={classCode} variant="paper" />
                       </td>
                       {show.venues && <td className="w-[9em] py-1.5 pr-2 text-[13px] text-slate-700">{place}</td>}
                       {show.checkIn && <td className="w-[6.5em] py-1.5 text-right text-[13px] whitespace-nowrap text-slate-700">{checkIn}</td>}

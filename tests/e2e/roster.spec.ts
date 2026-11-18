@@ -47,10 +47,11 @@ async function pasteAndImport(page: import('@playwright/test').Page, roster: imp
 test('匯入名單、重新匯入只更新有交的班、復原、遮名', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'mobile';
   await seedProject(page, { ...fixture(), settings: { classCounts: { 6: 4 } } });
-  // 清掉上一個測試留下的名單
+  // 清掉其他測試留下的名單（全部班級）
+  const left = (await (await page.request.get(`/api/projects/${PROJECT_ID}/roster`)).json()) as { entries: { classCode: string }[] };
   await page.request.put(`/api/projects/${PROJECT_ID}/roster`, {
     headers: { Authorization: 'Bearer e2e-admin-token', 'Content-Type': 'application/json' },
-    data: { classes: ['601', '602', '603', '604'], entries: [] },
+    data: { classes: [...new Set(['601', '602', '603', '604', ...left.entries.map((e) => e.classCode)])], entries: [] },
   });
   const roster = await openRoster(page, mobile);
   const status = roster.getByTestId('roster-status');
