@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }, testInfo) => {
   await seedProject(page);
 });
 
-const SLOT = 20; // 每 10 分鐘 20px
+const SLOT = 30; // 每 10 分鐘 30px
 
 async function openDay(page: Page, label: RegExp) {
   await page.getByTestId('day-sidebar').getByRole('button', { name: label }).click();
@@ -169,6 +169,8 @@ test('管理者從積木拖曳新增賽程，並開啟編輯表單', async ({ pa
   await adminOnD2(page);
   const before = (await readProject(page)).events.length;
   const chip = await box(page, 'toolbox-new-event');
+  // 格狀表打開時會自動捲到第一個賽程；先捲回 07:00 再算位置
+  await page.getByTestId('timeline-scroll').evaluate((el) => (el.scrollTop = 0));
   const grid = await box(page, 'timeline-grid');
   const colWidth = grid.width / 3;
   // 放到 S 欄 08:00（距 07:00 六格）
@@ -230,11 +232,14 @@ test('時間控制：模擬時間可前後調整並顯示現在時間線', async
   await expect(page.getByTestId('now-line')).toContainText((await label.textContent()) ?? '');
 });
 
-test('沒有相關賽程的場地縮成細條，點一下展開；全場活動照樣顯示', async ({ page }) => {
-  // 檢視者（工作人員）才會縮；管理者沒篩選時全部展開，見下一個測試
-  // d2：ev-1 在 A；ev-2 橫跨 A、B、司令台（全場活動，不讓每個場地都展開）
+test('有篩選時，沒有符合賽程的場地縮成細條，點一下展開；全場活動照樣顯示', async ({ page }) => {
+  // 沒有篩選時每個人（含工作人員、導師）都看到完整場地，和管理者一樣
+  // d2：ev-1（100M）在 A；ev-2 橫跨 A、B、司令台（全場活動，不讓每個場地都展開）
   await page.goto('/?role=staff');
   await openDay(page, /運動會正式賽/);
+  await expect(page.getByTestId('venue-header-B')).not.toHaveAttribute('data-collapsed', 'true');
+  await page.getByTestId('filter-toggle').click();
+  await page.getByPlaceholder('老師姓名、職務或項目').fill('100M');
   await expect(page.getByTestId('venue-header-A')).not.toHaveAttribute('data-collapsed', 'true');
   await expect(page.getByTestId('venue-header-B')).toHaveAttribute('data-collapsed', 'true');
   await expect(page.getByTestId('venue-header-S')).toHaveAttribute('data-collapsed', 'true');

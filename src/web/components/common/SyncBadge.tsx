@@ -9,9 +9,11 @@ export interface SyncBadgeProps {
   /** 點擊徽章（例如跳到設定頁） */
   onClick?: () => void;
   className?: string;
+  /** 小尺寸（電腦版頂部列用，不需要手指大小的點擊範圍） */
+  compact?: boolean;
 }
 
-export function SyncBadge({ onClick, className }: SyncBadgeProps) {
+export function SyncBadge({ onClick, className, compact }: SyncBadgeProps) {
   const sync = useSession((s) => s.sync);
   const canEdit = useCanEdit();
   const label = CONNECTION_LABEL[sync.connection];
@@ -52,7 +54,8 @@ export function SyncBadge({ onClick, className }: SyncBadgeProps) {
 
   const cls = cn(
     'inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700',
-    onClick ? 'min-h-11 hover:bg-slate-50' : 'min-h-8',
+    compact ? 'min-h-6 py-0.5' : onClick ? 'min-h-11' : 'min-h-8',
+    onClick && 'hover:bg-slate-50',
     className,
   );
 

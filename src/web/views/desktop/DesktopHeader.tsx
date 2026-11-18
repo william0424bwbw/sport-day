@@ -40,18 +40,17 @@ export function DesktopHeader() {
   const setView = useGradeView((s) => s.setDesktopView);
 
   return (
-    <header className="bg-white border-b border-slate-200 px-5 py-2.5 flex items-center justify-between gap-3 shrink-0 z-30 shadow-sm">
-      <div className="flex items-center gap-2.5 min-w-0">
-        <div className="size-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
-          <CalendarRange className="size-5" />
+    <header className="bg-white border-b border-slate-200 px-4 py-1.5 flex flex-nowrap items-center justify-between gap-2 shrink-0 z-30 shadow-sm">
+      {/* 標題區：只留圖示和同步狀態，系統名稱不顯示（留給螢幕報讀），讓下方賽程多一點空間 */}
+      <div className="flex items-center gap-2 min-w-0 flex-1" data-testid="desktop-title">
+        <div
+          className="size-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0"
+          title="小學運動會視覺化賽程排程系統"
+        >
+          <CalendarRange className="size-4.5" />
         </div>
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <h1 className="text-base font-bold text-slate-900 tracking-tight truncate">小學運動會視覺化賽程排程系統</h1>
-            <SyncBadge onClick={() => setDialog('settings')} />
-          </div>
-          <p className="text-[11px] text-slate-500 hidden xl:block">單一資料源 × 多視角權限 × 雙向磁吸與雲端即時同步</p>
-        </div>
+        <h1 className="sr-only">小學運動會視覺化賽程排程系統</h1>
+        <SyncBadge compact onClick={() => setDialog('settings')} />
       </div>
 
       {/* 畫面切換：時間表／年級賽程 */}
@@ -95,7 +94,7 @@ export function DesktopHeader() {
             {r.icon}
             <span>
               {r.label}
-              <span className="hidden xl:inline">{r.hint}</span>
+              <span className="hidden 2xl:inline">{r.hint}</span>
             </span>
           </button>
         ))}
@@ -106,20 +105,22 @@ export function DesktopHeader() {
           type="button"
           onClick={() => setDialog('settings')}
           title="查看雲端同步狀態、輸入管理者密碼"
+          aria-label="雲端同步"
           className={cn(toolBtn, 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200')}
         >
           <Cloud className="size-3.5" />
-          <span>雲端同步</span>
+          <span className="hidden xl:inline">雲端同步</span>
         </button>
         {canEdit && (
           <button
             type="button"
             onClick={() => setDialog('venues')}
             title="新增、刪除或修改場地名稱"
+            aria-label="管理場地"
             className={cn(toolBtn, 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200')}
           >
             <MapPin className="size-3.5" />
-            <span>管理場地</span>
+            <span className="hidden xl:inline">管理場地</span>
           </button>
         )}
         {show.rundown && (
@@ -127,10 +128,11 @@ export function DesktopHeader() {
             type="button"
             onClick={() => setDialog('rundown')}
             title="從排程細節生成公文格式細流表"
+            aria-label="輸出細流表"
             className={cn(toolBtn, 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200')}
           >
             <FileSpreadsheet className="size-3.5" />
-            <span>輸出細流表</span>
+            <span className="hidden xl:inline">輸出細流表</span>
           </button>
         )}
         {canEdit && (
@@ -138,10 +140,11 @@ export function DesktopHeader() {
             type="button"
             onClick={() => setDialog('export')}
             title="匯出器材清單、志工表、公差表、裁判分工表，或自己選欄位"
+            aria-label="自訂匯出"
             className={cn(toolBtn, 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200')}
           >
             <Table className="size-3.5" />
-            <span>自訂匯出</span>
+            <span className="hidden xl:inline">自訂匯出</span>
           </button>
         )}
         <button
@@ -152,7 +155,7 @@ export function DesktopHeader() {
           className={cn(toolBtn, 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-transparent font-semibold')}
         >
           <Download className="size-3.5" />
-          <span className="hidden xl:inline">匯出 JSON</span>
+          <span className="hidden 2xl:inline">匯出 JSON</span>
         </button>
         {canEdit && (
           <button
@@ -163,7 +166,7 @@ export function DesktopHeader() {
             className={cn(toolBtn, 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-transparent font-semibold')}
           >
             <Upload className="size-3.5" />
-            <span className="hidden xl:inline">匯入 JSON</span>
+            <span className="hidden 2xl:inline">匯入 JSON</span>
           </button>
         )}
         {canEdit && (

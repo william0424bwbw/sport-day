@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import type { ScheduleEvent, Venue } from '@shared/types';
-import { COLLAPSED_WIDTH, layoutColumnStyle, layoutTemplate, venueLayout } from './gridLayout';
+import { ACTIVE_MAX_WIDTH, COLLAPSED_WIDTH, layoutColumnStyle, layoutMaxWidth, layoutTemplate, venueLayout } from './gridLayout';
 
 const venues: Venue[] = ['A', 'B', 'C', 'D'].map((id) => ({ id, name: id }));
 const ev = (id: string, venueIds: string[]) => ({ id, venueIds }) as ScheduleEvent;
 
 describe('venueLayout', () => {
-  it('沒有相關賽程的場地縮成細條，其他依賽程數分配寬度（最多 2 倍）', () => {
+  it('沒有相關賽程的場地縮成細條，其他依賽程數分配寬度（5 筆以上才到 2 倍）', () => {
     const cols = venueLayout(venues, [ev('1', ['A']), ev('2', ['A']), ev('3', ['A']), ev('4', ['C'])]);
     expect(cols.map((c) => c.collapsed)).toEqual([false, true, false, true]);
-    expect(cols[0].weight).toBe(2);
+    expect(cols[0].weight).toBe(1.5);
     expect(cols[2].weight).toBe(1);
-    expect(layoutTemplate(cols)).toBe(`minmax(0, 2fr) ${COLLAPSED_WIDTH}px minmax(0, 1fr) ${COLLAPSED_WIDTH}px`);
+    expect(layoutTemplate(cols)).toBe(`minmax(0, 1.5fr) ${COLLAPSED_WIDTH}px minmax(0, 1fr) ${COLLAPSED_WIDTH}px`);
+    const many = venueLayout(venues, [1, 2, 3, 4, 5, 6].map((i) => ev(String(i), ['A'])));
+    expect(many[0].weight).toBe(2);
   });
 
   it('手動展開的空場地不縮', () => {
@@ -43,5 +45,12 @@ describe('layoutColumnStyle', () => {
     });
     // 從 A 跨到 C：包含中間的細條 B
     expect(layoutColumnStyle(cols, 0, 3).width).toBe(`calc(${COLLAPSED_WIDTH}px + (100% - ${COLLAPSED_WIDTH * 2}px) * 1.000000 - 10px)`);
+  });
+});
+
+describe('layoutMaxWidth', () => {
+  it('只有少數場地有賽程時，格狀表有最大寬度（不撐滿畫面）', () => {
+    const cols = venueLayout(venues, [ev('1', ['B'])]);
+    expect(layoutMaxWidth(cols)).toBe(ACTIVE_MAX_WIDTH + COLLAPSED_WIDTH * 3);
   });
 });

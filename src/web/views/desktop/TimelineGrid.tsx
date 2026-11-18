@@ -1,9 +1,9 @@
 // 時間 × 場地格狀表（舊版 §11 renderTimeAxisLabels / renderCanvasGridAndEvents）
 // 時間軸 07:00–17:00、每 10 分鐘一列；每個場地一欄；賽程方塊絕對定位，跨場地者橫跨連續欄位。
 import { ChevronsLeftRight, MousePointerClick } from 'lucide-react';
-import { useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
-import { checkInOverlaps, matchesFilter } from '@shared/schedule';
+import { checkInOverlaps, checkInStart, matchesFilter } from '@shared/schedule';
 import { minToTime } from '@shared/time';
 import type { ScheduleEvent, Venue } from '@shared/types';
 import type { SessionStore } from '../../stores/contracts';
@@ -13,6 +13,7 @@ import {
   eventColumns,
   GRID_HEIGHT,
   layoutColumnStyle,
+  layoutMaxWidth,
   layoutMinWidth,
   layoutTemplate,
   minToY,
@@ -62,13 +63,23 @@ export function TimelineGrid(props: TimelineGridProps) {
   // 欄寬：有篩選時依「符合篩選」的賽程，沒篩選時依當天全部賽程
   const layout = useMemo(() => {
     const relevant = hasActiveFilter ? dayEvents.filter((ev) => matchesFilter(ev, filter)) : dayEvents;
-    // 管理者排賽程（沒有篩選）時最常用到空場地：全部展開，只依賽程數分配寬度
-    const keepAll = canEdit && !hasActiveFilter;
+    // 沒有篩選時每個人都看到完整的場地（和管理者一樣）；有篩選時才把沒有符合賽程的場地縮成細條
+    const keepAll = !hasActiveFilter;
     return venueLayout(venues, relevant, keepAll ? new Set(venues.map((v) => v.id)) : expanded);
-  }, [venues, dayEvents, filter, hasActiveFilter, expanded, canEdit]);
+  }, [venues, dayEvents, filter, hasActiveFilter, expanded]);
   const template = layoutTemplate(layout);
   const sorted = [...dayEvents].sort((a, b) => a.startMin - b.startMin);
   const showNow = nowMin >= DAY_START_MIN && nowMin <= DAY_END_MIN;
+
+  // 打開一天時自動捲到第一個賽程（含檢錄），不用每次從 07:00 往下捲；換比賽日時由 CenterPane 的 key 重新執行
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || dayEvents.length === 0) return;
+    const first = Math.min(...dayEvents.map((ev) => checkInStart(ev)));
+    el.scrollTop = Math.max(0, minToY(first - 10));
+    // 只在剛打開時捲一次；之後新增、拖曳賽程不要跳動
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** 點空白時間格：連點兩下新增（舊版只允許雙擊，避免誤觸） */
   const onSlotClick = (venueId: string, startMin: number, now: number) => {
@@ -86,7 +97,8 @@ export function TimelineGrid(props: TimelineGridProps) {
 
   return (
     <div ref={scrollRef} data-testid="timeline-scroll" className="flex-1 overflow-auto relative min-h-0 bg-slate-50/70">
-      <div className="flex flex-col" style={{ minWidth: TIME_AXIS_WIDTH + layoutMinWidth(layout) }}>
+      {/* 最大寬度：只有一兩個場地有賽程時，欄位不要撐滿畫面（右側留白） */}
+      <div className="flex flex-col" style={{ minWidth: TIME_AXIS_WIDTH + layoutMinWidth(layout), maxWidth: TIME_AXIS_WIDTH + layoutMaxWidth(layout) }}>
         {/* 場地欄位表頭（捲動時固定在上方） */}
         <div className="sticky top-0 z-20 flex bg-white border-b border-slate-200 shadow-sm">
           <div className="w-16 shrink-0 py-2.5 px-2 text-center text-[11px] font-bold text-slate-400 border-r border-slate-200 bg-slate-50 sticky left-0 z-30">
@@ -102,10 +114,11 @@ export function TimelineGrid(props: TimelineGridProps) {
                   data-collapsed="true"
                   onClick={() => toggleExpanded(v.id)}
                   title={`${v.name}：${hasActiveFilter ? '沒有符合篩選的賽程' : '本日沒有賽程'}，點一下展開`}
-                  className="flex flex-col items-center gap-1 py-2 border-r border-slate-200/80 last:border-r-0 min-w-0 bg-slate-100/80 text-slate-500 hover:bg-slate-200/70"
+                  className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 border-r border-slate-200/80 last:border-r-0 min-w-0 bg-slate-100/80 text-slate-500 hover:bg-slate-200/70"
                 >
+                  {/* 橫寫、只留一行（完整名稱在提示文字），表頭高度和一般場地一樣，不再把下方賽程往下擠 */}
+                  <span className="w-full truncate text-center text-[11px] font-bold leading-tight">{v.name}</span>
                   <ChevronsLeftRight className="size-3.5 shrink-0" aria-hidden />
-                  <span className="text-[11px] font-bold leading-tight [writing-mode:vertical-rl] max-h-28 overflow-hidden">{v.name}</span>
                 </button>
               ) : (
                 <div
