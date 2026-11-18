@@ -212,7 +212,7 @@ export function DesktopHeader() {
       <Modal open={dialog === 'announce' && canEdit} onClose={() => setDialog(null)} title="公告（跑馬燈）" width="lg">
         <AnnouncementManager />
       </Modal>
-      <Modal open={dialog === 'competition' && canEdit} onClose={() => setDialog(null)} title="競賽資料" width="lg">
+      <Modal open={dialog === 'competition' && canEdit} onClose={() => setDialog(null)} title="競賽資料" width="xl">
         <CompetitionPanel />
       </Modal>
       <Modal open={dialog === 'venues' && canEdit} onClose={() => setDialog(null)} title="管理場地" width="lg">

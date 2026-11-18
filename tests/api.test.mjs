@@ -199,6 +199,38 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('試算表：不是 Google 試算表網址 → 400', badSheet.status === 400);
   }
 
+  // 抽籤分組：依年級整份取代、復原、權限、輸入檢查
+  {
+    const drawApi = (method, body, auth = token) =>
+      api(`/api/projects/t-draws/draws${method === 'POST' ? '/undo' : ''}`, {
+        method,
+        headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+    await put('t-draws', fixture);
+    t.check('抽籤：沒帶密碼 PUT → 401', (await drawApi('PUT', { grade: 6, codes: {} }, null)).status === 401);
+    t.check('抽籤：格子編號不對 → 400', (await drawApi('PUT', { grade: 6, codes: { '601-跳高-男-1': '1-1' } })).status === 400);
+    t.check('抽籤：別的年級 → 400', (await drawApi('PUT', { grade: 6, codes: { '501-60M-男-1': '1-1' } })).status === 400);
+    t.check('抽籤：寫法不對 → 400', (await drawApi('PUT', { grade: 6, codes: { '601-60M-男-1': 'a' } })).status === 400);
+
+    await drawApi('PUT', { grade: 6, codes: { '601-60M-男-1': '1-5', '602-大隊接力-全-1': '2' } });
+    await drawApi('PUT', { grade: 5, codes: { '501-4×100接力-女-1': '1-3' } });
+    const d1 = await (await drawApi('GET', null, null)).json();
+    t.check('抽籤：沒登入也讀得到（只有組別道次）', d1.codes?.['601-60M-男-1'] === '1-5' && d1.codes?.['501-4×100接力-女-1'] === '1-3', JSON.stringify(d1));
+    t.check('抽籤：沒登入讀不到儲存紀錄', d1.lastSave === undefined);
+
+    // 重新儲存六年級：只取代六年級，五年級不動
+    await drawApi('PUT', { grade: 6, codes: { '601-60M-男-1': '2-4' } });
+    const d2 = await (await drawApi('GET', null, token)).json();
+    t.check('抽籤：重新儲存六年級只取代六年級', Object.keys(d2.codes).sort().join() === '501-4×100接力-女-1,601-60M-男-1' && d2.codes['601-60M-男-1'] === '2-4', JSON.stringify(d2.codes));
+    t.check('抽籤：管理者看得到最近一次儲存', d2.lastSave?.grade === 6);
+
+    t.check('抽籤：沒帶密碼復原 → 401', (await drawApi('POST', null, null)).status === 401);
+    await drawApi('POST', null);
+    const d3 = await (await drawApi('GET', null, null)).json();
+    t.check('抽籤：復原後六年級回到上一次', d3.codes['601-60M-男-1'] === '1-5' && d3.codes['602-大隊接力-全-1'] === '2', JSON.stringify(d3.codes));
+  }
+
   // 選用：用正式資料快照做來回測試（不進版控）
   if (snapshotFile) {
     const snap = JSON.parse(readFileSync(snapshotFile, 'utf8'));

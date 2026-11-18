@@ -12,6 +12,7 @@ import {
 import { BASE_VERSION_HEADER, UPDATED_AT_HEADER, type Env } from './env.ts';
 import { googleSheetCsvUrl, readNameMode, readRoster, replaceRoster, rosterPutSchema, undoLastImport } from './roster.ts';
 import { applyNameMode, nameModeOf, type RosterEntry } from '../shared/roster.ts';
+import { drawsPutSchema, readDraws, replaceDraws, undoLastDrawSave } from './draws.ts';
 
 // 注意：src/worker 內一律用相對路徑引用共用程式（wrangler 的 esbuild 不讀 @shared/* 別名）
 
@@ -98,6 +99,13 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (r) {
     if (!ID_RE.test(r[1])) return json({ error: 'not_found' }, 404);
     return handleRoster(request, env, r[1], Boolean(r[2]));
+  }
+
+  // /api/projects/:id/draws（抽籤分組）、/api/projects/:id/draws/undo（復原上一次儲存）
+  const d = url.pathname.match(/^\/api\/projects\/([^/]+)\/draws(\/undo)?$/);
+  if (d) {
+    if (!ID_RE.test(d[1])) return json({ error: 'not_found' }, 404);
+    return handleDraws(request, env, d[1], Boolean(d[2]));
   }
 
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws
@@ -204,6 +212,31 @@ async function handleRoster(request: Request, env: Env, id: string, undo: boolea
     if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
     const result = await replaceRoster(env.DB, id, parsed.data.classes, parsed.data.entries as RosterEntry[]);
     return json({ ok: true, ...result });
+  }
+  return json({ error: 'method_not_allowed' }, 405);
+}
+
+/** 抽籤分組：GET 所有人（只有組別道次，沒有姓名）；PUT 依年級取代、POST /undo 復原，限管理者 */
+async function handleDraws(request: Request, env: Env, id: string, undo: boolean): Promise<Response> {
+  const admin = isAdmin(request, env);
+  if (undo) {
+    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    const result = await undoLastDrawSave(env.DB, id);
+    return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的儲存' }, 404);
+  }
+  if (request.method === 'GET') return json(await readDraws(env.DB, id, admin));
+  if (request.method === 'PUT') {
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return json({ error: 'bad_json' }, 400);
+    }
+    const parsed = drawsPutSchema.safeParse(body);
+    if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+    return json({ ok: true, ...(await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes)) });
   }
   return json({ error: 'method_not_allowed' }, 405);
 }

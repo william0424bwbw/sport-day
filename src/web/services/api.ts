@@ -159,6 +159,42 @@ export async function undoRosterImport(id: string, token: string): Promise<{ res
   return request(`${projectPath(id)}/roster/undo`, { method: 'POST', headers: authHeader(token) });
 }
 
+// ---- 抽籤分組（見 shared/draw.ts、worker/draws.ts） ----
+
+export interface DrawSaveMeta {
+  id: number;
+  grade: number;
+  createdAt: number;
+}
+
+export interface DrawsResponse {
+  codes: Record<string, string>;
+  updatedAt: number | null;
+  /** 管理者才有 */
+  lastSave?: DrawSaveMeta | null;
+}
+
+export async function fetchDraws(id: string, token?: string): Promise<DrawsResponse> {
+  return request(`${projectPath(id)}/draws`, token ? { headers: authHeader(token) } : undefined);
+}
+
+/** 一個年級整份取代 */
+export async function putDraws(
+  id: string,
+  token: string,
+  body: { grade: number; codes: Record<string, string> },
+): Promise<{ saved: number; replaced: number }> {
+  return request(`${projectPath(id)}/draws`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify(body),
+  });
+}
+
+export async function undoDrawSave(id: string, token: string): Promise<{ grade: number; restored: number }> {
+  return request(`${projectPath(id)}/draws/undo`, { method: 'POST', headers: authHeader(token) });
+}
+
 /** 透過伺服器讀 Google 試算表的 CSV（管理者） */
 export async function fetchSheetCsv(url: string, token: string): Promise<string> {
   let res: Response;

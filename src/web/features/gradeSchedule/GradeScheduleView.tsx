@@ -16,6 +16,7 @@ import { useProject } from '../../stores/project';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
+import { useDraws } from '../../stores/draws';
 import { useRoster } from '../../stores/roster';
 import { EventRosterList } from './EventRosterList';
 import { SimpleScheduleDialog } from './SimpleSchedule';
@@ -30,9 +31,10 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   const { audienceId: savedAudience, range: savedRange, classCode: savedClass, setAudience, setRange, setClass } = useGradeView();
   const rosterEntries = useRoster((s) => s.entries);
 
-  // 選手名單和賽程分開讀：打開年級賽程時讀一次
+  // 選手名單、抽籤結果和賽程分開讀：打開年級賽程時讀一次
   useEffect(() => {
     if (!useRoster.getState().loaded) void useRoster.getState().load();
+    if (!useDraws.getState().loaded) void useDraws.getState().load();
   }, []);
 
   // 存過的選擇已被刪除（受眾積木或分類改了）時，當作沒選

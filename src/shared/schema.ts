@@ -97,6 +97,8 @@ export const projectSettingsSchema = z.looseObject({
   classCounts: z.record(z.string().max(2), z.number().int().min(0).max(30)).optional(),
   /** 老師看到的學生姓名：全名、遮名、不顯示（見 shared/roster.ts） */
   rosterNameMode: z.enum(['full', 'mask', 'hidden']).optional(),
+  /** 抽籤分組：每組幾道（見 shared/draw.ts） */
+  drawLanes: z.number().int().min(1).max(12).optional(),
   /** 積分規則：每個名次幾分 */
   scoringRules: z
     .array(
