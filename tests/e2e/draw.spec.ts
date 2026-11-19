@@ -102,3 +102,76 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   await expect(row(/大隊接力/).getByTestId('event-roster')).toContainText('本班');
   await expect(row(/大隊接力/).getByTestId('draw-badge')).toHaveText('第3道');
 });
+
+test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數，檢錄名單、老師畫面看得到', async ({ page }, testInfo) => {
+  test.setTimeout(90_000); // 輸入、檢錄預覽、老師畫面三段，比一般測試長
+  const mobile = testInfo.project.name === 'mobile';
+  const editor = await openDraw(page, mobile);
+  await editor.getByRole('button', { name: '六年級', exact: true }).click();
+  const block = editor.getByRole('region', { name: '六年級 大隊接力' });
+  await block.getByTestId('bigrelay-count').fill('16');
+  // Enter 依序跳：組道 → 棒子 → 號碼衣 → 下一班組道
+  const code = block.getByTestId('draw-601-大隊接力-全-1');
+  await code.fill('1-3');
+  await code.press('Enter');
+  await expect(block.getByTestId('bigrelay-baton-601')).toBeFocused();
+  await block.getByTestId('bigrelay-baton-601').fill('紅');
+  await block.getByTestId('bigrelay-baton-601').press('Enter');
+  await expect(block.getByTestId('bigrelay-bib-601')).toBeFocused();
+  await block.getByTestId('bigrelay-bib-601').fill('黃');
+  await block.getByTestId('bigrelay-bib-601').press('Enter');
+  await expect(block.getByTestId('draw-602-大隊接力-全-1')).toBeFocused();
+  await expect(editor.getByTestId('draw-status')).toContainText('還沒儲存');
+  await editor.getByRole('button', { name: '儲存', exact: true }).click();
+  await expect(editor.getByTestId('draw-status')).not.toContainText('還沒儲存');
+  // 存進專案設定
+  await expect
+    .poll(async () => ((await (await page.request.get(`/api/projects/${PROJECT_ID}`)).json()) as { settings?: { bigRelay?: unknown } }).settings?.bigRelay, {
+      timeout: 10_000,
+    })
+    .toEqual({ '6': { count: 16, colors: { '601': { baton: '紅', bib: '黃' } } } });
+  // 只改顏色也能儲存
+  await block.getByTestId('bigrelay-baton-602').fill('藍');
+  await expect(editor.getByTestId('draw-status')).toContainText('還沒儲存');
+  await editor.getByRole('button', { name: '儲存', exact: true }).click();
+  await expect(editor.getByTestId('draw-status')).not.toContainText('還沒儲存');
+
+  // 抽籤表（填入結果）多「棒子｜號碼衣」欄
+  await editor.getByRole('radio', { name: '列印抽籤表' }).click();
+  await editor.getByRole('radio', { name: '填入抽籤結果' }).click();
+  const sheetBlock = editor.getByTestId('draw-preview').getByTestId('draw-sheet-block').filter({ hasText: '大隊接力' });
+  await expect(sheetBlock).toContainText('每班 16 人');
+  await expect(sheetBlock.getByRole('row').filter({ hasText: '601' })).toHaveText(/6011-3紅黃/);
+
+  // 檢錄名單：大隊接力一班一格，組-道、顏色、應到／實到，沒有姓名
+  if (mobile) {
+    await page.goto('/settings?role=admin');
+    await page.getByRole('button', { name: /自訂匯出/ }).click();
+  } else {
+    await page.goto('/?role=admin');
+    await page.getByRole('button', { name: '自訂匯出' }).click();
+  }
+  const panel = page.getByTestId('custom-export');
+  await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();
+  const big = panel.getByTestId('export-preview').getByTestId('checkin-sheet').filter({ hasText: '六年級 大隊接力' });
+  const c601 = big.locator('[data-class="601"]');
+  await expect(c601.getByTestId('checkin-team-code')).toHaveText('1-3');
+  await expect(c601.getByTestId('checkin-baton')).toHaveText('紅');
+  await expect(c601.getByTestId('checkin-bib')).toHaveText('黃');
+  await expect(c601.getByTestId('checkin-expected')).toHaveText('16 人');
+  await expect(c601.getByTestId('checkin-actual')).toBeVisible();
+  await expect(c601.getByTestId('checkin-tick')).toHaveText('全班到齊☐');
+  await expect(big.locator('[data-class="602"]').getByTestId('checkin-baton')).toHaveText('藍');
+  await expect(big.getByTestId('checkin-line')).toHaveCount(0);
+
+  // 老師：年級賽程「本班 第1組第3道・紅棒・黃衣」
+  if (mobile) await page.goto('/grade?role=teacher');
+  else {
+    await page.goto('/?role=teacher');
+    await page.getByTestId('view-grade').click();
+  }
+  await page.getByTestId('grade-audiences').selectOption('六年級');
+  await page.getByTestId('grade-classes').selectOption('601');
+  const line = page.getByTestId('grade-row').filter({ hasText: /大隊接力/ }).getByTestId('event-roster');
+  await expect(line).toHaveText('本班第1組第3道・紅棒・黃衣');
+});

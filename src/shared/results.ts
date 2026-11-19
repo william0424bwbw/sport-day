@@ -274,6 +274,50 @@ export function finalRowsFromHeat(item: string, heatUnit: ResultUnit): ResultRow
   return qualified.map((key) => ({ key, classCode: byKey.get(key)!.classCode, heat: null, lane: null, mark: '', status: '', place: null }));
 }
 
+// ---- 編輯畫面、列印表格的起始內容 ----
+
+/** 有填成績或狀態 */
+export const rowFilled = (r: ResultRow) => Boolean(r.mark.trim() || r.status || r.place !== null);
+
+export const heatIdOf = (def: Pick<UnitDef, 'grade' | 'item' | 'gender'>) => unitIdOf(def.grade, def.item, def.gender, 'heat');
+
+/** 決賽有沒有預賽 */
+export const finalHasHeat = (def: UnitDef, defs: UnitDef[]) => def.round === 'final' && defs.some((d) => d.id === heatIdOf(def));
+
+export interface BaseRows {
+  rows: ResultRow[];
+  qualifyN: number;
+  /** 給紀錄組的提醒（決賽名單還不能產生等） */
+  note: string | null;
+}
+
+/** 編輯畫面（和成績記錄表）一開始的內容：存過的成績 → 決賽依預賽晉級者 → 名單 */
+export function baseRowsOf(
+  def: UnitDef,
+  defs: UnitDef[],
+  units: Record<string, ResultUnit>,
+  entries: RosterEntry[],
+  drawCodes: Record<string, string>,
+  classes: string[],
+): BaseRows {
+  const saved = units[def.id];
+  const qualifyN = saved?.qualifyN ?? DEFAULT_QUALIFY_N;
+  if (saved && saved.rows.length) return { rows: saved.rows, qualifyN, note: null };
+  if (finalHasHeat(def, defs)) {
+    const heat = units[heatIdOf(def)];
+    if (!heat || !heat.rows.some(rowFilled)) {
+      return { rows: [], qualifyN, note: '預賽成績還沒輸入。預賽儲存後，決賽名單會依晉級的選手自動列出。' };
+    }
+    const q = qualifiers(def.item, heat.rows, heat.qualifyN ?? DEFAULT_QUALIFY_N);
+    const rows = finalRowsFromHeat(def.item, heat);
+    const note = q.tieAtCutoff.length
+      ? `預賽最後一個晉級名額有 ${q.tieAtCutoff.length} 人同分，還沒列進決賽名單；請管理者在預賽指定名次後再回來。`
+      : null;
+    return { rows, qualifyN, note };
+  }
+  return { rows: defaultRows(def, entries, drawCodes, classes), qualifyN, note: null };
+}
+
 // ---- 計分與頒獎 ----
 
 /** 單位用的計分規則：單位指定的 → 團體 team4、個人 individual6 → 第一條規則 */

@@ -110,6 +110,25 @@ export const projectSettingsSchema = z.looseObject({
     )
     .max(20)
     .optional(),
+  /** 頒獎梯次手動指定：比賽單位 id → 頒獎賽程 id 或 'other'（沒指定 = 自動對；見 shared/sheets.ts） */
+  awardSlots: z
+    .record(z.string().min(1).max(64), z.string().min(1).max(64))
+    .refine((r) => Object.keys(r).length <= 300, { message: '頒獎梯次最多 300 筆' })
+    .optional(),
+  /** 大隊接力：年級 → 每班幾人、各班棒子／號碼衣顏色（抽籤後在「抽籤分組」輸入；見 shared/competition.ts 的 bigRelayOf） */
+  bigRelay: z
+    .record(
+      z.string().min(1).max(2),
+      z.looseObject({
+        count: z.number().int().min(1).max(60).optional(),
+        colors: z
+          .record(z.string().min(1).max(8), z.looseObject({ baton: z.string().max(12).optional(), bib: z.string().max(12).optional() }))
+          .refine((r) => Object.keys(r).length <= 40, { message: '大隊接力顏色一個年級最多 40 班' })
+          .optional(),
+      }),
+    )
+    .refine((r) => Object.keys(r).length <= 12, { message: '大隊接力設定最多 12 個年級' })
+    .optional(),
 });
 
 export const projectDataSchema = z

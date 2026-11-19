@@ -103,6 +103,76 @@ export function scoringRulesOf(settings: ProjectSettings | undefined): ScoringRu
   return list.filter(isRule);
 }
 
+/** 頒獎梯次手動指定的「其他」 */
+export const AWARD_OTHER = 'other';
+
+/** 頒獎梯次手動指定：比賽單位 id → 頒獎賽程 id 或 AWARD_OTHER；不合格的值略過 */
+export function awardSlotsOf(settings: ProjectSettings | undefined): Record<string, string> {
+  const raw = settings?.awardSlots;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (k && typeof v === 'string' && v) out[k] = v;
+  return out;
+}
+
+/** 大隊接力一班的顏色（沒填 = 空字串） */
+export interface BigRelayColors {
+  baton: string;
+  bib: string;
+}
+
+/** 大隊接力一個年級的設定：每班幾人（沒填 null）、各班棒子／號碼衣顏色 */
+export interface BigRelayGrade {
+  count: number | null;
+  colors: Record<string, BigRelayColors>;
+}
+
+export const BIG_RELAY_COLOR_MAX = 12;
+export const BIG_RELAY_COUNT_MAX = 60;
+
+/** 大隊接力設定（settings.bigRelay）：年級 → 設定；不合格的值略過，顏色都沒填的班不列 */
+export function bigRelayOf(settings: ProjectSettings | undefined): Record<number, BigRelayGrade> {
+  const raw = settings?.bigRelay;
+  const out: Record<number, BigRelayGrade> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  const text = (v: unknown) => (typeof v === 'string' ? v.trim().slice(0, BIG_RELAY_COLOR_MAX) : '');
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const grade = Number(k);
+    if (!GRADES.some((g) => g.n === grade) || !v || typeof v !== 'object') continue;
+    const r = v as { count?: unknown; colors?: unknown };
+    const count = typeof r.count === 'number' && Number.isInteger(r.count) && r.count >= 1 && r.count <= BIG_RELAY_COUNT_MAX ? r.count : null;
+    const colors: Record<string, BigRelayColors> = {};
+    if (r.colors && typeof r.colors === 'object' && !Array.isArray(r.colors)) {
+      for (const [cls, c] of Object.entries(r.colors as Record<string, unknown>)) {
+        if (!c || typeof c !== 'object') continue;
+        const baton = text((c as { baton?: unknown }).baton);
+        const bib = text((c as { bib?: unknown }).bib);
+        if (baton || bib) colors[cls] = { baton, bib };
+      }
+    }
+    if (count !== null || Object.keys(colors).length) out[grade] = { count, colors };
+  }
+  return out;
+}
+
+/** 一個年級的大隊接力設定 → 存進 settings.bigRelay 的格式（空的欄位不存） */
+export function bigRelaySetting(g: BigRelayGrade): { count?: number; colors?: Record<string, { baton?: string; bib?: string }> } {
+  const colors: Record<string, { baton?: string; bib?: string }> = {};
+  for (const [cls, c] of Object.entries(g.colors)) {
+    const baton = c.baton.trim().slice(0, BIG_RELAY_COLOR_MAX);
+    const bib = c.bib.trim().slice(0, BIG_RELAY_COLOR_MAX);
+    if (baton || bib) colors[cls] = { ...(baton && { baton }), ...(bib && { bib }) };
+  }
+  return { ...(g.count !== null && { count: g.count }), ...(Object.keys(colors).length && { colors }) };
+}
+
+/** 老師畫面的顏色短句：{紅, 黃} → ['紅棒', '黃衣']（已經寫「棒」「衣」的不重複加） */
+export function bigRelayColorTexts(c: BigRelayColors | undefined): string[] {
+  if (!c) return [];
+  const add = (v: string, suffix: string) => (v ? (v.endsWith(suffix) ? v : `${v}${suffix}`) : '');
+  return [add(c.baton, '棒'), add(c.bib, '衣')].filter(Boolean);
+}
+
 /** 「7,5,4,3,2,1」「7 5 4」「7、5、4」→ [7,5,4]；有看不懂的回傳 null */
 export function parsePoints(text: string): number[] | null {
   const parts = text

@@ -1,0 +1,667 @@
+// 競賽表格（管理者、紀錄組用，姓名用全名）：成績記錄表、檢錄名單、頒獎名單、各班參賽名單。
+// 純函式：把名單、抽籤、成績、賽程整理成「一張一張的表」，畫面（列印／PDF／圖片）和 Excel（.csv）共用。
+// 設計見 docs/results.md 的「列印與匯出」。
+import { guessAudienceIds, hasAudience } from './blocks';
+import { AWARD_OTHER, GRADES, type BigRelayColors, type BigRelayGrade, type ScoringRule } from './competition';
+import { BIG_RELAY, drawIdOfEntry, fieldOrderNo } from './draw';
+import { eventRosterMatch, itemsInTitle } from './eventRoster';
+import { awards, baseRowsOf, displayMark, finalHasHeat, isTeamItem, itemKind, rankRows, type UnitDef } from './results';
+import { STATUS_LABELS, type ResultGender, type ResultRow, type ResultUnit, type Round } from './resultTypes';
+import { compareEntries, RELAY_ITEM, type RosterEntry } from './roster';
+import { checkInStart } from './schedule';
+import { formatRange, minToTime } from './time';
+import type { Day, ScheduleEvent, Venue } from './types';
+
+/** 產生表格需要的資料 */
+export interface SheetInput {
+  defs: UnitDef[];
+  units: Record<string, ResultUnit>;
+  entries: RosterEntry[];
+  drawCodes: Record<string, string>;
+  classesByGrade: Record<number, string[]>;
+  events: ScheduleEvent[];
+  days: Day[];
+  venues: Venue[];
+  rules: ScoringRule[];
+  /** 頒獎梯次手動指定（settings.awardSlots，見 awardSlotsOf）；沒有 = 全部自動 */
+  awardSlots?: Record<string, string>;
+  /** 大隊接力每班人數、各班顏色（settings.bigRelay，見 bigRelayOf）；沒有 = 都沒填 */
+  bigRelay?: Record<number, BigRelayGrade>;
+}
+
+/** Excel（.csv）用的平面表格 */
+export interface FlatTable {
+  header: string[];
+  rows: string[][];
+}
+
+// ---- 選手 ----
+
+export interface RowPeople {
+  /** 個人項目的姓名（接力、大隊接力 null） */
+  name: string | null;
+  /** 接力隊員（依名額順序，不含候補） */
+  members: string[];
+}
+
+/** 一列（名單 id 或班級）→ 選手：個人項目姓名；4×100 接力隊員；大隊接力沒有 */
+export function peopleOf(def: Pick<UnitDef, 'item' | 'grade' | 'gender'>, entries: RosterEntry[]): (row: Pick<ResultRow, 'key' | 'classCode'>) => RowPeople {
+  const byId = new Map(entries.map((e) => [e.id, e]));
+  const members = new Map<string, string[]>();
+  if (def.item === RELAY_ITEM) {
+    for (const e of [...entries].sort((a, b) => a.slot - b.slot)) {
+      if (e.reserve || e.item !== RELAY_ITEM || e.gender !== def.gender || e.grade !== def.grade) continue;
+      members.set(e.classCode, [...(members.get(e.classCode) ?? []), e.name]);
+    }
+  }
+  return (row) => {
+    if (def.item === BIG_RELAY) return { name: null, members: [] };
+    if (def.item === RELAY_ITEM) return { name: null, members: members.get(row.classCode) ?? [] };
+    return { name: byId.get(row.key)?.name ?? null, members: [] };
+  };
+}
+
+/** 接力隊的每一位隊員（含候補）：班級 → 依名額排列，slot 寫 1～4、候補1、候補2 */
+function relayRunners(def: Pick<UnitDef, 'grade' | 'gender'>, entries: RosterEntry[]): Map<string, { slot: string; name: string }[]> {
+  const out = new Map<string, { slot: string; name: string }[]>();
+  for (const e of [...entries].sort((a, b) => a.slot - b.slot)) {
+    if (e.item !== RELAY_ITEM || e.gender !== def.gender || e.grade !== def.grade) continue;
+    const runner = { slot: e.reserve ? `候補${e.slot - 4}` : String(e.slot), name: e.name };
+    out.set(e.classCode, [...(out.get(e.classCode) ?? []), runner]);
+  }
+  return out;
+}
+
+// ---- 賽程 ↔ 比賽單位 ----
+
+interface EventUnitMatch {
+  items: string[];
+  grades: number[] | null;
+  gender: '男' | '女' | null;
+}
+
+const gradeNumbers = (ev: ScheduleEvent): number[] => {
+  const ids = hasAudience(ev) && ev.audienceIds.length ? ev.audienceIds : guessAudienceIds(ev.title || '');
+  return [...new Set(ids.map((id) => GRADES.find((g) => g.label === id)?.n).filter((n): n is number => n !== undefined))].sort();
+};
+
+/** 賽程包含哪些比賽單位（個人、接力看 eventRosterMatch；大隊接力另外看標題） */
+function eventUnitMatch(ev: ScheduleEvent, events: ScheduleEvent[]): EventUnitMatch | null {
+  const t = ev.title || '';
+  if (t.includes(BIG_RELAY) && !/親師|趣味|頒獎|典禮/.test(t)) {
+    const grades = gradeNumbers(ev);
+    return { items: [BIG_RELAY], grades: grades.length ? grades : null, gender: null };
+  }
+  const m = eventRosterMatch(ev, events);
+  return m ? { items: m.items, grades: m.grades, gender: m.gender } : null;
+}
+
+/** 賽程是哪一輪：標題寫決賽／預賽；都沒寫時有預賽就算預賽（第一場） */
+function eventRound(ev: ScheduleEvent, hasHeat: boolean): Round {
+  const t = ev.title || '';
+  if (/決賽/.test(t)) return 'final';
+  if (/預賽/.test(t)) return 'heat';
+  return hasHeat ? 'heat' : 'final';
+}
+
+const unitInMatch = (def: UnitDef, m: EventUnitMatch) =>
+  m.items.includes(def.item) && (m.grades === null || m.grades.includes(def.grade)) && (m.gender === null || def.gender === '全' || def.gender === m.gender);
+
+const hasHeatDef = (def: UnitDef, defs: UnitDef[]) =>
+  defs.some((d) => d.round === 'heat' && d.grade === def.grade && d.item === def.item && d.gender === def.gender);
+
+/** 賽程依比賽日順序、再依開始時間排序 */
+function sortEvents(events: ScheduleEvent[], days: Day[]): ScheduleEvent[] {
+  const dayOrder = new Map(days.map((d, i) => [d.id, i]));
+  return [...events].sort((a, b) => (dayOrder.get(a.dateId) ?? 99) - (dayOrder.get(b.dateId) ?? 99) || a.startMin - b.startMin);
+}
+
+export interface EventInfo {
+  eventId: string;
+  title: string;
+  /** 比賽日名稱，例 12/14 (一) 立定跳遠 */
+  day: string;
+  /** 08:00–08:30 */
+  time: string;
+  /** 檢錄開始時間（沒有提早檢錄時 null） */
+  checkIn: string | null;
+  venue: string;
+}
+
+function eventInfo(ev: ScheduleEvent, days: Day[], venues: Venue[]): EventInfo {
+  return {
+    eventId: ev.id,
+    title: ev.title || '未命名賽程',
+    day: days.find((d) => d.id === ev.dateId)?.label ?? '',
+    time: formatRange(ev.startMin, ev.endMin),
+    checkIn: (ev.checkInOffsetMin || 0) > 0 ? minToTime(checkInStart(ev)) : null,
+    venue: (ev.venueIds || []).map((id) => venues.find((v) => v.id === id)?.name ?? id).join('、'),
+  };
+}
+
+/** 比賽單位在賽程上的哪一場（有寫年級的賽程優先，其次依時間；找不到 null） */
+export function eventOfUnit(def: UnitDef, input: Pick<SheetInput, 'defs' | 'events' | 'days' | 'venues'>): EventInfo | null {
+  const heat = hasHeatDef(def, input.defs);
+  let fallback: ScheduleEvent | null = null;
+  for (const ev of sortEvents(input.events, input.days)) {
+    const m = eventUnitMatch(ev, input.events);
+    if (!m || !unitInMatch(def, m) || eventRound(ev, heat) !== def.round) continue;
+    if (m.grades !== null) return eventInfo(ev, input.days, input.venues);
+    fallback ??= ev;
+  }
+  return fallback ? eventInfo(fallback, input.days, input.venues) : null;
+}
+
+// ---- 成績記錄表 ----
+
+/** track：徑賽；field：田賽（三次試跳／試擲）；high：跳高（只寫最高高度） */
+export type RecordSheetKind = 'track' | 'field' | 'high';
+
+export interface RecordSheetRow {
+  key: string;
+  /** 道次（徑賽，分組時只寫道）或編號（田賽）；空白 = 現場再寫 */
+  no: string;
+  classCode: string;
+  name: string | null;
+  members: string[];
+  /** 成績（選「填入成績」時才有） */
+  mark: string;
+  place: string;
+  note: string;
+}
+
+export interface RecordSheetGroup {
+  /** 第 1 組；不分組時 null */
+  heat: number | null;
+  rows: RecordSheetRow[];
+}
+
+export interface RecordSheet {
+  unitId: string;
+  /** 六男 60M 預賽 成績記錄表 */
+  title: string;
+  label: string;
+  item: string;
+  kind: RecordSheetKind;
+  /** 接力、大隊接力 */
+  team: boolean;
+  event: EventInfo | null;
+  count: number;
+  /** 提醒（決賽名單還沒產生等） */
+  note: string | null;
+  groups: RecordSheetGroup[];
+}
+
+const laneOnly = (r: ResultRow) => (r.lane === null ? '' : String(r.lane));
+
+/**
+ * 一個比賽單位的成績記錄表：
+ *   起始內容同編輯畫面（存過的 → 決賽依預賽晉級者 → 名單）；徑賽依組分段、組內依道次；田賽依編號。
+ *   決賽名單還不能產生時，印 qualifyN 列空白讓現場手寫。filled = 填入已登錄的成績和名次。
+ */
+export function recordSheet(def: UnitDef, input: SheetInput, filled = false): RecordSheet {
+  const classes = input.classesByGrade[def.grade] ?? [];
+  const base = baseRowsOf(def, input.defs, input.units, input.entries, input.drawCodes, classes);
+  const kind: RecordSheetKind = itemKind(def.item) === 'track' ? 'track' : def.item === '跳高' ? 'high' : 'field';
+  const people = peopleOf(def, input.entries);
+  const ranks = rankRows(def.item, base.rows);
+  const fromHeat = finalHasHeat(def, input.defs) && !(input.units[def.id]?.rows.length);
+
+  const toRow = (r: ResultRow): RecordSheetRow => {
+    const p = people(r);
+    const status = r.status ? STATUS_LABELS[r.status] : '';
+    const mark = filled ? (r.mark.trim() ? displayMark(def.item, r.mark) : '') : '';
+    const place = filled && ranks[r.key]?.place ? String(ranks[r.key].place) : '';
+    return {
+      key: r.key,
+      no: kind === 'track' ? (r.heat === null ? laneOnly(r) : String(r.lane ?? '')) : laneOnly(r),
+      classCode: r.classCode,
+      name: p.name,
+      members: p.members,
+      mark: kind === 'track' ? mark : mark || (filled ? status : ''),
+      place,
+      note: kind === 'track' && filled ? status : '',
+    };
+  };
+
+  let groups: RecordSheetGroup[];
+  let note = base.note;
+  if (base.rows.length === 0 && fromHeat) {
+    // 預賽還沒有成績：印空白列（晉級人數）讓現場手寫
+    const blank = (i: number): RecordSheetRow => ({ key: `blank-${i}`, no: '', classCode: '', name: null, members: [], mark: '', place: '', note: '' });
+    groups = [{ heat: null, rows: Array.from({ length: base.qualifyN }, (_, i) => blank(i)) }];
+    note = `預賽成績還沒登錄，決賽名單請現場填寫（取前 ${base.qualifyN} 名）。`;
+  } else {
+    const sorted = [...base.rows].sort((a, b) => {
+      if (fromHeat) return 0; // 預賽名次的順序
+      const n = (x: number | null) => x ?? Infinity;
+      return n(a.heat) - n(b.heat) || n(a.lane) - n(b.lane) || a.classCode.localeCompare(b.classCode) || a.key.localeCompare(b.key);
+    });
+    groups = [];
+    for (const r of sorted) {
+      const heat = kind === 'track' ? r.heat : null;
+      const last = groups[groups.length - 1];
+      if (last && last.heat === heat) last.rows.push(toRow(r));
+      else groups.push({ heat, rows: [toRow(r)] });
+    }
+    if (fromHeat && !note && sorted.every((r) => r.lane === null)) note = '依預賽名次排列；決賽道次由大會排定後填寫。';
+  }
+
+  return {
+    unitId: def.id,
+    title: `${def.label} 成績記錄表`,
+    label: def.label,
+    item: def.item,
+    kind,
+    team: isTeamItem(def.item),
+    event: eventOfUnit(def, input),
+    count: groups.reduce((n, g) => n + g.rows.filter((r) => r.classCode).length, 0),
+    note,
+    groups,
+  };
+}
+
+/** 一個年級（或全部）的成績記錄表 */
+export function recordSheets(input: SheetInput, grade: number | null, filled = false): RecordSheet[] {
+  return input.defs.filter((d) => grade === null || d.grade === grade).map((d) => recordSheet(d, input, filled));
+}
+
+/** 成績記錄表的欄位（畫面、Excel 共用） */
+export function recordColumns(sheet: Pick<RecordSheet, 'kind' | 'team' | 'item'>): string[] {
+  if (sheet.kind === 'high') return ['編號', '班級', '姓名', '成績（最高高度）', '名次', '備註'];
+  if (sheet.kind === 'field') return ['編號', '班級', '姓名', '第1次', '第2次', '第3次', '最佳成績', '名次'];
+  if (sheet.item === BIG_RELAY) return ['道次', '班級', '成績', '名次', '備註'];
+  return ['道次', '班級', sheet.team ? '隊員' : '姓名', '成績', '名次', '備註'];
+}
+
+const personText = (r: { name: string | null; members: string[] }) => r.name ?? r.members.join('、');
+
+export function recordTable(sheets: RecordSheet[]): FlatTable {
+  const rows: string[][] = [];
+  for (const s of sheets) {
+    for (const g of s.groups) {
+      for (const r of g.rows) {
+        rows.push([s.label, g.heat === null ? '' : `第${g.heat}組`, r.no, r.classCode, personText(r), r.mark, r.place, r.note]);
+      }
+    }
+  }
+  return { header: ['項目', '分組', '道次／編號', '班級', '姓名／隊員', '成績', '名次', '備註'], rows };
+}
+
+// ---- 檢錄名單 ----
+
+export interface CheckInRow {
+  /** 組-道（徑賽）或編號（田賽）；沒抽籤 = 空白 */
+  code: string;
+  classCode: string;
+  /** 姓名（大隊接力、沒有名單的接力隊 null） */
+  name: string | null;
+  /** 接力棒次：1～4、候補1、候補2；其他項目 null */
+  slot: string | null;
+  /** 這一隊佔幾列（接力隊第一列 = 隊員數；同一隊後面的列 0；其他 1）：畫面用來合併組道、班級格 */
+  span: number;
+  /** 大隊接力：這班的棒子／號碼衣顏色；其他項目 null */
+  colors: BigRelayColors | null;
+}
+
+export interface CheckInGroup {
+  /** 六男 60M 預賽 第1組 */
+  label: string;
+  /** 組-道或編號 */
+  codeLabel: string;
+  /** 4×100 接力：一位隊員一列，多「棒次」欄 */
+  relay: boolean;
+  rows: CheckInRow[];
+  /** 人數（接力 = 隊數） */
+  count: number;
+  note: string | null;
+  /** 大隊接力：每班應到幾人（沒填 null）；其他項目 null */
+  expected: number | null;
+}
+
+/** 班級格裡的一行：組-道（或編號）＋姓名；接力是棒次＋姓名 */
+export interface CheckInLine {
+  /** 組-道或編號（接力是整隊的組道）；沒抽籤 = 空白 */
+  code: string;
+  /** 接力棒次：1～4、候補1、候補2；其他項目 null */
+  slot: string | null;
+  /** 姓名（大隊接力、沒有名單的接力隊 null） */
+  name: string | null;
+}
+
+/** 紙本的一個班級格（一班一個「報到」勾選） */
+export interface CheckInClassCell {
+  classCode: string;
+  /** 這個班在這個項目的選手（沒有人報名 = 空，紙本印「未報名」） */
+  lines: CheckInLine[];
+  /** 大隊接力：棒子／號碼衣顏色（沒填是空字串）；其他項目 null */
+  colors: BigRelayColors | null;
+}
+
+/** 紙本的一個區塊（一個年級＋性別）：班級格排成格子，上排 601～605、下排 606～610 */
+export interface CheckInBlock {
+  /** 六年級 男（一個賽程有多個項目時加項目，例：六年級 男 60M） */
+  label: string;
+  /** 組-道或編號 */
+  codeLabel: string;
+  /** 4×100 接力（一位隊員一行，寫棒次） */
+  relay: boolean;
+  /** 大隊接力（沒有姓名：每班寫組-道、棒子／號碼衣顏色、應到／實到人數） */
+  bigRelay: boolean;
+  /** 大隊接力每班應到幾人（settings.bigRelay 的人數；沒填 null） */
+  expected: number | null;
+  /** 決賽名單還沒產生等提醒（有提醒時沒有班級格） */
+  note: string | null;
+  cells: CheckInClassCell[];
+  /** 人數（接力 = 隊數） */
+  count: number;
+}
+
+export interface CheckInSheet extends EventInfo {
+  /** 分組的平面名單（Excel 用） */
+  groups: CheckInGroup[];
+  /** 紙本：一個年級＋性別一個區塊，一班一格 */
+  blocks: CheckInBlock[];
+  count: number;
+}
+
+/** 班級格一排幾格：排成 2 排（超過 12 班 3 排），例：10 班 → 一排 5 格 */
+export function checkInGridColumns(cells: number): number {
+  if (cells <= 0) return 1;
+  const rows = cells > 12 ? 3 : Math.min(2, cells);
+  return Math.ceil(cells / rows);
+}
+
+const GENDER_ORDER: Record<ResultGender, number> = { 男: 0, 女: 1, 全: 2 };
+
+/**
+ * 檢錄名單：每筆有名單的賽程一份，依性別 → 年級 → 項目 → 組。
+ * 名單同成績記錄表（決賽依預賽晉級者，還沒有時提醒）。dayIds 限定比賽日；grade 限定年級。
+ */
+export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | null; grade?: number | null } = {}): CheckInSheet[] {
+  const out: CheckInSheet[] = [];
+  const dayIds = opts.dayIds ? new Set(opts.dayIds) : null;
+  for (const ev of sortEvents(input.events, input.days)) {
+    if (dayIds && !dayIds.has(ev.dateId)) continue;
+    const m = eventUnitMatch(ev, input.events);
+    if (!m) continue;
+    const defs = input.defs
+      .filter((d) => unitInMatch(d, m) && (opts.grade == null || d.grade === opts.grade) && eventRound(ev, hasHeatDef(d, input.defs)) === d.round)
+      .sort((a, b) => GENDER_ORDER[a.gender] - GENDER_ORDER[b.gender] || a.grade - b.grade);
+    if (defs.length === 0) continue;
+    const groups: CheckInGroup[] = [];
+    const blocks: CheckInBlock[] = [];
+    const manyItems = new Set(defs.map((d) => d.item)).size > 1;
+    for (const def of defs) {
+      const gender = def.gender === '全' ? '' : ` ${def.gender}`;
+      const blockLabel = `${GRADES[def.grade - 1]?.label ?? `${def.grade}年級`}${gender}${manyItems ? ` ${def.item}` : ''}`;
+      const codeLabel = itemKind(def.item) === 'track' ? '組-道' : '編號';
+      const bigRelay = def.item === BIG_RELAY;
+      const relaySet = bigRelay ? input.bigRelay?.[def.grade] : undefined;
+      const expected = relaySet?.count ?? null;
+      const colorsOf = (cls: string): BigRelayColors | null => (bigRelay ? (relaySet?.colors[cls] ?? { baton: '', bib: '' }) : null);
+      const sheet = recordSheet(def, input);
+      const track = sheet.kind === 'track';
+      const relay = def.item === RELAY_ITEM;
+      const runners = relay ? relayRunners(def, input.entries) : null;
+      const blank = sheet.groups.every((g) => g.rows.every((r) => !r.classCode));
+      if (blank) {
+        const note = '預賽成績公布後才有決賽名單。';
+        groups.push({ label: def.label, codeLabel, relay, rows: [], count: 0, note, expected });
+        blocks.push({ label: blockLabel, codeLabel, relay, bigRelay, expected, note, cells: [], count: 0 });
+        continue;
+      }
+      // 班級格：這個年級的全部班級（沒有人報名的也列）；名單上有、班級設定沒有的接在後面
+      const cells = new Map<string, CheckInLine[]>((input.classesByGrade[def.grade] ?? []).map((c) => [c, []]));
+      let blockCount = 0;
+      for (const g of sheet.groups) {
+        const rows: CheckInRow[] = [];
+        for (const r of g.rows) {
+          const code = track && g.heat !== null && r.no ? `${g.heat}-${r.no}` : r.no;
+          const team = runners?.get(r.classCode) ?? [];
+          const colors = colorsOf(r.classCode);
+          if (team.length === 0) rows.push({ code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors });
+          else team.forEach((m, i) => rows.push({ code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors }));
+          const lines = cells.get(r.classCode) ?? [];
+          if (team.length === 0) lines.push({ code, slot: null, name: r.name });
+          else lines.push(...team.map((m) => ({ code, slot: m.slot, name: m.name })));
+          cells.set(r.classCode, lines);
+          blockCount++;
+        }
+        groups.push({
+          label: g.heat === null ? def.label : `${def.label} 第${g.heat}組`,
+          codeLabel: track ? '組-道' : '編號',
+          relay,
+          rows,
+          count: g.rows.length,
+          note: null,
+          expected,
+        });
+      }
+      blocks.push({
+        label: blockLabel,
+        codeLabel,
+        relay,
+        bigRelay,
+        expected,
+        note: null,
+        cells: [...cells].map(([classCode, lines]) => ({ classCode, lines, colors: colorsOf(classCode) })),
+        count: blockCount,
+      });
+    }
+    out.push({ ...eventInfo(ev, input.days, input.venues), groups, blocks, count: groups.reduce((n, g) => n + g.count, 0) });
+  }
+  return out;
+}
+
+export function checkInTable(sheets: CheckInSheet[]): FlatTable {
+  const rows: string[][] = [];
+  for (const s of sheets) {
+    for (const g of s.groups) {
+      const head = [s.day, s.time, s.checkIn ?? '', s.title, s.venue, g.label];
+      if (g.rows.length === 0) rows.push([...head, '', '', '', g.note ?? '', '', '', '', '', '']);
+      for (const r of g.rows) {
+        // 大隊接力一班一列：顏色、應到人數，實到人數現場寫
+        const relay = r.colors ? [r.colors.baton, r.colors.bib, g.expected === null ? '' : String(g.expected), ''] : ['', '', '', ''];
+        rows.push([...head, r.code, r.classCode, r.slot ?? '', r.name ?? '', ...relay, '']);
+      }
+    }
+  }
+  return { header: ['日期', '時間', '檢錄', '賽程', '場地', '分組', '組道／編號', '班級', '棒次', '姓名', '棒子顏色', '號碼衣顏色', '應到', '實到', '報到'], rows };
+}
+
+// ---- 頒獎名單 ----
+
+export interface AwardRow {
+  place: number;
+  classCode: string;
+  name: string | null;
+  members: string[];
+  mark: string;
+  points: number;
+}
+
+export interface AwardUnit {
+  unitId: string;
+  label: string;
+  published: boolean;
+  rows: AwardRow[];
+}
+
+export interface AwardBatch {
+  /** 頒獎梯次的賽程；null = 其他（沒有對到頒獎梯次） */
+  event: EventInfo | null;
+  title: string;
+  units: AwardUnit[];
+}
+
+const TRACK_FIELD: Record<string, string[]> = {
+  徑賽: ['60M', '100M', RELAY_ITEM],
+  田賽: ['立定跳遠', '網球擲遠', '壘球擲遠', '跳高', '跳遠'],
+};
+
+/** 頒獎梯次包含哪些單位：標題的項目（沒寫時看「徑賽／田賽」，都沒有 = 這些年級全部）＋受眾年級＋標題性別 */
+function awardMatch(ev: ScheduleEvent): { items: string[] | null; grades: number[]; gender: '男' | '女' | null; specific: boolean } | null {
+  const t = (ev.title || '').replace(/\s/g, '');
+  let items: string[] | null = itemsInTitle(t);
+  if (t.includes(BIG_RELAY)) items.push(BIG_RELAY);
+  for (const [k, list] of Object.entries(TRACK_FIELD)) if (t.includes(k) && items.length === 0) items = [...list];
+  const specific = items.length > 0;
+  if (!specific) items = null;
+  const grades = gradeNumbers(ev);
+  const gender = /女子|女生|女組/.test(t) && !/男/.test(t) ? '女' : /男子|男生|男組/.test(t) && !/女/.test(t) ? '男' : null;
+  if (!specific && grades.length === 0) return null;
+  return { items, grades, gender, specific };
+}
+
+/** 標題有「頒獎」的賽程（依日期、時間） */
+const ceremonyEvents = (input: Pick<SheetInput, 'events' | 'days'>): ScheduleEvent[] =>
+  sortEvents(
+    input.events.filter((ev) => (ev.title || '').includes('頒獎')),
+    input.days,
+  );
+
+/** 頒獎梯次的選項（給管理者手動指定用） */
+export function awardCeremonies(input: Pick<SheetInput, 'events' | 'days' | 'venues'>): EventInfo[] {
+  return ceremonyEvents(input).map((ev) => eventInfo(ev, input.days, input.venues));
+}
+
+export interface AwardSlot {
+  /** 實際放在哪個頒獎梯次（null = 其他） */
+  eventId: string | null;
+  /** 自動對到的梯次（null = 其他） */
+  autoId: string | null;
+  /** 管理者手動指定（且仍有效） */
+  manual: boolean;
+}
+
+/**
+ * 決賽單位 → 頒獎梯次：
+ *   管理者手動指定（settings.awardSlots）優先；指定的賽程已刪掉時改回自動。
+ *   自動：寫了項目的梯次優先，其次依時間；都沒對到 = 其他。
+ */
+export function awardSlotResolver(input: Pick<SheetInput, 'events' | 'days' | 'awardSlots'>): (def: UnitDef) => AwardSlot {
+  const ceremonies = ceremonyEvents(input)
+    .map((ev) => ({ ev, m: awardMatch(ev) }))
+    .filter((x): x is { ev: ScheduleEvent; m: NonNullable<ReturnType<typeof awardMatch>> } => x.m !== null);
+  const ordered = [...ceremonies.filter((c) => c.m.specific), ...ceremonies.filter((c) => !c.m.specific)];
+  const ids = new Set(ceremonyEvents(input).map((ev) => ev.id));
+  const manual = input.awardSlots ?? {};
+  return (def) => {
+    const hit = ordered.find(
+      ({ m }) =>
+        (m.items === null || m.items.includes(def.item)) &&
+        (m.grades.length === 0 || m.grades.includes(def.grade)) &&
+        (m.gender === null || def.gender === '全' || def.gender === m.gender),
+    );
+    const autoId = hit?.ev.id ?? null;
+    const pick = manual[def.id];
+    if (pick === AWARD_OTHER) return { eventId: null, autoId, manual: true };
+    if (pick && ids.has(pick)) return { eventId: pick, autoId, manual: true };
+    return { eventId: autoId, autoId, manual: false };
+  };
+}
+
+/**
+ * 頒獎名單：決賽單位（已公布的列出 1～規則名次數；還沒公布的列「成績還沒公布」），
+ * 依標題有「頒獎」的賽程分梯次（見 awardSlotResolver：手動指定優先，其次自動對）；沒對到的放「其他」。
+ */
+export function awardBatches(input: SheetInput, opts: { grade?: number | null } = {}): AwardBatch[] {
+  const finals = input.defs.filter((d) => d.round === 'final' && (opts.grade == null || d.grade === opts.grade));
+  const ceremonies = ceremonyEvents(input);
+  const slotOf = awardSlotResolver(input);
+
+  const unitOf = (def: UnitDef): AwardUnit => {
+    const unit = input.units[def.id];
+    const published = unit?.status === 'published';
+    const people = peopleOf(def, input.entries);
+    return {
+      unitId: def.id,
+      label: def.label,
+      published,
+      rows: published
+        ? awards(def, unit, input.rules).map((a) => {
+            const p = people({ key: a.rowKey, classCode: a.classCode });
+            return { place: a.place, classCode: a.classCode, name: p.name, members: p.members, mark: a.mark, points: a.points };
+          })
+        : [],
+    };
+  };
+
+  const byEvent = new Map<string, UnitDef[]>();
+  const other: UnitDef[] = [];
+  for (const def of finals) {
+    const id = slotOf(def).eventId;
+    if (id) byEvent.set(id, [...(byEvent.get(id) ?? []), def]);
+    else other.push(def);
+  }
+  const out: AwardBatch[] = [];
+  for (const ev of ceremonies) {
+    const defs = byEvent.get(ev.id);
+    if (!defs) continue;
+    const info = eventInfo(ev, input.days, input.venues);
+    out.push({ event: info, title: info.title, units: defs.map(unitOf) });
+  }
+  if (other.length) out.push({ event: null, title: '其他', units: other.map(unitOf) });
+  return out;
+}
+
+export function awardTable(batches: AwardBatch[]): FlatTable {
+  const rows: string[][] = [];
+  for (const b of batches) {
+    const when = b.event ? `${b.event.day} ${b.event.time}` : '';
+    for (const u of b.units) {
+      if (!u.published) rows.push([b.title, when, u.label, '', '', '成績還沒公布', '', '']);
+      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.mark, String(r.points)]);
+    }
+  }
+  return { header: ['頒獎梯次', '時間', '項目', '名次', '班級', '姓名／隊員', '成績', '得分'], rows };
+}
+
+// ---- 各班參賽名單 ----
+
+export interface ClassRosterRow {
+  classCode: string;
+  item: string;
+  gender: string;
+  /** 1、2；接力候補寫「候補1」 */
+  slot: string;
+  seat: string;
+  name: string;
+  /** 第1組第5道寫成 1-5；田賽「編號 7」；沒抽籤空白 */
+  code: string;
+}
+
+export interface ClassRoster {
+  classCode: string;
+  rows: ClassRosterRow[];
+}
+
+/** 各班參賽名單：班級 → 項目 → 性別 → 名額；grade 限定年級 */
+export function classRosters(input: Pick<SheetInput, 'entries' | 'drawCodes'>, grade: number | null = null): ClassRoster[] {
+  const out: ClassRoster[] = [];
+  for (const e of [...input.entries].filter((x) => grade === null || x.grade === grade).sort(compareEntries)) {
+    const id = drawIdOfEntry(e);
+    const no = e.reserve ? null : fieldOrderNo(e);
+    const row: ClassRosterRow = {
+      classCode: e.classCode,
+      item: e.item,
+      gender: e.gender,
+      slot: e.reserve ? `候補${e.slot - 4}` : String(e.slot),
+      seat: e.seat ?? '',
+      name: e.name,
+      code: no !== null ? `編號 ${no}` : id && !e.reserve ? (input.drawCodes[id] ?? '') : '',
+    };
+    const last = out[out.length - 1];
+    if (last && last.classCode === e.classCode) last.rows.push(row);
+    else out.push({ classCode: e.classCode, rows: [row] });
+  }
+  return out;
+}
+
+export function classRosterTable(rosters: ClassRoster[]): FlatTable {
+  return {
+    header: ['班級', '項目', '性別', '名額', '座號', '姓名', '組道／編號'],
+    rows: rosters.flatMap((c) => c.rows.map((r) => [r.classCode, r.item, r.gender, r.slot, r.seat, r.name, r.code])),
+  };
+}

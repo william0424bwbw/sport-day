@@ -1,0 +1,43 @@
+// 競賽表格（成績記錄表、檢錄名單、頒獎名單、各班參賽名單）需要的資料：從各個 store 收集成 SheetInput。
+import { useEffect, useMemo } from 'react';
+import { awardSlotsOf, bigRelayOf, scoringRulesOf } from '@shared/competition';
+import type { SheetInput } from '@shared/sheets';
+import { useDraws } from '../../stores/draws';
+import { useProject } from '../../stores/project';
+import { useResults, verifiedAdminToken } from '../../stores/results';
+import { useRoster } from '../../stores/roster';
+import { useClassesByGrade, useUnitDefs } from './resultData';
+
+export function useSheetInput(): SheetInput {
+  const defs = useUnitDefs();
+  const units = useResults((s) => s.units);
+  const entries = useRoster((s) => s.entries);
+  const drawCodes = useDraws((s) => s.codes);
+  const classesByGrade = useClassesByGrade();
+  const events = useProject((s) => s.events);
+  const days = useProject((s) => s.dates);
+  const venues = useProject((s) => s.venues);
+  const settings = useProject((s) => s.settings);
+  return useMemo(
+    () => ({ defs, units, entries, drawCodes, classesByGrade, events, days, venues, rules: scoringRulesOf(settings), awardSlots: awardSlotsOf(settings), bigRelay: bigRelayOf(settings) }),
+    [defs, units, entries, drawCodes, classesByGrade, events, days, venues, settings],
+  );
+}
+
+/** 管理者打開競賽表格時讀名單、抽籤、成績（已讀過的不重讀；成績每次打開都重讀，拿到最新的公布狀態） */
+export function useLoadCompetitionData(active: boolean) {
+  useEffect(() => {
+    if (!active) return;
+    const admin = verifiedAdminToken();
+    if (!useRoster.getState().loaded) void useRoster.getState().load(admin ? { admin } : undefined);
+    if (!useDraws.getState().loaded) void useDraws.getState().load();
+    if (admin) void useResults.getState().load({ admin });
+  }, [active]);
+}
+
+/** 讀取中（名單、成績還沒讀到） */
+export function useCompetitionLoading(): boolean {
+  const roster = useRoster((s) => !s.loaded);
+  const results = useResults((s) => !s.loaded);
+  return roster || results;
+}

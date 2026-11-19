@@ -1,6 +1,7 @@
 // 一個項目（例：六男 60M 預賽）的成績輸入：照紙本一格一格打成績 → 自動排名、預賽晉級 → 拍照上傳蓋章成績單 → 儲存。
 // Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。已公布的項目紀錄組只能看（管理者可以改）。
-import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Lock, Save, Trash2 } from 'lucide-react';
+// 「列印成績記錄表」印這個項目的紙本（現場手寫＋蓋章用）。
+import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Lock, Printer, Save, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { isTeamItem, itemKind, parseMark, qualifiers, rankRows, sortByRank, type UnitDef } from '@shared/results';
 import { STATUS_LABELS, type ResultRow, type ResultStatus } from '@shared/resultTypes';
@@ -16,6 +17,7 @@ import { toast } from '../../ui/Toast';
 import { shrinkPhoto } from './photo';
 import { baseRowsOf, finalHasHeat, rowFilled, unitProgress, useClassesByGrade, useRowPeople } from './resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from './ResultBits';
+import { RecordSheetPrint } from './SheetPrint';
 
 const STATUS_OPTIONS: { id: ResultStatus; label: string }[] = [
   { id: '', label: '—' },
@@ -75,6 +77,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   const [byRank, setByRank] = useState(false);
   const [manualPlace, setManualPlace] = useState(() => rows.some((r) => r.place !== null));
   const [busy, setBusy] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
 
   const isHeat = def.round === 'heat';
@@ -169,8 +172,19 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
             {def.label}
           </h2>
           <ProgressChip progress={unitProgress(saved)} />
+          <Button
+            size="sm"
+            icon={<Printer className="size-3.5" />}
+            onClick={() => setPrinting((v) => !v)}
+            aria-expanded={printing}
+            className="ml-auto"
+          >
+            列印成績記錄表
+          </Button>
         </div>
       </div>
+
+      {printing && <RecordSheetPrint defs={[def]} title={`${def.label} 成績記錄表`} onClose={() => setPrinting(false)} />}
 
       {readOnly && (
         <p className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-800" data-testid="published-notice">

@@ -1,10 +1,20 @@
 // 抽籤分組（管理者）：印空白抽籤表帶去現場抽 → 回來照紙本輸入「組-道」→ 儲存。
 // 畫面排版和紙本一樣：一個項目＋性別一塊、每班一格；Enter 跳下一格，也可以整欄貼上。
+// 大隊接力另外輸入各班棒子／號碼衣顏色和每班人數（存在專案設定 settings.bigRelay，和抽籤結果一起按「儲存」）。
 // 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）、組別不在這一塊（黃）。
 import { AlertTriangle, CheckCircle2, Dices, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { classesOfGrade, GRADES } from '@shared/competition';
 import {
+  BIG_RELAY_COLOR_MAX,
+  BIG_RELAY_COUNT_MAX,
+  bigRelayOf,
+  bigRelaySetting,
+  classesOfGrade,
+  GRADES,
+  type BigRelayGrade,
+} from '@shared/competition';
+import {
+  BIG_RELAY,
   cellHasEntrant,
   checkDraws,
   drawBlocks,
@@ -68,6 +78,17 @@ const sameCodes = (a: Record<string, string>, b: Record<string, string>) => {
   return ka.length === kb.length && ka.every((k) => normalize(a[k]) === normalize(b[k] ?? ''));
 };
 
+const EMPTY_RELAY: BigRelayGrade = { count: null, colors: {} };
+
+/** 大隊接力設定有沒有改（空白、前後空格不算） */
+const sameRelay = (a: BigRelayGrade, b: BigRelayGrade) => {
+  const x = bigRelaySetting(a);
+  const y = bigRelaySetting(b);
+  if (x.count !== y.count) return false;
+  const cls = new Set([...Object.keys(x.colors ?? {}), ...Object.keys(y.colors ?? {})]);
+  return [...cls].every((c) => x.colors?.[c]?.baton === y.colors?.[c]?.baton && x.colors?.[c]?.bib === y.colors?.[c]?.bib);
+};
+
 export function DrawEditor() {
   const settings = useProject((s) => s.settings);
   const lanes = lanesOf(settings);
@@ -77,13 +98,16 @@ export function DrawEditor() {
   const [mode, setMode] = useState<'input' | 'print'>('input');
   const blocks = useDrawBlocks(grade);
   const saved = useMemo(() => savedOfGrade(draws.codes, grade), [draws.codes, grade]);
+  const savedRelay = useMemo(() => bigRelayOf(settings)[grade] ?? EMPTY_RELAY, [settings, grade]);
   // 草稿：換年級、讀到雲端資料（含儲存、復原後）時換成雲端的內容
-  const token = `${grade}-${draws.version}`;
-  const [state, setState] = useState({ token, draft: saved });
-  if (state.token !== token) setState({ token, draft: saved });
+  const token = `${grade}-${draws.version}-${JSON.stringify(bigRelaySetting(savedRelay))}`;
+  const [state, setState] = useState({ token, draft: saved, relay: savedRelay });
+  if (state.token !== token) setState({ token, draft: saved, relay: savedRelay });
   const draft = state.token === token ? state.draft : saved;
+  const relay = state.token === token ? state.relay : savedRelay;
   const setDraft = (update: (d: Record<string, string>) => Record<string, string>) =>
-    setState((s) => ({ token: s.token, draft: update(s.draft) }));
+    setState((s) => ({ ...s, draft: update(s.draft) }));
+  const setRelay = (update: (r: BigRelayGrade) => BigRelayGrade) => setState((s) => ({ ...s, relay: update(s.relay) }));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -91,7 +115,9 @@ export function DrawEditor() {
     if (!useDraws.getState().loaded) void useDraws.getState().load();
   }, []);
 
-  const dirty = !sameCodes(draft, saved);
+  const codesDirty = !sameCodes(draft, saved);
+  const relayDirty = !sameRelay(relay, savedRelay);
+  const dirty = codesDirty || relayDirty;
   const check = useMemo(() => checkDraws(blocks, draft, lanes, entries), [blocks, draft, lanes, entries]);
 
   const pickGrade = async (n: number) => {
@@ -113,7 +139,7 @@ export function DrawEditor() {
       else codes[id] = formatDrawCode(c);
     }
     if (invalid) return toast(`有 ${invalid} 格看不懂，請改成「組-道」（例如 1-5）再儲存`, 'error');
-    if (check.errors) {
+    if (codesDirty && check.errors) {
       const ok = await confirmDialog({
         title: '還有紅色的格子',
         message: `有 ${check.errors} 格重複或超出範圍。如果紙本就是這樣寫，可以先儲存，之後再改。`,
@@ -123,8 +149,18 @@ export function DrawEditor() {
     }
     setBusy(true);
     try {
-      const res = await draws.save(grade, codes);
-      toast(`已儲存${GRADES[grade - 1].label}抽籤結果（${res.saved} 格）`, 'success');
+      // 大隊接力顏色、人數存在專案設定（先存：抽籤儲存後草稿會換成雲端內容）
+      if (relayDirty) {
+        const all = { ...((settings?.bigRelay as Record<string, unknown> | undefined) ?? {}) };
+        const value = bigRelaySetting(relay);
+        if (Object.keys(value).length) all[String(grade)] = value;
+        else delete all[String(grade)];
+        useProject.getState().updateSettings({ bigRelay: all });
+      }
+      if (codesDirty) {
+        const res = await draws.save(grade, codes);
+        toast(`已儲存${GRADES[grade - 1].label}抽籤結果（${res.saved} 格）`, 'success');
+      } else toast(`已儲存${GRADES[grade - 1].label}大隊接力的顏色與人數`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : '儲存失敗', 'error');
     } finally {
@@ -217,7 +253,7 @@ export function DrawEditor() {
           {GRADES[grade - 1].label}沒有要抽道次的項目（田賽不分道）。
         </p>
       ) : mode === 'print' ? (
-        <DrawPrint grade={grade} codes={draft} />
+        <DrawPrint grade={grade} codes={draft} relay={relay} />
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2">
@@ -245,6 +281,8 @@ export function DrawEditor() {
                 entries={entries}
                 onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
                 onComputerDraw={() => computerDraw(b)}
+                relay={b.item === BIG_RELAY ? relay : null}
+                onRelayChange={setRelay}
               />
             ))}
           </div>
@@ -293,6 +331,8 @@ function DrawBlockCard({
   entries,
   onChange,
   onComputerDraw,
+  relay,
+  onRelayChange,
 }: {
   block: DrawBlock;
   draft: Record<string, string>;
@@ -300,7 +340,30 @@ function DrawBlockCard({
   entries: RosterEntry[];
   onChange: (patch: Record<string, string>) => void;
   onComputerDraw: () => void;
+  /** 大隊接力：每班人數、各班顏色（其他項目 null） */
+  relay: BigRelayGrade | null;
+  onRelayChange: (update: (r: BigRelayGrade) => BigRelayGrade) => void;
 }) {
+  const setColor = (cls: string, key: 'baton' | 'bib', value: string) =>
+    onRelayChange((r) => {
+      const cur = r.colors[cls] ?? { baton: '', bib: '' };
+      return { ...r, colors: { ...r.colors, [cls]: { ...cur, [key]: value } } };
+    });
+  const colorInput = (cls: string, key: 'baton' | 'bib') => (
+    <input
+      data-draw-input
+      data-testid={`bigrelay-${key}-${cls}`}
+      value={relay?.colors[cls]?.[key] ?? ''}
+      maxLength={BIG_RELAY_COLOR_MAX}
+      placeholder={key === 'baton' ? '棒子' : '號碼衣'}
+      onChange={(e) => setColor(cls, key, e.target.value)}
+      onKeyDown={onKeyDown}
+      autoComplete="off"
+      aria-label={`${cls} ${key === 'baton' ? '棒子顏色' : '號碼衣顏色'}`}
+      className="h-9 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-1 text-center text-sm font-bold placeholder:text-xs placeholder:font-normal placeholder:text-slate-400"
+    />
+  );
+
   const ids = block.classes.map((c) => drawId(c, block.item, block.gender, block.slot));
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -345,11 +408,35 @@ function DrawBlockCard({
           電腦抽
         </button>
       </header>
+      {relay && (
+        <label className="flex items-center gap-1.5 border-b border-slate-100 px-2.5 py-1.5 text-sm font-semibold text-slate-700">
+          每班
+          <input
+            type="number"
+            inputMode="numeric"
+            min={1}
+            max={BIG_RELAY_COUNT_MAX}
+            value={relay.count ?? ''}
+            onChange={(e) => {
+              const n = Math.round(Number(e.target.value));
+              onRelayChange((r) => ({ ...r, count: e.target.value && n >= 1 ? Math.min(BIG_RELAY_COUNT_MAX, n) : null }));
+            }}
+            aria-label="大隊接力每班人數"
+            data-testid="bigrelay-count"
+            className="h-9 w-16 rounded-lg border border-slate-300 text-center text-base font-bold tabular-nums"
+          />
+          人
+          <span className="ml-auto text-xs font-normal text-slate-500">顏色抽完籤再填</span>
+        </label>
+      )}
       <table className="w-full text-sm">
-        <thead className="sr-only">
+        {/* 大隊接力多兩欄顏色：顯示欄名，避免棒子、號碼衣填反 */}
+        <thead className={relay ? "bg-slate-50 text-xs text-slate-500" : "sr-only"}>
           <tr>
-            <th>班級</th>
-            <th>分組道次</th>
+            <th className="px-2.5 py-1 text-left font-semibold">班級</th>
+            <th className="px-1.5 py-1 font-semibold">組-道</th>
+            {relay && <th className="px-1 py-1 font-semibold">棒子</th>}
+            {relay && <th className="px-1 py-1 font-semibold">號碼衣</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -362,7 +449,7 @@ function DrawBlockCard({
                 <th scope="row" className="w-14 px-2.5 py-1 text-left font-mono font-bold text-slate-700 tabular-nums">
                   {cls}
                 </th>
-                <td className="px-1.5 py-1">
+                <td className={cn('px-1.5 py-1', relay && 'w-[4.75rem]')}>
                   <input
                     data-draw-input
                     data-testid={`draw-${id}`}
@@ -394,6 +481,8 @@ function DrawBlockCard({
                     </p>
                   )}
                 </td>
+                {relay && <td className="py-1 pr-1">{colorInput(cls, 'baton')}</td>}
+                {relay && <td className="py-1 pr-1.5">{colorInput(cls, 'bib')}</td>}
               </tr>
             );
           })}

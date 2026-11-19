@@ -1,14 +1,16 @@
 // 抽籤表列印：空白表帶去現場抽，或印出抽籤結果公告。每年級一張，每個項目＋性別一塊「班級｜分組道次」。
+// 填入抽籤結果時，大隊接力有填顏色的話多兩欄「棒子｜號碼衣」。
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { classesOfGrade, GRADES } from '@shared/competition';
-import { drawBlocks, drawId, type DrawBlock } from '@shared/draw';
+import { bigRelayOf, classesOfGrade, GRADES, type BigRelayGrade } from '@shared/competition';
+import { BIG_RELAY, drawBlocks, drawId, type DrawBlock } from '@shared/draw';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
 import { useRoster } from '../../stores/roster';
 import { Segmented } from '../../components/settings/Segmented';
 import { Button } from '../../ui/Button';
+import { cn } from '../../ui/cn';
 import { A4Preview } from '../A4Preview';
 
 interface Sheet {
@@ -16,7 +18,7 @@ interface Sheet {
   blocks: DrawBlock[];
 }
 
-export function DrawPrint({ grade, codes }: { grade: number; codes: Record<string, string> }) {
+export function DrawPrint({ grade, codes, relay }: { grade: number; codes: Record<string, string>; relay: BigRelayGrade }) {
   const settings = useProject((s) => s.settings);
   const events = useProject((s) => s.events);
   const entries = useRoster((s) => s.entries);
@@ -32,8 +34,10 @@ export function DrawPrint({ grade, codes }: { grade: number; codes: Record<strin
     .filter((s) => s.blocks.length > 0);
   // 這個年級用畫面上的內容（可能還沒儲存），其他年級用雲端的
   const codesOf = (n: number) => (n === grade ? codes : savedCodes);
+  const savedRelay = bigRelayOf(settings);
+  const relayOf = (n: number): BigRelayGrade | null => (n === grade ? relay : (savedRelay[n] ?? null));
   const content = (
-    <DrawSheets sheets={sheets} codesOf={filled === 'filled' ? codesOf : null} />
+    <DrawSheets sheets={sheets} codesOf={filled === 'filled' ? codesOf : null} relayOf={filled === 'filled' ? relayOf : null} />
   );
 
   return (
@@ -75,38 +79,55 @@ export function DrawPrint({ grade, codes }: { grade: number; codes: Record<strin
   );
 }
 
-function DrawSheets({ sheets, codesOf }: { sheets: Sheet[]; codesOf: ((grade: number) => Record<string, string>) | null }) {
+function DrawSheets({
+  sheets,
+  codesOf,
+  relayOf,
+}: {
+  sheets: Sheet[];
+  codesOf: ((grade: number) => Record<string, string>) | null;
+  relayOf: ((grade: number) => BigRelayGrade | null) | null;
+}) {
   return (
     <>
       {sheets.map((s, i) => (
         <div key={s.grade} className={i < sheets.length - 1 ? 'break-after-page' : undefined} data-testid="draw-sheet">
           <h2 className="mb-3 text-center text-[20px] font-bold text-black">{GRADES[s.grade - 1].label} 徑賽抽籤分組表</h2>
           <div className="grid grid-cols-3 items-start gap-x-3 gap-y-3">
-            {s.blocks.map((b) => (
-              <table key={b.key} className="w-full border-collapse break-inside-avoid text-[13px] text-black">
-                <thead>
-                  <tr>
-                    <th colSpan={2} className="border border-black bg-slate-100 px-1 py-1 text-center font-bold">
-                      {b.label}
-                    </th>
-                  </tr>
-                  <tr>
-                    <th className="w-1/2 border border-black px-1 py-0.5 font-semibold">班級</th>
-                    <th className="border border-black px-1 py-0.5 font-semibold">分組道次</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {b.classes.map((c) => (
-                    <tr key={c}>
-                      <td className="h-[22px] border border-black px-1 text-center font-mono tabular-nums">{c}</td>
-                      <td className="border border-black px-1 text-center font-mono font-bold tabular-nums">
-                        {codesOf?.(s.grade)[drawId(c, b.item, b.gender, b.slot)] ?? ''}
-                      </td>
+            {s.blocks.map((b) => {
+              const relay = b.item === BIG_RELAY ? relayOf?.(s.grade) : null;
+              const colors = relay && Object.keys(relay.colors).length > 0 ? relay.colors : null;
+              return (
+                <table key={b.key} className="w-full border-collapse break-inside-avoid text-[13px] text-black" data-testid="draw-sheet-block">
+                  <thead>
+                    <tr>
+                      <th colSpan={colors ? 4 : 2} className="border border-black bg-slate-100 px-1 py-1 text-center font-bold">
+                        {b.label}
+                        {relay?.count && <span className="ml-1 text-[11px] font-semibold">（每班 {relay.count} 人）</span>}
+                      </th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            ))}
+                    <tr>
+                      <th className={cn('border border-black px-1 py-0.5 font-semibold', colors ? 'w-[24%]' : 'w-1/2')}>班級</th>
+                      <th className="border border-black px-1 py-0.5 font-semibold">{colors ? '組道' : '分組道次'}</th>
+                      {colors && <th className="w-[24%] border border-black px-0.5 py-0.5 text-[11.5px] font-semibold">棒子</th>}
+                      {colors && <th className="w-[24%] border border-black px-0.5 py-0.5 text-[11.5px] font-semibold">號碼衣</th>}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {b.classes.map((c) => (
+                      <tr key={c}>
+                        <td className="h-[22px] border border-black px-1 text-center font-mono tabular-nums">{c}</td>
+                        <td className="border border-black px-1 text-center font-mono font-bold tabular-nums">
+                          {codesOf?.(s.grade)[drawId(c, b.item, b.gender, b.slot)] ?? ''}
+                        </td>
+                        {colors && <td className="border border-black px-0.5 text-center text-[12px] font-bold">{colors[c]?.baton ?? ''}</td>}
+                        {colors && <td className="border border-black px-0.5 text-center text-[12px] font-bold">{colors[c]?.bib ?? ''}</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              );
+            })}
           </div>
         </div>
       ))}

@@ -47,11 +47,19 @@ body {
   padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* 列印（細流表）：只印 #print-root，其他畫面（含彈出層）都隱藏；A4 直式 */
+/* 列印（細流表）：只印 #print-root，其他畫面（含彈出層）都隱藏；A4 直式（檢錄名單橫式，見 @page checkin） */
 @media print {
   @page {
     size: A4;
     margin: 12mm;
+  }
+  /* 檢錄名單（班級格）印 A4 橫式：用具名頁面，只有 .print-checkin 的頁面是橫的，其他表格仍是直式 */
+  @page checkin {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+  .print-checkin {
+    page: checkin;
   }
   body > *:not(#print-root) {
     display: none !important;

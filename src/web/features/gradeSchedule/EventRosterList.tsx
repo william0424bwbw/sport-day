@@ -1,9 +1,12 @@
-// 每個賽程項目下面的本班選手（年級賽程、簡易賽程表共用）；抽過籤的徑賽加上「第幾組第幾道」
+// 每個賽程項目下面的本班選手（年級賽程、簡易賽程表共用）；抽過籤的徑賽加上「第幾組第幾道」；
+// 大隊接力只寫本班道次和顏色（「本班 第1組第3道・紅棒・黃衣」）。
 import { Users } from 'lucide-react';
+import { bigRelayColorTexts, bigRelayOf, gradeOfClass } from '@shared/competition';
 import { drawIdOfEntry, drawText, fieldOrderNo } from '@shared/draw';
 import type { RosterEntry } from '@shared/roster';
 import type { ScheduleEvent } from '@shared/types';
 import { useDraws } from '../../stores/draws';
+import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
 import { personText, slotText, useBigRelayDrawId, useEventRoster } from './eventRosterView';
 
@@ -37,16 +40,23 @@ export function EventRosterList({
   const roster = useEventRoster(event, entries, classCode);
   const bigRelayId = useBigRelayDrawId(event, classCode);
   const codes = useDraws((s) => s.codes);
+  const settings = useProject((s) => s.settings);
   const paper = variant === 'paper';
 
   if (!roster) {
     // 大隊接力：全班參加，只列本班道次
     const text = bigRelayId ? drawText(codes[bigRelayId]) : null;
-    if (!text) return null;
+    const colors = bigRelayId && classCode ? bigRelayColorTexts(bigRelayOf(settings)[gradeOfClass(classCode)]?.colors[classCode]) : [];
+    if (!text && colors.length === 0) return null;
     return (
       <p className={cn('flex flex-wrap items-center gap-1.5', paper ? 'mt-0.5 text-[13px]' : 'mt-1.5 text-sm')} data-testid="event-roster">
         <span className="font-semibold text-slate-700">本班</span>
         <DrawBadge code={text} paper={paper} />
+        {colors.length > 0 && (
+          <span className="font-semibold text-slate-700" data-testid="bigrelay-colors">
+            {colors.map((c) => `・${c}`).join('')}
+          </span>
+        )}
       </p>
     );
   }

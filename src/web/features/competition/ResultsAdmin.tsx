@@ -1,11 +1,15 @@
 // 競賽資料 → 成績（管理者）：設定紀錄組密碼、看各項目的登錄進度與蓋章成績單照片、公布成績。
-// 紀錄組在 /record 輸入成績（見 features/results/RecordApp.tsx）。
-import { Camera, Copy, ExternalLink, KeyRound, Megaphone, RefreshCw, Undo2 } from 'lucide-react';
+// 紀錄組在 /record 輸入成績（見 features/results/RecordApp.tsx）。也可以印整個年級的成績記錄表、頒獎名單。
+// 決賽項目可以手動改「頒獎梯次」（存在 settings.awardSlots，沒指定就自動對）。
+import { Camera, Copy, ExternalLink, KeyRound, Megaphone, Printer, RefreshCw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { GRADES } from '@shared/competition';
+import { AWARD_OTHER, awardSlotsOf, GRADES } from '@shared/competition';
 import { itemKind, qualifiers, type UnitDef } from '@shared/results';
 import { DEFAULT_QUALIFY_N } from '@shared/resultTypes';
+import { awardCeremonies, awardSlotResolver, type AwardSlot, type EventInfo } from '@shared/sheets';
 import { getRecordPasswordMeta, setRecordPassword } from '../../services/api';
+import { useDraws } from '../../stores/draws';
+import { useProject } from '../../stores/project';
 import { useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
 import { useSession } from '../../stores/session';
@@ -15,6 +19,7 @@ import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
 import { unitProgress, useUnitDefs } from '../results/resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from '../results/ResultBits';
+import { AwardPrint, RecordSheetPrint } from '../results/SheetPrint';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const formatTime = (ms: number) => {
@@ -35,6 +40,7 @@ export function ResultsAdmin() {
     if (!token) return;
     void useResults.getState().load({ admin: token });
     if (!useRoster.getState().loaded) void useRoster.getState().load();
+    if (!useDraws.getState().loaded) void useDraws.getState().load();
   }, [token]);
 
   if (!token) {
@@ -168,9 +174,11 @@ function UnitsOverview({ token }: { token: string }) {
   const error = useResults((s) => s.error);
   const grades = useMemo(() => GRADES.filter((g) => defs.some((d) => d.grade === g.n)), [defs]);
   const [picked, setPicked] = useState<number | null>(null);
+  const [printing, setPrinting] = useState<'record' | 'awards' | null>(null);
   const grade = picked ?? grades[0]?.n ?? 6;
   const list = defs.filter((d) => d.grade === grade);
   const published = (g: number) => defs.filter((d) => d.grade === g && units[d.id]?.status === 'published').length;
+  const { ceremonies, slotOf } = useAwardSlots();
 
   return (
     <section className="space-y-3" aria-label="各項目成績">
@@ -204,6 +212,30 @@ function UnitsOverview({ token }: { token: string }) {
           重新整理
         </Button>
       </div>
+      {defs.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            icon={<Printer className="size-3.5" />}
+            onClick={() => setPrinting((p) => (p === 'record' ? null : 'record'))}
+            aria-expanded={printing === 'record'}
+          >
+            列印本年級成績記錄表
+          </Button>
+          <Button
+            size="sm"
+            icon={<Trophy className="size-3.5" />}
+            onClick={() => setPrinting((p) => (p === 'awards' ? null : 'awards'))}
+            aria-expanded={printing === 'awards'}
+          >
+            頒獎名單
+          </Button>
+        </div>
+      )}
+      {printing === 'record' && (
+        <RecordSheetPrint key={grade} defs={list} title={`${GRADES[grade - 1].label} 成績記錄表`} onClose={() => setPrinting(null)} />
+      )}
+      {printing === 'awards' && <AwardPrint key={grade} grade={grade} onClose={() => setPrinting(null)} />}
       {error && <p className="text-sm font-semibold text-rose-700">{error}</p>}
       {defs.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
@@ -212,7 +244,7 @@ function UnitsOverview({ token }: { token: string }) {
       ) : (
         <ul className="space-y-2" data-testid="admin-unit-list">
           {list.map((d) => (
-            <AdminUnitRow key={d.id} def={d} token={token} />
+            <AdminUnitRow key={d.id} def={d} token={token} award={d.round === 'final' && ceremonies.length > 0 ? { ceremonies, slot: slotOf(d) } : null} />
           ))}
         </ul>
       )}
@@ -221,7 +253,60 @@ function UnitsOverview({ token }: { token: string }) {
   );
 }
 
-function AdminUnitRow({ def, token }: { def: UnitDef; token: string }) {
+/** 頒獎梯次：所有頒獎賽程、每個決賽單位放在哪一梯（手動指定優先） */
+function useAwardSlots() {
+  const events = useProject((s) => s.events);
+  const days = useProject((s) => s.dates);
+  const venues = useProject((s) => s.venues);
+  const settings = useProject((s) => s.settings);
+  return useMemo(
+    () => ({
+      ceremonies: awardCeremonies({ events, days, venues }),
+      slotOf: awardSlotResolver({ events, days, awardSlots: awardSlotsOf(settings) }),
+    }),
+    [events, days, venues, settings],
+  );
+}
+
+/** 改一個決賽單位的頒獎梯次（'' = 自動） */
+function setAwardSlot(unitId: string, value: string) {
+  const store = useProject.getState();
+  const next = { ...awardSlotsOf(store.settings) };
+  if (value) next[unitId] = value;
+  else delete next[unitId];
+  store.updateSettings({ awardSlots: next });
+}
+
+function AwardSlotSelect({ def, ceremonies, slot }: { def: UnitDef; ceremonies: EventInfo[]; slot: AwardSlot }) {
+  const titleOf = (id: string | null) => (id ? (ceremonies.find((c) => c.eventId === id)?.title ?? '其他') : '其他');
+  const value = !slot.manual ? '' : slot.eventId ?? AWARD_OTHER;
+  return (
+    <label className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-slate-600">
+      <Trophy className="size-3.5 shrink-0 text-amber-600" aria-hidden />
+      <span className="shrink-0">頒獎梯次</span>
+      <select
+        value={value}
+        onChange={(e) => setAwardSlot(def.id, e.target.value)}
+        aria-label={`${def.label} 頒獎梯次`}
+        data-testid="award-slot-select"
+        className={cn(
+          'min-h-9 min-w-0 flex-1 rounded-lg border bg-white px-2 text-base font-normal text-slate-800 sm:max-w-96 sm:flex-none sm:text-sm',
+          slot.manual ? 'border-amber-400 bg-amber-50' : 'border-slate-300',
+        )}
+      >
+        <option value="">自動：{titleOf(slot.autoId)}</option>
+        {ceremonies.map((c) => (
+          <option key={c.eventId} value={c.eventId}>
+            {c.title}（{c.time}）
+          </option>
+        ))}
+        <option value={AWARD_OTHER}>其他</option>
+      </select>
+    </label>
+  );
+}
+
+function AdminUnitRow({ def, token, award }: { def: UnitDef; token: string; award: { ceremonies: EventInfo[]; slot: AwardSlot } | null }) {
   const projectId = useSession((s) => s.projectId);
   const unit = useResults((s) => s.units[def.id]);
   const progress = unitProgress(unit);
@@ -316,6 +401,7 @@ function AdminUnitRow({ def, token }: { def: UnitDef; token: string }) {
           </Button>
         </span>
       </div>
+      {award && <AwardSlotSelect def={def} ceremonies={award.ceremonies} slot={award.slot} />}
       {showPhotos && unit && unit.photos.length > 0 && (
         <ul className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2">
           {unit.photos.map((p) => (

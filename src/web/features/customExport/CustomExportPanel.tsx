@@ -1,20 +1,16 @@
 // 自訂匯出（管理者）：選範本（器材清單、志工表、公差表、裁判分工表…）或自己勾欄位，
 // 選範圍與受眾，再匯出 Excel（.csv）、列印／PDF 或存成圖片。放在 Modal 裡使用。
-import { ImageDown, Printer, Table } from 'lucide-react';
-import { useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
+// 另有「競賽表格」：各班參賽名單、檢錄名單、成績記錄表、頒獎名單（見 features/results/CompetitionExport.tsx）。
+import { useState } from 'react';
 import { audiencesOf } from '@shared/blocks';
 import { ALL_RANGE, rangeOptions } from '@shared/gradeSchedule';
 import type { Day, ProjectData } from '@shared/types';
 import { useProject } from '../../stores/project';
-import { Button } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
-import { toast } from '../../ui/Toast';
 import { A4Preview } from '../A4Preview';
-import { downloadText } from '../download';
-import { toCsv } from '../exportData';
-import { saveNodeAsImage } from '../saveImage';
+import { CompetitionExport } from '../results/CompetitionExport';
+import { COMPETITION_TABLES, isCompetitionTable } from '../results/competitionTables';
 import {
   buildTable,
   COLUMNS,
@@ -23,6 +19,7 @@ import {
   type ColumnId,
   type ExportTable,
 } from './customExport';
+import { ExportOutput } from './ExportOutput';
 
 /** 範圍：全部、某個分類，或某一天（'day:<id>'） */
 function daysInScope(dates: Day[], scope: string): Day[] {
@@ -40,13 +37,12 @@ export function CustomExportPanel() {
   const events = useProject((s) => s.events);
   const audiences = audiencesOf(useProject((s) => s.settings));
 
-  const [presetId, setPresetId] = useState(PRESETS[0].id);
+  const [presetId, setPresetId] = useState<string>(PRESETS[0].id);
   const [customCols, setCustomCols] = useState<ColumnId[]>(PRESETS.find((p) => p.id === 'custom')!.columns);
   const [scope, setScope] = useState(ALL_RANGE);
   const [audienceId, setAudienceId] = useState<string>('');
-  const [saving, setSaving] = useState(false);
-  const imageRef = useRef<HTMLDivElement>(null);
 
+  const competition = isCompetitionTable(presetId) ? presetId : null;
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
   const data: ProjectData = { venues, dates, events };
   const days = daysInScope(dates, scope);
@@ -73,25 +69,6 @@ export function CustomExportPanel() {
   const toggleCol = (id: ColumnId) =>
     setCustomCols((cols) => (cols.includes(id) ? cols.filter((c) => c !== id) : [...cols, id]));
 
-  const exportCsv = () => {
-    downloadText(`${fileBase}.csv`, toCsv([table.header, ...table.rows]), 'text/csv;charset=utf-8');
-    toast('已匯出 Excel（.csv）', 'success');
-  };
-
-  const saveImage = async () => {
-    if (!imageRef.current || saving) return;
-    setSaving(true);
-    try {
-      if ((await saveNodeAsImage(imageRef.current, `${fileBase}.png`)) === 'downloaded')
-        toast('已存成圖片', 'success');
-    } catch {
-      toast('存成圖片失敗，請改用「列印／另存 PDF」', 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const empty = table.rows.length === 0 || table.header.length === 0;
   const sheet = <ExportSheet title={title} subtitle={subtitle} table={table} />;
 
   return (
@@ -110,109 +87,95 @@ export function CustomExportPanel() {
           ))}
         </div>
       </Field>
-
-      {preset.id === 'custom' && (
-        <Field label="欄位（依勾選顯示）">
-          <div className="flex flex-wrap gap-x-4 gap-y-2" data-testid="export-columns">
-            {COLUMNS.map((c) => (
-              <label
-                key={c.id}
-                className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-slate-700"
-              >
-                <input
-                  type="checkbox"
-                  className="size-4"
-                  checked={customCols.includes(c.id)}
-                  onChange={() => toggleCol(c.id)}
-                />
-                {c.label}
-              </label>
-            ))}
-          </div>
-        </Field>
-      )}
-
-      <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
-        <Field label="範圍">
-          <div role="group" aria-label="範圍" className="flex flex-wrap gap-1.5" data-testid="export-scope">
-            {rangeOptions(dates).map((r) => (
-              <Chip key={r} active={scope === r} onClick={() => setScope(r)}>
-                {r}
-              </Chip>
-            ))}
-            {dates.map((d) => (
-              <Chip
-                key={d.id}
-                active={scope === `day:${d.id}`}
-                onClick={() => setScope(`day:${d.id}`)}
-                title={d.label}
-              >
-                {shortDay(d.label)}
-              </Chip>
-            ))}
-          </div>
-        </Field>
-        <Field label="受眾">
-          <select
-            aria-label="受眾"
-            value={audienceId}
-            onChange={(e) => setAudienceId(e.target.value)}
-            className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm sm:w-40"
-          >
-            <option value="">不限</option>
-            {audiences.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.label}
-              </option>
-            ))}
-          </select>
-        </Field>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-        <p className="text-sm text-slate-500" data-testid="export-count">
-          共 {table.rows.length} 筆{preset.onlyWith && '（只列有填資料的項目）'}
-        </p>
-        <div className="flex flex-wrap gap-2">
-          <Button variant="success" icon={<Table className="size-4" />} onClick={exportCsv} disabled={empty}>
-            匯出 Excel（.csv）
-          </Button>
-          <Button icon={<Printer className="size-4" />} onClick={() => window.print()} disabled={empty}>
-            列印／PDF
-          </Button>
-          <Button
-            variant="primary"
-            icon={<ImageDown className="size-4" />}
-            onClick={saveImage}
-            disabled={empty || saving}
-          >
-            {saving ? '產生圖片中…' : '存成圖片'}
-          </Button>
+      <Field label="競賽表格（選手名單、抽籤、成績）">
+        <div role="group" aria-label="競賽表格" className="flex flex-wrap gap-1.5" data-testid="export-competition">
+          {COMPETITION_TABLES.map((p) => (
+            <Chip
+              key={p.id}
+              className="min-h-10"
+              active={presetId === p.id}
+              onClick={() => setPresetId(p.id)}
+            >
+              {p.label}
+            </Chip>
+          ))}
         </div>
-      </div>
+      </Field>
 
-      {empty ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-          {table.header.length === 0 ? '請至少勾選一個欄位' : '這個範圍沒有符合的項目'}
-        </p>
+      {competition ? (
+        <CompetitionExport key={competition} kind={competition} dates={dates} />
       ) : (
-        <A4Preview testId="export-preview">{sheet}</A4Preview>
-      )}
-
-      {!empty &&
-        createPortal(
-          <>
-            <div id="print-root" className="hidden print:block">
-              {sheet}
-            </div>
-            <div aria-hidden className="pointer-events-none fixed top-0 -left-[10000px] print:hidden">
-              <div ref={imageRef} className="w-[210mm] bg-white p-[12mm]">
-                {sheet}
+        <>
+          {preset.id === 'custom' && (
+            <Field label="欄位（依勾選顯示）">
+              <div className="flex flex-wrap gap-x-4 gap-y-2" data-testid="export-columns">
+                {COLUMNS.map((c) => (
+                  <label
+                    key={c.id}
+                    className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-slate-700"
+                  >
+                    <input
+                      type="checkbox"
+                      className="size-4"
+                      checked={customCols.includes(c.id)}
+                      onChange={() => toggleCol(c.id)}
+                    />
+                    {c.label}
+                  </label>
+                ))}
               </div>
-            </div>
-          </>,
-          document.body,
-        )}
+            </Field>
+          )}
+
+          <div className="grid gap-4 sm:grid-cols-[1fr_auto]">
+            <Field label="範圍">
+              <div role="group" aria-label="範圍" className="flex flex-wrap gap-1.5" data-testid="export-scope">
+                {rangeOptions(dates).map((r) => (
+                  <Chip key={r} active={scope === r} onClick={() => setScope(r)}>
+                    {r}
+                  </Chip>
+                ))}
+                {dates.map((d) => (
+                  <Chip
+                    key={d.id}
+                    active={scope === `day:${d.id}`}
+                    onClick={() => setScope(`day:${d.id}`)}
+                    title={d.label}
+                  >
+                    {shortDay(d.label)}
+                  </Chip>
+                ))}
+              </div>
+            </Field>
+            <Field label="受眾">
+              <select
+                aria-label="受眾"
+                value={audienceId}
+                onChange={(e) => setAudienceId(e.target.value)}
+                className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm sm:w-40"
+              >
+                <option value="">不限</option>
+                {audiences.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+
+          <ExportOutput
+            countText={`共 ${table.rows.length} 筆${preset.onlyWith ? '（只列有填資料的項目）' : ''}`}
+            table={table}
+            fileBase={fileBase}
+            emptyText={
+              table.header.length === 0 ? '請至少勾選一個欄位' : table.rows.length === 0 ? '這個範圍沒有符合的項目' : null
+            }
+            preview={<A4Preview testId="export-preview">{sheet}</A4Preview>}
+            sheet={sheet}
+          />
+        </>
+      )}
     </div>
   );
 }

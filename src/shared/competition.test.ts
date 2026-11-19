@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  bigRelayColorTexts,
+  bigRelayOf,
+  bigRelaySetting,
   classCountsOf,
   classesOfGrade,
   DEFAULT_SCORING_RULES,
@@ -51,5 +54,37 @@ describe('積分規則', () => {
     expect(parsePoints('5.3.2.1')).toEqual([5, 3, 2, 1]);
     expect(parsePoints('5 x 1')).toBeNull();
     expect(parsePoints('')).toBeNull();
+  });
+});
+
+describe('大隊接力設定', () => {
+  it('讀取：不合格的值略過，顏色都沒填的班不列', () => {
+    const settings = {
+      bigRelay: {
+        '6': { count: 16, colors: { '601': { baton: ' 紅 ', bib: '黃' }, '602': { baton: '', bib: '' }, '603': { bib: '藍色號碼衣很長很長很長很長' } } },
+        '5': { count: 0, colors: 'x' },
+        '9': { count: 10 },
+        x: { count: 5 },
+      },
+    };
+    expect(bigRelayOf(settings)).toEqual({
+      6: { count: 16, colors: { '601': { baton: '紅', bib: '黃' }, '603': { baton: '', bib: '藍色號碼衣很長很長很長很' } } },
+    });
+    expect(bigRelayOf(undefined)).toEqual({});
+    expect(bigRelayOf({ bigRelay: [] })).toEqual({});
+  });
+
+  it('存檔格式：空的欄位不存', () => {
+    expect(bigRelaySetting({ count: 16, colors: { '601': { baton: '紅', bib: '' }, '602': { baton: ' ', bib: '' } } })).toEqual({
+      count: 16,
+      colors: { '601': { baton: '紅' } },
+    });
+    expect(bigRelaySetting({ count: null, colors: {} })).toEqual({});
+  });
+
+  it('老師畫面的顏色短句', () => {
+    expect(bigRelayColorTexts({ baton: '紅', bib: '黃' })).toEqual(['紅棒', '黃衣']);
+    expect(bigRelayColorTexts({ baton: '紅棒', bib: '' })).toEqual(['紅棒']);
+    expect(bigRelayColorTexts(undefined)).toEqual([]);
   });
 });
