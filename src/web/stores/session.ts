@@ -1,6 +1,7 @@
 // I3：工作階段 store（角色、密碼、選取、篩選、時鐘、同步狀態；實作 SessionStore 合約）
 import { create } from 'zustand';
 import { DAY_END_MIN, DAY_START_MIN, DEFAULT_PROJECT_ID } from '@shared/constants';
+import { isPracticeId } from '@shared/practice';
 import { nowMinutes } from '@shared/time';
 import type { Role } from '@shared/types';
 import { PROJECT_ID_RE } from '../services/api';
@@ -52,6 +53,8 @@ function initialState(): Pick<SessionStore, 'role' | 'projectId' | 'adminToken' 
   const savedRole = readString(KEYS.role);
   const savedProject = readString(KEYS.projectId);
   const savedSim = Number(readString(KEYS.simMin));
+  // 網址帶了 ?project=（例如給紀錄組的網址、練習場網址）：記下來，之後直接打開首頁也留在同一個專案
+  if (isProjectId(urlProject)) writeString(KEYS.projectId, urlProject);
   return {
     role: isRole(urlRole) ? urlRole : isRole(savedRole) ? savedRole : 'teacher',
     projectId: isProjectId(urlProject) ? urlProject : isProjectId(savedProject) ? savedProject : DEFAULT_PROJECT_ID,
@@ -87,7 +90,17 @@ export const useSession = create<SessionStore>((set) => ({
   setAdminToken: (token) => set({ adminToken: token.trim() }),
   setProjectId: (id) => {
     const projectId = id.trim().replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 64) || DEFAULT_PROJECT_ID;
-    set((s) => (s.projectId === projectId ? s : { projectId, currentDayId: null, selectedEventId: null }));
+    set((s) =>
+      s.projectId === projectId
+        ? s
+        : {
+            projectId,
+            currentDayId: null,
+            selectedEventId: null,
+            // 模擬時間只在練習場能用：回到正式版一律用真實時間
+            ...(isPracticeId(projectId) ? {} : { clock: { ...s.clock, mode: 'real' as const, autoplay: false } }),
+          },
+    );
   },
   setCurrentDay: (currentDayId) => set({ currentDayId }),
   selectEvent: (selectedEventId) => set({ selectedEventId }),
@@ -95,6 +108,8 @@ export const useSession = create<SessionStore>((set) => ({
   clearFilter: () => set({ filter: EMPTY_FILTER }),
   setClock: (patch) =>
     set((s) => {
+      // 正式專案沒有模擬時間（只在練習場演練用），不管誰呼叫都維持真實時間
+      if (!isPracticeId(s.projectId)) return { clock: { ...s.clock, mode: 'real', autoplay: false } };
       const clock: ClockState = { ...s.clock, ...patch };
       clock.simMin = Math.min(DAY_END_MIN, Math.max(DAY_START_MIN, clock.simMin));
       // 快轉只在模擬模式有意義
@@ -105,10 +120,16 @@ export const useSession = create<SessionStore>((set) => ({
   setSync: (patch) => set((s) => ({ sync: { ...s.sync, ...patch } })),
 }));
 
+/** 是否正在用模擬時間（只有練習場可以；正式專案一律用真實時間） */
+export const isSimClock = (s: Pick<SessionStore, 'clock' | 'projectId'>): boolean => s.clock.mode === 'sim' && isPracticeId(s.projectId);
+
+/** 目前專案能不能用模擬時間（練習場才能） */
+export const canSimulateClock = (s: Pick<SessionStore, 'projectId'>): boolean => isPracticeId(s.projectId);
+
 /** 目前時間（分鐘）：模擬模式用模擬時間，否則用真實時間（取整數分鐘，與舊版 getCurrentLiveMinutes 相同） */
 export function currentClockMin(): number {
-  const { clock } = useSession.getState();
-  return clock.mode === 'sim' ? clock.simMin : Math.floor(nowMinutes());
+  const s = useSession.getState();
+  return isSimClock(s) ? s.clock.simMin : Math.floor(nowMinutes());
 }
 
 // ---- 保存設定到 localStorage ----

@@ -58,3 +58,36 @@ test('過期的公告不顯示；導師沒有公告管理', async ({ page }, tes
   await expect(page.getByTestId('announcement-manager')).toHaveCount(0);
   await expect(page.getByRole('button', { name: '公告', exact: true })).toHaveCount(0);
 });
+
+test('預約公告：時間還沒到不顯示，清單標「預約」', async ({ page }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile';
+  await seedProject(page);
+  if (mobile) {
+    await openAsAdmin(page, '/settings');
+  } else {
+    await openAsAdmin(page);
+    await expect(page.getByTestId('day-title')).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: '公告', exact: true }).click();
+  }
+  const manager = page.getByTestId('announcement-manager');
+  await expect(manager).toBeVisible({ timeout: 15_000 });
+  await manager.getByLabel('新增公告').fill('明天八點開始檢錄');
+  await manager.getByTestId('announcement-when').selectOption('later');
+  // 預約在明天 08:00
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  await manager.getByTestId('announcement-start').fill(`${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T08:00`);
+  await manager.getByLabel('顯示多久').selectOption({ label: '2 小時' });
+  await manager.getByRole('button', { name: '發布公告' }).click();
+  await expect(manager.getByTestId('announcement-scheduled')).toContainText('08:00 開始');
+
+  await expect.poll(async () => (await readProject(page)).settings?.announcements?.[0]?.startAt, { timeout: 15_000 }).toBeTruthy();
+  const saved = (await readProject(page)).settings.announcements[0];
+  expect(saved.until - saved.startAt).toBe(120 * 60_000);
+
+  // 導師現在看不到
+  await page.goto('/?role=teacher');
+  await expect(page.getByTestId(mobile ? 'today-view' : 'day-title').or(page.locator('main')).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('announcement-bar')).toHaveCount(0);
+});

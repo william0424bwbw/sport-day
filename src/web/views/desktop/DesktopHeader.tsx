@@ -3,6 +3,7 @@ import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Downloa
 import { useRef, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import type { Role } from '@shared/types';
+import { DigitalClock } from '../../components/common/DigitalClock';
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
@@ -68,6 +69,10 @@ export function DesktopHeader() {
           {title}
         </h1>
         <SyncBadge compact onClick={() => setDialog('settings')} />
+        {/* 數位時鐘：寬度 ≥1100px 才顯示（窄的時候讓位給按鈕） */}
+        <span className="hidden shrink-0 min-[1100px]:block">
+          <DigitalClock />
+        </span>
       </div>
 
       {/* 畫面切換：時間表／年級賽程 */}

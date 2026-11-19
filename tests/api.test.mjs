@@ -526,6 +526,89 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('校園地圖：賽程的圈不受影響', (await get(P)).venues[0].mapMarker?.mapId === 'map-fixture');
   }
 
+  // ---- 練習場：把正式專案複製到 <id>-practice（取代練習場原本的資料；成績不複製；正式專案完全不變） ----
+  {
+    const P = 't-official';
+    const PP = `${P}-practice`;
+    const auth = { Authorization: `Bearer ${token}` };
+    const json = { 'Content-Type': 'application/json', ...auth };
+    const RPW = '練習pw12';
+    const practice = (id = P, headers = auth, method = 'POST') => api(`/api/projects/${id}/practice`, { method, headers });
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 9, 9]);
+    const results = async (id) => (await (await api(`/api/projects/${id}/results`, { headers: auth })).json()).units ?? [];
+    const row = (key, classCode, mark) => ({ key, classCode, heat: 1, lane: 3, mark, status: '', place: null });
+    const U = encodeURIComponent('6-60M-男-heat');
+
+    t.check('練習場：正式專案還不存在 → 404', (await practice()).status === 404);
+    await put(P, { ...fixture, settings: { contact: '正式窗口', meetName: '測試運動會', classCounts: { 6: 2 }, rosterNameMode: 'mask' } });
+    // 正式專案的附屬資料
+    await api(`/api/projects/${P}/roster`, { method: 'PUT', headers: json, body: JSON.stringify({ classes: ['601'],
+      entries: [{ id: '601-60M-男-1', classCode: '601', grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: '3', name: '林練習' }] }) });
+    await api(`/api/projects/${P}/draws`, { method: 'PUT', headers: json, body: JSON.stringify({ grade: 6, codes: { '601-60M-男-1': '1-5' } }) });
+    await api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: json, body: JSON.stringify({ password: RPW }) });
+    await api(`/api/projects/${P}/base-maps/map-1?name=${encodeURIComponent('校園')}`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'image/png' }, body: png });
+    await api(`/api/projects/${P}/venue-images/A/venue`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'image/png' }, body: png });
+    await api(`/api/projects/${P}/event-images/ev-1/checkin`, { method: 'PUT', headers: { ...auth, 'Content-Type': 'image/png' }, body: png });
+    await api(`/api/projects/${P}/results/${U}`, { method: 'PUT', headers: json, body: JSON.stringify({ rows: [row('601-60M-男-1', '601', '8.11')] }) });
+    const officialBefore = await get(P);
+    const officialResultsBefore = await results(P);
+
+    t.check('練習場：沒帶密碼 → 401', (await practice(P, {})).status === 401);
+    t.check('練習場：錯誤密碼 → 401', (await practice(P, { Authorization: 'Bearer wrong' })).status === 401);
+    t.check('練習場：只能 GET、POST', (await practice(P, auth, 'PUT')).status === 405);
+    const info0 = await (await practice(P, auth, 'GET')).json();
+    t.check('練習場：還沒建立', info0.exists === false && info0.copiedAt === null && info0.practiceId === PP, JSON.stringify(info0));
+    t.check('練習場：沒帶密碼查詢 → 401', (await practice(P, {}, 'GET')).status === 401);
+    t.check('練習場：不能從練習場再建練習場（沒有練習場 → 正式的路）', (await practice(PP)).status === 400);
+    t.check('練習場：代碼太長 → 400', (await practice('a'.repeat(56))).status === 400);
+
+    const c1 = await practice();
+    const c1Body = await c1.json();
+    t.check('練習場：管理者建立 → 200、回傳筆數', c1.ok && c1Body.practiceId === PP && c1Body.counts?.events === fixture.events.length
+      && c1Body.counts.rosterEntries === 1 && c1Body.counts.drawCodes === 1 && c1Body.counts.baseMaps === 1
+      && c1Body.counts.venueImages === 1 && c1Body.counts.eventImages === 1 && c1Body.counts.secrets >= 1, JSON.stringify(c1Body));
+    const p1 = await get(PP);
+    const { practiceCopiedAt, ...p1Settings } = p1.settings ?? {};
+    const sameSchedule = !firstDiff(canonical({ ...officialBefore, updatedAt: 0 }), canonical({ ...p1, settings: p1Settings, updatedAt: 0 }));
+    t.check('練習場：賽程、設定和正式專案相同', sameSchedule, firstDiff(canonical({ ...officialBefore, updatedAt: 0 }), canonical({ ...p1, settings: p1Settings, updatedAt: 0 })) || '');
+    t.check('練習場：記下複製時間', practiceCopiedAt === c1Body.copiedAt);
+    const info1 = await (await practice(P, auth, 'GET')).json();
+    t.check('練習場：查詢建立時間', info1.exists === true && info1.copiedAt === c1Body.copiedAt, JSON.stringify(info1));
+    const roster = await (await api(`/api/projects/${PP}/roster`, { headers: auth })).json();
+    t.check('練習場：選手名單複製過去、沒有匯入紀錄', roster.entries?.[0]?.name === '林練習' && !roster.lastImport, JSON.stringify(roster));
+    const draws = await (await api(`/api/projects/${PP}/draws`, { headers: auth })).json();
+    t.check('練習場：抽籤結果複製過去、沒有儲存紀錄', draws.codes?.['601-60M-男-1'] === '1-5' && !draws.lastSave, JSON.stringify(draws));
+    t.check('練習場：紀錄組密碼相同', (await api(`/api/projects/${PP}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent(RPW) } })).ok);
+    const mapGot = await api(`/api/projects/${PP}/base-maps/map-1`);
+    t.check('練習場：校園地圖複製過去', mapGot.ok && (await mapGot.arrayBuffer()).byteLength === png.length);
+    t.check('練習場：場地、賽程地圖複製過去', (await api(`/api/projects/${PP}/venue-images/A/venue`)).ok
+      && (await api(`/api/projects/${PP}/event-images/ev-1/checkin`)).ok);
+    t.check('練習場：成績沒有複製', (await results(PP)).length === 0);
+    const snaps = (await (await api(`/api/projects/${PP}/snapshots`, { headers: auth })).json()).snapshots;
+    t.check('練習場：版本紀錄只有複製這一筆', snaps.length === 1, JSON.stringify(snaps));
+
+    // 在練習場登錄成績、改賽程，再重設
+    await api(`/api/projects/${PP}/results/${U}`, { method: 'PUT', headers: json, body: JSON.stringify({ rows: [row('601-60M-男-1', '601', '7.77')] }) });
+    await put(PP, { ...p1, events: [], settings: p1.settings });
+    t.check('練習場：可以在練習場登錄成績', (await results(PP)).length === 1);
+    const c2 = await (await practice()).json();
+    const p2 = await get(PP);
+    t.check('練習場：重設後賽程回到正式版', p2.events.length === fixture.events.length && p2.updatedAt > p1.updatedAt);
+    t.check('練習場：重設後練習的成績清掉', (await results(PP)).length === 0);
+    t.check('練習場：重設時間更新', p2.settings.practiceCopiedAt === c2.copiedAt && c2.copiedAt >= c1Body.copiedAt);
+    t.check('練習場：練習場的紀錄組密碼可以另外設定', (await api(`/api/projects/${PP}/record-password`, { method: 'PUT', headers: json, body: JSON.stringify({ password: '另一組pw' }) })).ok
+      && (await api(`/api/projects/${PP}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent('另一組pw') } })).ok);
+    t.check('練習場：之前的正式密碼在練習場不能用了（另外設定後）', (await api(`/api/projects/${PP}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent(RPW) } })).status === 401);
+
+    // 正式專案完全不變
+    const officialAfter = await get(P);
+    t.check('練習場：正式專案的賽程不變', !firstDiff(canonical(officialBefore), canonical(officialAfter)));
+    t.check('練習場：正式專案的成績不變', JSON.stringify(await results(P)) === JSON.stringify(officialResultsBefore)
+      && officialResultsBefore.length === 1);
+    t.check('練習場：正式專案的名單不變',
+      (await (await api(`/api/projects/${P}/roster`, { headers: auth })).json()).entries?.[0]?.name === '林練習');
+  }
+
   // 選用：用正式資料快照做來回測試（不進版控）
   if (snapshotFile) {
     const snap = JSON.parse(readFileSync(snapshotFile, 'utf8'));

@@ -8,7 +8,7 @@ import { useCanEdit } from '../../hooks/useCanEdit';
 import { useNowMin } from '../../hooks/useNowMin';
 import { PROJECT_ID_RE } from '../../services/api';
 import { useProject } from '../../stores/project';
-import { useSession } from '../../stores/session';
+import { canSimulateClock, useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
@@ -152,7 +152,7 @@ function ClockControls() {
     <div className="space-y-3">
       <Segmented
         label="時鐘"
-        value={clock.mode}
+        value={sim ? 'sim' : 'real'}
         options={[
           { id: 'real', label: '真實時間' },
           { id: 'sim', label: '模擬時間' },
@@ -250,6 +250,8 @@ function ContactCard() {
 
 export function SettingsPanel({ className }: SettingsPanelProps) {
   const role = useSession((s) => s.role);
+  // 模擬時間只在練習場出現（正式版一律用真實時間）
+  const canSimulate = useSession(canSimulateClock);
   const canEdit = useCanEdit();
 
   const changeRole = (r: Role) => {
@@ -302,8 +304,8 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
         <ProjectCode />
       </Card>
 
-      {role === 'admin' && (
-        <Card title="時鐘" icon={<Clock className="size-5 text-blue-600" aria-hidden />}>
+      {role === 'admin' && canSimulate && (
+        <Card title="模擬時間（練習場）" icon={<Clock className="size-5 text-blue-600" aria-hidden />}>
           <ClockControls />
         </Card>
       )}

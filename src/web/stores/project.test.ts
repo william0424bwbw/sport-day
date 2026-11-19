@@ -116,6 +116,8 @@ describe('project store', () => {
 
   it('markActualStart 預設用目前時鐘（模擬時間）', async () => {
     const { useProject, useSession } = await load();
+    // 模擬時間只在練習場
+    useSession.setState({ projectId: 'school-sports-115-practice' });
     useSession.getState().setClock({ mode: 'sim', simMin: 603 });
     useProject.getState().markActualStart('a');
     expect(byId(useProject.getState().events, 'a')).toMatchObject({

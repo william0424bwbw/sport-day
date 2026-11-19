@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { openAsAdmin, readProject, seedProject } from './helpers';
+import { openAsAdmin, PROJECT_ID, readProject, seedProject } from './helpers';
+
+const PRACTICE_ID = `${PROJECT_ID}-practice`;
 
 // 電腦版排版（I7）：時間 × 場地格狀表、拖曳、右側細節面板
 // 測試資料：tests/fixtures/sample-project.json
@@ -220,8 +222,11 @@ test('篩選時不符合的賽程淡化', async ({ page }) => {
   await expect(page.getByTestId('grid-event-ev-2')).toHaveAttribute('data-filter', 'none');
 });
 
-test('時間控制：模擬時間可前後調整並顯示現在時間線', async ({ page }) => {
-  await page.goto('/?role=teacher');
+test('時間控制：模擬時間可前後調整並顯示現在時間線（練習場）', async ({ page }) => {
+  // 模擬時間只在練習場
+  await seedProject(page, undefined, PRACTICE_ID);
+  await page.goto(`/?role=teacher&project=${PRACTICE_ID}`);
+  await expect(page.getByTestId('practice-banner')).toBeVisible();
   const controls = page.getByTestId('time-controls');
   await controls.getByRole('button', { name: '模擬時間' }).click();
   const label = page.getByTestId('clock-label');
@@ -230,6 +235,27 @@ test('時間控制：模擬時間可前後調整並顯示現在時間線', async
   await expect(label).not.toHaveText(start ?? '');
   await expect(page.getByTestId('now-line')).toBeVisible();
   await expect(page.getByTestId('now-line')).toContainText((await label.textContent()) ?? '');
+  // 頂部列的時鐘也改顯示模擬時間
+  await expect(page.getByTestId('digital-clock')).toHaveAttribute('data-sim', 'true');
+  await expect(page.getByTestId('clock-sim-tag')).toBeVisible();
+  await expect(page.getByTestId('digital-clock').getByTestId('clock-time')).toHaveText(`${await label.textContent()}:00`);
+});
+
+test('正式版沒有模擬時間：只有頂部列的時鐘（HH:MM:SS 每秒更新）', async ({ page }) => {
+  await openAsAdmin(page);
+  await expect(page.getByTestId('toolbox-new-event')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('time-controls')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '模擬時間' })).toHaveCount(0);
+  await expect(page.getByTestId('practice-banner')).toHaveCount(0);
+  const time = page.getByTestId('digital-clock').getByTestId('clock-time');
+  await expect(time).toHaveText(/^\d{2}:\d{2}:\d{2}$/);
+  await expect(page.getByTestId('clock-sim-tag')).toHaveCount(0);
+  const first = await time.textContent();
+  await expect(time).not.toHaveText(first ?? '', { timeout: 3_000 });
+  // 設定裡也沒有模擬時間
+  await page.getByRole('button', { name: '雲端同步' }).click();
+  await expect(page.getByRole('dialog')).toContainText('同步狀態');
+  await expect(page.getByRole('dialog').getByText('模擬時間')).toHaveCount(0);
 });
 
 test('有篩選時，沒有符合賽程的場地縮成細條，點一下展開；全場活動照樣顯示', async ({ page }) => {

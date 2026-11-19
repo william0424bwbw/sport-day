@@ -31,6 +31,8 @@ import {
   writeUnit,
 } from './results.ts';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
+import { isPracticeId, practiceIdOf } from '../shared/practice.ts';
+import { copyToPractice, readPracticeInfo } from './practice.ts';
 import {
   deleteBaseMap,
   deleteImage,
@@ -183,6 +185,24 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (rs) {
     if (!ID_RE.test(rs[1])) return json({ error: 'not_found' }, 404);
     return handleResults(request, env, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as 'publish' | 'photos' | undefined);
+  }
+
+  // /api/projects/:id/practice：把正式專案複製到練習場（<id>-practice），取代練習場原本的資料；限管理者。
+  // :id 一定要是正式專案；沒有「練習場 → 正式專案」的功能。
+  const pr = url.pathname.match(/^\/api\/projects\/([^/]+)\/practice$/);
+  if (pr) {
+    if (!ID_RE.test(pr[1])) return json({ error: 'not_found' }, 404);
+    if (request.method !== 'POST' && request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    if (isPracticeId(pr[1])) return json({ error: 'is_practice', message: '這已經是練習場，請在正式版建立練習場' }, 400);
+    const practiceId = practiceIdOf(pr[1]);
+    if (!practiceId) return json({ error: 'id_too_long', message: '專案代碼太長，無法建立練習場' }, 400);
+    // GET：練習場是否已建立、上次建立／重設的時間（不寫入任何資料）
+    if (request.method === 'GET') return json({ practiceId, ...(await readPracticeInfo(env.DB, practiceId)) });
+    const result = await copyToPractice(env.DB, pr[1], practiceId);
+    if (!result) return json({ error: 'not_found', message: '正式專案還沒有資料' }, 404);
+    ctx.waitUntil(notifyRoom(env, practiceId, result.updatedAt));
+    return json({ ok: true, ...result });
   }
 
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws

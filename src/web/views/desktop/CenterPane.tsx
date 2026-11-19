@@ -8,7 +8,7 @@ import { CommandDeck } from '../../components/manage/CommandDeck';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useNowMin } from '../../hooks/useNowMin';
 import { useProject } from '../../stores/project';
-import { useSession } from '../../stores/session';
+import { canSimulateClock, useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { toast } from '../../ui/Toast';
 import { TimeControls } from './TimeControls';
@@ -28,6 +28,7 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
   const filter = useSession((s) => s.filter);
   const selectedId = useSession((s) => s.selectedEventId);
   const selectEvent = useSession((s) => s.selectEvent);
+  const canSimulate = useSession(canSimulateClock);
   const canEdit = useCanEdit();
   const nowMin = useNowMin();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -91,7 +92,8 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
           )}
         </div>
 
-        <TimeControls />
+        {/* 模擬時間只在練習場（正式版一律用真實時間，頂部列有時鐘） */}
+        {canSimulate && <TimeControls />}
 
         {canEdit ? (
           <div className="flex items-center gap-2">

@@ -9,7 +9,9 @@ import { useVenueImagesLoader } from './hooks/useVenueImagesLoader';
 import { DEFAULT_APP_TITLE, useMeetName } from './hooks/useMeetName';
 import { DesktopApp } from './layouts/DesktopApp';
 import { MobileApp } from './layouts/MobileApp';
+import { withPracticePrefix } from './features/practice/practiceNav';
 import { startSync } from './services/sync';
+import { useSession } from './stores/session';
 import { ToastViewport } from './ui/Toast';
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
@@ -29,9 +31,10 @@ export function App() {
   // 網站標題 = 活動名稱（後台自己設「後台｜…」，見 AdminApp）
   const meetName = useMeetName();
   const inAdmin = under(pathname, '/admin') || under(pathname, '/record');
+  const projectId = useSession((s) => s.projectId);
   useEffect(() => {
-    if (!inAdmin) document.title = meetName || DEFAULT_APP_TITLE;
-  }, [meetName, inAdmin]);
+    if (!inAdmin) document.title = withPracticePrefix(meetName || DEFAULT_APP_TITLE, projectId);
+  }, [meetName, inAdmin, projectId]);
   let page;
   if (under(pathname, '/record')) page = <Navigate to={`/admin/record${search}`} replace />;
   else if (under(pathname, '/admin'))

@@ -11,11 +11,11 @@ import { useCurrentDay } from '../../hooks/useCurrentDay';
 import { useNowMin } from '../../hooks/useNowMin';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
-import { cn } from '../../ui/cn';
 import { PageTitle, Section } from './parts';
 import { useVisibility } from '../../hooks/useVisibility';
 import { useCheckIn } from '../../hooks/useCheckIn';
 import { CheckInPlace } from '../../components/venue/VenueMaps';
+import { DigitalClock } from '../../components/common/DigitalClock';
 
 /** 「12 分鐘後檢錄」「檢錄中，5 分鐘後開始」 */
 function checkInText(ev: ScheduleEvent, nowMin: number, showCheckIn = true): string {
@@ -46,7 +46,6 @@ export function TodayView() {
   const nowMin = useNowMin();
   const canEdit = useCanEdit();
   const selectEvent = useSession((s) => s.selectEvent);
-  const simMode = useSession((s) => s.clock.mode === 'sim');
   const { search } = useLocation();
 
   if (!day) return null;
@@ -57,12 +56,7 @@ export function TodayView() {
     <div className="space-y-4">
       <PageTitle
         title="今日"
-        aside={
-          <span className={cn('text-sm font-semibold tabular-nums', simMode ? 'text-amber-600' : 'text-slate-500')}>
-            {simMode ? '模擬 ' : '現在 '}
-            {minToTime(Math.floor(nowMin))}
-          </span>
-        }
+        aside={<DigitalClock size="large" />}
       />
 
       <Section title="進行中" tone="live" testId="today-live">

@@ -386,3 +386,28 @@ export async function deleteBaseMap(projectId: string, mapId: string, token: str
 
 /** 新的校園地圖 id */
 export const newMapId = () => `map-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+// ---- 練習場（正式專案的副本，見 src/worker/practice.ts） ----
+
+export interface PracticeInfo {
+  practiceId: string;
+  exists: boolean;
+  /** 上次建立／重設的時間 */
+  copiedAt: number | null;
+}
+
+export interface PracticeCopyResult {
+  practiceId: string;
+  copiedAt: number;
+  counts: Record<string, number>;
+}
+
+/** 練習場是否已建立（officialId = 正式專案代碼；管理者） */
+export function fetchPracticeInfo(officialId: string, token: string): Promise<PracticeInfo> {
+  return request(`${projectPath(officialId)}/practice`, { headers: authHeader(token) });
+}
+
+/** 把正式專案複製到練習場（取代練習場原本的資料；成績不複製；管理者） */
+export function resetPractice(officialId: string, token: string): Promise<PracticeCopyResult> {
+  return request(`${projectPath(officialId)}/practice`, { method: 'POST', headers: authHeader(token) });
+}

@@ -1,7 +1,8 @@
 // 公告（跑馬燈）：管理者在設定裡新增，存在專案設定 settings.announcements，所有人畫面最上方顯示。
 // 主要用途：通知「某項目成績、複賽名單出來了，到哪裡查看」。
 // 每則公告可以指定「點了去哪裡」（年級賽程、賽程清單或外部網址）與顯示多久（時間到自動消失）。
-// 樣式依裝置固定：電腦版紅色跑馬燈、手機版黃色公告條（使用者 2026-11-18 決定）。
+// 樣式：電腦版黃色跑馬燈、手機版黃色公告條（2026-11-19 改成都用黃底）。
+// 可以預約：指定開始時間（startAt），時間到才顯示；顯示多久從開始時間算。
 import type { ProjectSettings } from './types';
 
 /** 站內頁面：年級賽程、賽程清單、成績公告、總錦標（後兩個是年級畫面的「成績」「總錦標」） */
@@ -16,6 +17,8 @@ export interface Announcement {
   id: string;
   text: string;
   link?: AnnouncementLink;
+  /** 預約：從這個時間開始顯示（毫秒，epoch）；沒有 = 發布後立刻顯示 */
+  startAt?: number;
   /** 顯示到這個時間（毫秒，epoch）；沒有 = 一直顯示，直到管理者刪除 */
   until?: number;
   /** 建立時間（毫秒）；新的排前面 */
@@ -57,9 +60,16 @@ export function announcementsOf(settings: ProjectSettings | undefined): Announce
   return list.filter(isAnnouncement).sort((a, b) => b.createdAt - a.createdAt);
 }
 
-/** 現在要顯示的公告：有內容、還沒過期 */
+/** 現在要顯示的公告：有內容、已到開始時間（預約）、還沒過期 */
 export function activeAnnouncements(list: Announcement[], now: number): Announcement[] {
-  return list.filter((a) => a.text.trim() && (a.until === undefined || a.until > now));
+  return list.filter((a) => a.text.trim() && announcementState(a, now) === 'active');
+}
+
+/** 公告的狀態：預約中（還沒到開始時間）、顯示中、已過期 */
+export function announcementState(a: Announcement, now: number): 'scheduled' | 'active' | 'expired' {
+  if (a.until !== undefined && a.until <= now) return 'expired';
+  if (a.startAt !== undefined && a.startAt > now) return 'scheduled';
+  return 'active';
 }
 
 /** 從現在起顯示幾分鐘 → 結束時間；0 = 不設結束時間 */

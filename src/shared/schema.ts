@@ -100,6 +100,7 @@ const announcementSchema = z.looseObject({
   id: z.string().min(1).max(64),
   text: z.string().max(500),
   link: z.string().max(500).optional(),
+  startAt: z.number().optional(),
   until: z.number().optional(),
   createdAt: z.number(),
 });

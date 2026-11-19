@@ -36,6 +36,10 @@ import { RecordWorkspace } from '../results/RecordWorkspace';
 import { AdminChecking, AdminLogin } from './AdminLogin';
 import { CompetitionTables } from './CompetitionTables';
 import { ADMIN_SECTIONS, adminPath, isAdminSection, type AdminSectionId } from './sections';
+import { isPracticeId } from '@shared/practice';
+import { PracticeBanner } from '../practice/PracticeBanner';
+import { withPracticePrefix } from '../practice/practiceNav';
+import { PracticeCard } from '../practice/PracticeCard';
 
 const ICONS: Record<AdminSectionId, LucideIcon> = {
   classes: School,
@@ -71,8 +75,8 @@ export function AdminApp() {
 
   const meetName = useMeetName();
   useEffect(() => {
-    document.title = `後台｜${meetName || '運動會'}`;
-  }, [meetName]);
+    document.title = withPracticePrefix(`後台｜${meetName || '運動會'}`, projectId);
+  }, [meetName, projectId]);
 
   // 後台的修改要存到雲端：管理者密碼確認後一律用管理者視角
   useEffect(() => {
@@ -120,6 +124,7 @@ export function AdminApp() {
   return (
     <div className="min-h-dvh bg-slate-50" data-testid="admin-app" data-section={current.id}>
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-safe backdrop-blur">
+        <PracticeBanner />
         <div className="flex min-h-14 items-center gap-2 px-4 py-1.5 lg:px-6">
           <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm">
             <LayoutDashboard className="size-4.5" aria-hidden />
@@ -167,7 +172,7 @@ export function AdminApp() {
       </header>
 
       <div className="flex w-full">
-        {nav && isDesktop && <DesktopNav sections={visible} current={current.id} />}
+        {nav && isDesktop && <DesktopNav sections={visible} current={current.id} practice={isPracticeId(projectId)} />}
         <main className="min-w-0 flex-1 px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] lg:px-8 lg:pt-6">
           <div className="mx-auto w-full max-w-6xl">
             {allowed && !unitOpen && (
@@ -185,9 +190,17 @@ export function AdminApp() {
 
 type Section = (typeof ADMIN_SECTIONS)[number];
 
-function DesktopNav({ sections, current }: { sections: readonly Section[]; current: AdminSectionId }) {
+function DesktopNav({ sections, current, practice }: { sections: readonly Section[]; current: AdminSectionId; practice: boolean }) {
   return (
-    <nav aria-label="後台選單" className="sticky top-14 h-[calc(100dvh-3.5rem)] w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-white px-3 py-4" data-testid="admin-nav">
+    <nav
+      aria-label="後台選單"
+      className={cn(
+        // 頂部列高 3.5rem；練習場多一條 2.25rem 的提示條
+        practice ? 'top-[5.75rem] h-[calc(100dvh-5.75rem)]' : 'top-14 h-[calc(100dvh-3.5rem)]',
+        'sticky w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-white px-3 py-4',
+      )}
+      data-testid="admin-nav"
+    >
       <ul className="space-y-1">
         {sections.map((s) => {
           const Icon = ICONS[s.id];
@@ -283,6 +296,7 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
             <FieldRuleSettings />
           </section>
           {token && <RecordPasswordCard token={token} />}
+          {token && <PracticeCard token={token} />}
         </div>
       );
   }

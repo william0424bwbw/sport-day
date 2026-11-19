@@ -193,19 +193,17 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
       <p className="text-xs text-slate-500">這些表格有學生全名，只給大會工作人員使用，請不要公開張貼。</p>
 
       {picking && out.items ? (
-        <div className="space-y-3 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0">
+        <div className="space-y-3">
           <PrintPicker items={out.items} excluded={excluded} onChange={setExcluded} days={dates} />
-          <div className="min-w-0 space-y-3">
-            {out.notice && (
-              <p
-                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
-                data-testid="sheet-notice"
-              >
-                {out.notice}
-              </p>
-            )}
-            {output}
-          </div>
+          {out.notice && (
+            <p
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
+              data-testid="sheet-notice"
+            >
+              {out.notice}
+            </p>
+          )}
+          <div className="min-w-0">{output}</div>
         </div>
       ) : (
         output

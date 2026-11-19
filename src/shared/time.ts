@@ -43,3 +43,16 @@ export function timeOptions(step = STEP_MINUTES): { value: number; label: string
 export function nowMinutes(date = new Date()): number {
   return date.getHours() * 60 + date.getMinutes() + date.getSeconds() / 60;
 }
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'] as const;
+
+/** 數位時鐘：HH:MM:SS（24 小時制） */
+export function formatClock(date: Date): string {
+  return `${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`;
+}
+
+/** 日期與星期，例如「12/14（一）」 */
+export function formatDateWeekday(date: Date): string {
+  return `${date.getMonth() + 1}/${date.getDate()}（${WEEKDAYS[date.getDay()]}）`;
+}

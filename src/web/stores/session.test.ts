@@ -5,6 +5,7 @@ import { MemoryStorage } from '../services/test-helpers';
 vi.mock('../ui/Toast', () => ({ toast: vi.fn() }));
 
 let storage: MemoryStorage;
+const PRACTICE = '?project=school-sports-115-practice';
 
 async function load(search = '', seed: Record<string, string> = {}) {
   vi.resetModules();
@@ -94,8 +95,8 @@ describe('session 保存與動作', () => {
     expect(useSession.getState().filter).toEqual({ grade: null, venueId: null, query: '' });
   });
 
-  it('currentClockMin：模擬模式用模擬時間', async () => {
-    const { useSession, currentClockMin } = await load();
+  it('currentClockMin：模擬模式用模擬時間（練習場）', async () => {
+    const { useSession, currentClockMin } = await load(PRACTICE);
     vi.setSystemTime(new Date(2026, 11, 14, 9, 30, 40));
     expect(currentClockMin()).toBe(570);
     useSession.getState().setClock({ mode: 'sim', simMin: 600 });
@@ -105,7 +106,7 @@ describe('session 保存與動作', () => {
 
 describe('模擬時間快轉', () => {
   it('每 5 秒前進 10 分鐘，到 17:00 前自動停止', async () => {
-    const { useSession } = await load();
+    const { useSession } = await load(PRACTICE);
     useSession.getState().setClock({ simMin: 990, autoplay: true });
     expect(useSession.getState().clock.mode).toBe('sim');
     await vi.advanceTimersByTimeAsync(5_000);
@@ -117,7 +118,7 @@ describe('模擬時間快轉', () => {
   });
 
   it('暫停快轉會停止計時器；切回真實時間也會停止', async () => {
-    const { useSession } = await load();
+    const { useSession } = await load(PRACTICE);
     useSession.getState().setClock({ autoplay: true });
     useSession.getState().setClock({ autoplay: false });
     expect(vi.getTimerCount()).toBe(0);
@@ -128,8 +129,39 @@ describe('模擬時間快轉', () => {
   });
 
   it('模擬時間會保存', async () => {
-    const { useSession } = await load();
+    const { useSession } = await load(PRACTICE);
     useSession.getState().setClock({ simMin: 700 });
     expect(storage.getItem('sport-day:v1:simMin')).toBe('700');
+  });
+});
+
+describe('模擬時間只在練習場', () => {
+  it('正式專案：不能切到模擬時間或快轉，一律用真實時間', async () => {
+    const { useSession, currentClockMin, isSimClock } = await load('', { 'sport-day:v1:simMin': '800' });
+    vi.setSystemTime(new Date(2026, 11, 14, 9, 30, 40));
+    useSession.getState().setClock({ mode: 'sim', simMin: 600 });
+    useSession.getState().setClock({ autoplay: true });
+    expect(useSession.getState().clock.mode).toBe('real');
+    expect(useSession.getState().clock.autoplay).toBe(false);
+    expect(isSimClock(useSession.getState())).toBe(false);
+    expect(currentClockMin()).toBe(570);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('從練習場回到正式版：模擬時間和快轉自動關掉', async () => {
+    const { useSession, currentClockMin } = await load(PRACTICE);
+    vi.setSystemTime(new Date(2026, 11, 14, 9, 30, 40));
+    useSession.getState().setClock({ simMin: 700, autoplay: true });
+    expect(useSession.getState().clock.mode).toBe('sim');
+    useSession.getState().setProjectId('school-sports-115');
+    expect(useSession.getState().clock.mode).toBe('real');
+    expect(useSession.getState().clock.autoplay).toBe(false);
+    expect(currentClockMin()).toBe(570);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('網址的 ?project= 會記在這台裝置', async () => {
+    await load(PRACTICE);
+    expect(storage.getItem('sport-day:v1:projectId')).toBe('school-sports-115-practice');
   });
 });

@@ -97,6 +97,22 @@ test('導師看不到任何編輯功能', async ({ page }) => {
   await expect(page.getByRole('heading', { name: '比賽日管理' })).toHaveCount(0);
 });
 
+test('今日：頂部有數位時鐘（HH:MM:SS、日期星期），進行中與下一項仍在第一個畫面', async ({ page }) => {
+  await page.goto('/?role=teacher');
+  await pickRaceDay(page);
+  const clock = page.getByTestId('digital-clock');
+  await expect(clock.getByTestId('clock-time')).toHaveText('09:30:00');
+  await expect(clock.getByTestId('clock-date')).toHaveText('12/19（六）');
+  await expect(page.getByTestId('clock-sim-tag')).toHaveCount(0);
+  // 進行中、下一項的標題在 844px 高的手機第一個畫面內
+  const next = await page.getByTestId('today-next').boundingBox();
+  expect(next && next.y < 844).toBe(true);
+  // 正式版的設定沒有模擬時間
+  await openAsAdmin(page, '/settings');
+  await expect(page.getByText('同步狀態').first()).toBeVisible();
+  await expect(page.getByText('模擬時間')).toHaveCount(0);
+});
+
 test('今日：進行中與下一項（幾分鐘後檢錄）', async ({ page }) => {
   await page.goto('/');
   await pickRaceDay(page);

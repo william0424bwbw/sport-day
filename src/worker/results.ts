@@ -2,6 +2,7 @@
 // 每次寫入（含公布）前，舊內容整份存進 result_log，不讓資料無聲消失。
 import { z } from 'zod';
 import { MAX_RESULT_ROWS, parseUnitId, type ResultPhoto, type ResultRow, type ResultUnit } from '../shared/resultTypes.ts';
+import { isPracticeId, officialIdOf } from '../shared/practice.ts';
 
 export type ResultWriter = 'record' | 'admin';
 
@@ -319,7 +320,9 @@ export async function checkRecordPassword(db: D1Database, projectId: string, giv
     .bind(projectId, RECORD_PASSWORD)
     .first<{ value: string }>();
   if (!row) return false;
-  return safeEqual(await hashRecordPassword(projectId, given), row.value);
+  if (safeEqual(await hashRecordPassword(projectId, given), row.value)) return true;
+  // 練習場的密碼是從正式專案複製過去的（用正式專案代碼算的），紀錄組用同一個密碼就能登入
+  return isPracticeId(projectId) && safeEqual(await hashRecordPassword(officialIdOf(projectId), given), row.value);
 }
 
 /** 網址裡的單位編號（已解碼並檢查格式）；不合法 = null */

@@ -216,7 +216,7 @@ const BLOB_GC_SQL = [
  * 產生「存一份版本紀錄」的 SQL（已經存過的附件不重複上傳）。
  * 太大時回傳空陣列（只是少一筆版本紀錄，不影響存檔）。
  */
-async function snapshotStatements(
+export async function snapshotStatements(
   db: D1Database, projectId: string, payload: string, createdAt: number,
   reason: 'write' | 'initial' | 'conflict', baseVersion: number | null,
 ): Promise<D1PreparedStatement[]> {
@@ -278,6 +278,20 @@ export async function writeProject(db: D1Database, projectId: string, body: Proj
     throw err;
   }
   return updatedAt;
+}
+
+/**
+ * 不檢查版本、不存版本紀錄，直接把整份賽程寫入的 SQL（練習場複製用；呼叫端自己放進同一個 batch）。
+ * payload 是整份賽程的 JSON 字串（{ venues, dates, events, settings }）。
+ */
+export function projectWriteStatements(db: D1Database, projectId: string, payload: string, updatedAt: number): D1PreparedStatement[] {
+  const args: (string | number)[] = [projectId, payload, updatedAt];
+  return WRITE_SQL.map((sql) => db.prepare(sql).bind(...args.slice(0, maxParam(sql))));
+}
+
+/** 版本紀錄保留規則與附件清理（練習場複製後也要執行） */
+export function pruneStatements(db: D1Database, projectId: string, now: number): D1PreparedStatement[] {
+  return [...PRUNE_SQL.map((sql) => db.prepare(sql).bind(projectId, now)), ...BLOB_GC_SQL.map((sql) => db.prepare(sql))];
 }
 
 /** 保存一份沒有寫入的資料（版本衝突時），讓管理者之後可以查看或還原 */

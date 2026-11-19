@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeAnnouncements, ANNOUNCEMENT_LINKS, announcementsOf, isInternalLink, isSafeUrl, untilFromDuration } from './announcements';
+import { activeAnnouncements, ANNOUNCEMENT_LINKS, announcementState, announcementsOf, isInternalLink, isSafeUrl, untilFromDuration } from './announcements';
 
 describe('announcements', () => {
   const list = [
@@ -39,5 +39,19 @@ describe('站內連結', () => {
     expect(isInternalLink('champion')).toBe(true);
     expect(isInternalLink('https://example.com')).toBe(false);
     expect(ANNOUNCEMENT_LINKS.map((l) => l.label)).toContain('成績公告');
+  });
+});
+
+describe('預約公告', () => {
+  const a = { id: 's', text: '六年級 60M 決賽成績已公布', startAt: 1000, until: 5000, createdAt: 0 };
+  it('開始時間以前不顯示，到了才顯示，過期後消失', () => {
+    expect(announcementState(a, 999)).toBe('scheduled');
+    expect(activeAnnouncements([a], 999)).toEqual([]);
+    expect(announcementState(a, 1000)).toBe('active');
+    expect(activeAnnouncements([a], 1000).map((x) => x.id)).toEqual(['s']);
+    expect(announcementState(a, 5000)).toBe('expired');
+  });
+  it('沒有開始時間的公告照舊立刻顯示', () => {
+    expect(announcementState({ id: 'n', text: 'x', createdAt: 0 }, 0)).toBe('active');
   });
 });

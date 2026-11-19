@@ -19,6 +19,7 @@ import { useMobileUi, useMobileVenue } from '../views/mobile/mobileUi';
 import { SettingsView } from '../views/mobile/SettingsView';
 import { NEW_EVENT_DURATION, nextFreeSlot } from '../views/mobile/slots';
 import { TodayView } from '../views/mobile/TodayView';
+import { PracticeBanner } from '../features/practice/PracticeBanner';
 import { VenueView } from '../views/mobile/VenueView';
 
 const TABS = [
@@ -48,6 +49,7 @@ export function MobileApp() {
   return (
     <div className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-safe backdrop-blur">
+        <PracticeBanner />
         <div className="flex min-h-14 items-center gap-2 px-3 py-1.5">
           <div className="min-w-0 flex-1">
             {onGrade ? <span className="px-1 text-sm font-semibold text-slate-500">依年級查詢所有比賽日</span> : <DayPicker layout="chips" />}

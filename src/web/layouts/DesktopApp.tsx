@@ -11,6 +11,7 @@ import { useGradeView } from '../features/gradeSchedule/useGradeView';
 import { CenterPane } from '../views/desktop/CenterPane';
 import { DaySidebar } from '../views/desktop/DaySidebar';
 import { DesktopHeader } from '../views/desktop/DesktopHeader';
+import { PracticeBanner } from '../features/practice/PracticeBanner';
 import { InspectorPanel } from '../views/desktop/InspectorPanel';
 
 /** 進行中賽程方塊的呼吸燈（舊版 .live-card-pulse） */
@@ -43,6 +44,7 @@ export function DesktopApp() {
   return (
     <div className="h-full flex flex-col overflow-hidden select-none" data-testid="desktop-app">
       <style>{LIVE_PULSE_CSS}</style>
+      <PracticeBanner />
       <DesktopHeader />
       <AnnouncementBar
         variant="ticker"

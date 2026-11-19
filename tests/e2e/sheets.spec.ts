@@ -210,22 +210,41 @@ test('表格列印・匯出：勾選要印的成績記錄表、檢錄名單；�
   const app = await openAdmin(page, 'tables');
   await app.getByTestId('admin-table-kinds').getByRole('button', { name: '成績記錄表' }).click();
   const picker = app.getByTestId('print-picker');
-  if (mobile) await picker.getByTestId('print-picker-toggle').click();
+  const panel = picker.getByTestId('print-picker-panel');
   const preview = app.getByTestId('export-preview');
-  // 預設全選：60M 預賽、跳遠（60M 決賽還不能印：灰色、不能勾）
+  // 收起來的下拉選單：預設全選（60M 預賽、跳遠），顯示「全部項目」
   await expect(picker.getByTestId('print-picker-count')).toHaveText('已選 2／2', { timeout: 15_000 });
-  const finalItem = picker.locator('[data-testid="pick-item"][data-id="6-60M-男-final"]');
-  await expect(finalItem.getByRole('checkbox')).toBeDisabled();
-  await expect(finalItem.getByRole('checkbox')).not.toBeChecked();
-  await expect(finalItem.getByTestId('pick-reason')).toHaveText('還不能印：預賽成績還沒公布');
+  await expect(picker.getByTestId('print-picker-chips')).toHaveText('全部項目');
+  await expect(panel).toHaveCount(0);
   await expect(app.getByTestId('sheet-notice')).toContainText('六年級男生組60公尺 決賽（預賽成績還沒公布）');
   await expect(preview.getByTestId('record-sheet')).toHaveCount(2);
 
-  // 全不選 → 沒有預覽；只勾跳遠 → 只印跳遠
-  await picker.getByRole('button', { name: '全不選' }).click();
+  // 打開：全選時分組收起來；展開六年級 → 60M 決賽還不能印（灰色、不能勾）
+  await picker.getByTestId('print-picker-toggle').click();
+  await expect(panel).toBeVisible();
+  const sixth = panel.locator('[data-testid="pick-group"][data-group="六年級"]');
+  await expect(sixth.getByTestId('pick-item')).toHaveCount(0);
+  await sixth.getByRole('button', { name: /六年級/ }).click();
+  const finalItem = panel.locator('[data-testid="pick-item"][data-id="6-60M-男-final"]');
+  await expect(finalItem.getByRole('checkbox')).toBeDisabled();
+  await expect(finalItem.getByRole('checkbox')).not.toBeChecked();
+  await expect(finalItem.getByTestId('pick-reason')).toHaveText('還不能印：預賽成績還沒公布');
+
+  // 搜尋「跳遠」：只剩跳遠
+  await panel.getByTestId('print-picker-search').fill('跳遠');
+  await expect(panel.getByTestId('pick-item')).toHaveCount(1);
+  await expect(panel.getByTestId('pick-item')).toContainText('六女 跳遠');
+  await panel.getByTestId('print-picker-search').fill('');
+
+  // 取消全選 → 沒有預覽；只勾跳遠 → 只印跳遠
+  await panel.getByRole('button', { name: '取消全選' }).click();
   await expect(picker.getByTestId('print-picker-count')).toHaveText('已選 0／2');
   await expect(app.getByTestId('export-preview')).toHaveCount(0);
-  await picker.getByRole('checkbox', { name: '六女 跳遠' }).check();
+  await panel.getByRole('checkbox', { name: '六女 跳遠' }).check();
+  // Esc 關閉；已選的項目顯示成小標籤
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(picker.getByTestId('pick-chip')).toHaveText(['六女 跳遠']);
   await expect(preview.getByTestId('record-sheet')).toHaveCount(1);
   await expect(preview.getByTestId('record-sheet-title')).toHaveText('跳遠競賽記錄表＿女童六年級組');
   const second = preview.getByTestId('record-sheet-row').nth(1).locator('td');
@@ -239,14 +258,35 @@ test('表格列印・匯出：勾選要印的成績記錄表、檢錄名單；�
   await page.reload();
   await expect(app.getByTestId('print-picker').getByTestId('print-picker-count')).toHaveText('已選 1／2', { timeout: 15_000 });
 
-  // 檢錄名單：全不選、只勾 60M 預賽
+  // 檢錄名單：取消全選、只勾 60M 預賽
   await app.getByTestId('admin-table-kinds').getByRole('button', { name: '檢錄名單' }).click();
-  if (mobile) await picker.getByTestId('print-picker-toggle').click();
   await expect(preview.getByTestId('checkin-sheet').first()).toBeVisible({ timeout: 15_000 });
-  await picker.getByRole('button', { name: '全不選' }).click();
-  await picker.getByRole('checkbox', { name: '六年級 60M 預賽' }).check();
+  await picker.getByTestId('print-picker-toggle').click();
+  await panel.getByRole('button', { name: '取消全選' }).click();
+  // 搜尋「預賽」再勾選；按「完成」關閉
+  await panel.getByTestId('print-picker-search').fill('預賽');
+  await panel.getByRole('checkbox', { name: '六年級 60M 預賽' }).check();
+  await panel.getByRole('button', { name: '完成' }).click();
+  await expect(panel).toHaveCount(0);
   await expect(preview.getByTestId('checkin-sheet')).toHaveCount(1);
   await expect(preview.getByTestId('checkin-sheet')).toContainText('六年級 60M 預賽');
+  // 小標籤的 × 取消 → 沒有勾選的項目；點外面關閉下拉選單
+  await picker.getByRole('button', { name: '不印 六年級 60M 預賽' }).click();
+  await expect(picker.getByTestId('print-picker-count')).toHaveText(/^已選 0／/);
+  await expect(app.getByTestId('export-preview')).toHaveCount(0);
+  // 下拉選單旁的「全選」「取消全選」：不用打開就能用
+  await picker.getByTestId('print-picker-all').click();
+  await expect(picker.getByTestId('print-picker-count')).toHaveText('已選 4／4');
+  await expect(picker.getByTestId('print-picker-chips')).toHaveText('全部項目');
+  await expect(preview.getByTestId('checkin-sheet')).toHaveCount(4);
+  await picker.getByTestId('print-picker-none').click();
+  await expect(picker.getByTestId('print-picker-count')).toHaveText('已選 0／4');
+  await expect(app.getByTestId('export-preview')).toHaveCount(0);
+  await picker.getByTestId('print-picker-toggle').click();
+  await expect(panel).toBeVisible();
+  if (mobile) await page.mouse.click(195, 40);
+  else await app.getByTestId('admin-table-kinds').click({ position: { x: 2, y: 2 } });
+  await expect(panel).toHaveCount(0);
 });
 
 test('自訂匯出：各班參賽名單（CSV 有姓名）、檢錄名單', async ({ page }, testInfo) => {
