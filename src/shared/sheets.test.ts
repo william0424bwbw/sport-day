@@ -300,11 +300,19 @@ describe('成績記錄表', () => {
 });
 
 describe('檢錄名單', () => {
+  it('檢錄地點：場地的預設值，賽程可以另外指定', () => {
+    const withPlace = { ...input(), venues: [{ id: 'A', name: 'A 跑道區', checkInPlace: '司令台左側' }, venues[1]] };
+    expect(checkInSheets(withPlace)[0].checkInPlace).toBe('司令台左側');
+    const overridden = { ...withPlace, events: events.map((e) => (e.id === 'e-60h' ? { ...e, checkInPlace: '穿堂前' } : e)) };
+    expect(checkInSheets(overridden)[0].checkInPlace).toBe('穿堂前');
+  });
+
   it('每筆有名單的賽程一份，組-道、編號', () => {
     const sheets = checkInSheets(input());
     expect(sheets.map((s) => s.eventId)).toEqual(['e-60h', 'e-jump', 'e-60f', 'e-relay', 'e-big']);
     const heat = sheets[0];
     expect(heat.checkIn).toBe('07:40');
+    expect(heat.checkInPlace).toBe('');
     expect(heat.groups.map((g) => g.label)).toEqual(['六男 60M 預賽 第1組', '六男 60M 預賽 第3組']);
     expect(heat.groups[0].rows.map((r) => [r.code, r.name])).toEqual([
       ['1-1', '李大同'],

@@ -4,7 +4,7 @@ import type { ProjectSettings, Role } from './types';
 
 export const VISIBILITY_FIELDS = [
   { id: 'audience', label: '受眾（年級）' },
-  { id: 'checkIn', label: '檢錄時間' },
+  { id: 'checkIn', label: '檢錄時間與地點' },
   { id: 'venues', label: '場地' },
   { id: 'referees', label: '裁判分工' },
   { id: 'equipment', label: '器材' },

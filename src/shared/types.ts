@@ -2,12 +2,27 @@
 // 對應 API GET/PUT /api/projects/:id 的 JSON 格式，以及 D1 資料表（src/worker/db.ts）。
 // 時間欄位（*Min）一律是「從 0:00 起算的分鐘數」，例如 540 = 09:00。
 
+/** 校園地圖上的一個圈：x、r 是佔圖寬的比例，y 是佔圖高的比例（0～1） */
+export interface MapMarker {
+  mapId: string;
+  x: number;
+  y: number;
+  r: number;
+  [extra: string]: unknown;
+}
+
 export type ColorTheme = 'blue' | 'emerald' | 'amber' | 'rose' | 'purple';
 
 export interface Venue {
   id: string;
   name: string;
   subtitle?: string;
+  /** 檢錄地點（例「司令台左側」）；賽程沒有另外指定時用這個（見 shared/venueInfo.ts） */
+  checkInPlace?: string;
+  /** 場地在校園地圖上的位置（見 shared/venueInfo.ts） */
+  mapMarker?: MapMarker;
+  /** 檢錄處在校園地圖上的位置 */
+  checkInMarker?: MapMarker;
   /** 資料表沒有對應欄位的屬性（extra） */
   [extra: string]: unknown;
 }
@@ -64,6 +79,10 @@ export interface ScheduleEvent {
   endMin: number;
   /** 提早幾分鐘檢錄 */
   checkInOffsetMin: number;
+  /** 檢錄地點；空白 = 用場地的檢錄地點（見 shared/venueInfo.ts） */
+  checkInPlace?: string;
+  /** 這個賽程的檢錄處在校園地圖上的位置；沒有 = 用場地的 */
+  checkInMarker?: MapMarker;
   /** 與同場地前一項目磁吸連動 */
   linkPrev: boolean;
   title: string;

@@ -1,6 +1,10 @@
 {
   "venues": [
-    { "id": "A", "name": "A 跑道區", "subtitle": "100M / 60M / 接力" },
+    {
+      "id": "A", "name": "A 跑道區", "subtitle": "100M / 60M / 接力", "checkInPlace": "司令台左側",
+      "mapMarker": { "mapId": "map-fixture", "x": 0.25, "y": 0.5, "r": 0.04 },
+      "checkInMarker": { "mapId": "map-fixture", "x": 0.3, "y": 0.125, "r": 0.02, "note": "圈裡的其他屬性也保留" }
+    },
     { "id": "B", "name": "B 跳高/壘球", "subtitle": "跳高墊 / 壘球擲遠" },
     { "id": "S", "name": "台 司令台上", "subtitle": "頒獎典禮 / 播報", "capacity": 40 }
   ],
@@ -35,6 +39,8 @@
       "startMin": 540,
       "endMin": 610,
       "checkInOffsetMin": 20,
+      "checkInPlace": "穿堂前「集合區」",
+      "checkInMarker": { "mapId": "map-fixture", "x": 0.9, "y": 1, "r": 0.5 },
       "linkPrev": false,
       "title": "100M + 60M 徑賽決賽",
       "color": "amber",

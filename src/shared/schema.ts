@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 
 // Zod schema：Worker 檢查 PUT 內容、前端檢查匯入的 JSON。
 // 一律 .passthrough() / looseObject：保留資料表沒有對應欄位的屬性（存進 extra），不丟資料。
@@ -6,10 +7,21 @@ import { z } from 'zod';
 const id = z.union([z.string().min(1), z.number()]).transform(String);
 const num = z.number().finite();
 
+/** 校園地圖上的圈（見 shared/venueInfo.ts） */
+export const mapMarkerSchema = z.looseObject({
+  mapId: z.string().min(1).max(64),
+  x: num.min(0).max(1),
+  y: num.min(0).max(1),
+  r: num.min(MARKER_R_MIN).max(MARKER_R_MAX),
+});
+
 export const venueSchema = z.looseObject({
   id,
   name: z.string().optional(),
   subtitle: z.string().optional(),
+  checkInPlace: z.string().max(CHECK_IN_PLACE_MAX).optional(),
+  mapMarker: mapMarkerSchema.optional(),
+  checkInMarker: mapMarkerSchema.optional(),
 });
 
 export const commandSlotSchema = z.looseObject({
@@ -54,6 +66,8 @@ export const eventSchema = z.looseObject({
   startMin: num.optional(),
   endMin: num.optional(),
   checkInOffsetMin: num.optional(),
+  checkInPlace: z.string().max(CHECK_IN_PLACE_MAX).optional(),
+  checkInMarker: mapMarkerSchema.optional(),
   linkPrev: z.boolean().optional(),
   title: z.string().optional(),
   color: z.string().optional(),

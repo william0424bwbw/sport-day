@@ -49,10 +49,13 @@ const WRITE_SQL = [
   `DELETE FROM days              WHERE project_id = ?1`,
   `DELETE FROM venues            WHERE project_id = ?1`,
 
-  `INSERT INTO venues (project_id, id, sort_order, name, subtitle, extra)
+  // mapMarker、checkInMarker 是物件：json_extract 取出 JSON 文字，讀取時再 JSON.parse
+  `INSERT INTO venues (project_id, id, sort_order, name, subtitle, check_in_place, map_marker, check_in_marker, extra)
    SELECT ?1, json_extract(v.value, '$.id'), v.key,
           json_extract(v.value, '$.name'), json_extract(v.value, '$.subtitle'),
-          NULLIF(json_remove(v.value, '$.id', '$.name', '$.subtitle'), '{}')
+          json_extract(v.value, '$.checkInPlace'),
+          json_extract(v.value, '$.mapMarker'), json_extract(v.value, '$.checkInMarker'),
+          NULLIF(json_remove(v.value, '$.id', '$.name', '$.subtitle', '$.checkInPlace', '$.mapMarker', '$.checkInMarker'), '{}')
      FROM json_each(?2, '$.venues') v WHERE v.type = 'object'`,
 
   `INSERT INTO days (project_id, id, sort_order, label, category, command_deck_enabled,
@@ -78,7 +81,8 @@ const WRITE_SQL = [
 
   `INSERT INTO events (project_id, id, sort_order, day_id, title, color, start_min, end_min,
                        check_in_offset_min, link_prev, volunteer_count, volunteer_task,
-                       student_count, student_task, lane_note, actual_start_min, actual_end_min, extra)
+                       student_count, student_task, lane_note, actual_start_min, actual_end_min,
+                       check_in_place, check_in_marker, extra)
    SELECT ?1, json_extract(e.value, '$.id'), e.key,
           json_extract(e.value, '$.dateId'), json_extract(e.value, '$.title'),
           json_extract(e.value, '$.color'), json_extract(e.value, '$.startMin'),
@@ -87,10 +91,11 @@ const WRITE_SQL = [
           json_extract(e.value, '$.volunteerTask'), json_extract(e.value, '$.studentCount'),
           json_extract(e.value, '$.studentTask'), json_extract(e.value, '$.laneNote'),
           json_extract(e.value, '$.actualStartMin'), json_extract(e.value, '$.actualEndMin'),
+          json_extract(e.value, '$.checkInPlace'), json_extract(e.value, '$.checkInMarker'),
           NULLIF(json_remove(e.value, '$.id', '$.dateId', '$.title', '$.color', '$.startMin', '$.endMin',
                              '$.checkInOffsetMin', '$.linkPrev', '$.volunteerCount', '$.volunteerTask',
                              '$.studentCount', '$.studentTask', '$.laneNote', '$.actualStartMin',
-                             '$.actualEndMin', '$.venueIds', '$.referees', '$.equipment', '$.attachments'), '{}')
+                             '$.actualEndMin', '$.checkInPlace', '$.checkInMarker', '$.venueIds', '$.referees', '$.equipment', '$.attachments'), '{}')
      FROM json_each(?2, '$.events') e WHERE e.type = 'object'`,
 
   `INSERT INTO event_venues (project_id, event_id, sort_order, venue_id)
@@ -362,7 +367,9 @@ function maxParam(sql: string): number {
 type Cell = string | number | null;
 
 interface ProjectRow { updated_at: number; contact: Cell; settings_extra: string | null }
-interface VenueRow { id: string; name: Cell; subtitle: Cell; extra: string | null }
+interface VenueRow {
+  id: string; name: Cell; subtitle: Cell; check_in_place: Cell; map_marker: string | null; check_in_marker: string | null; extra: string | null;
+}
 interface DayRow {
   id: string; label: Cell; category: Cell; command_deck_enabled: Cell;
   staff_hosts: Cell; staff_recorders: Cell; staff_stage_control: Cell; extra: string | null;
@@ -375,7 +382,7 @@ interface EventRow {
   id: string; day_id: Cell; title: Cell; color: Cell; start_min: Cell; end_min: Cell;
   check_in_offset_min: Cell; link_prev: Cell; volunteer_count: Cell; volunteer_task: Cell;
   student_count: Cell; student_task: Cell; lane_note: Cell; actual_start_min: Cell;
-  actual_end_min: Cell; extra: string | null;
+  actual_end_min: Cell; check_in_place: Cell; check_in_marker: string | null; extra: string | null;
 }
 interface EventVenueRow { event_id: string; venue_id: string }
 interface RefereeRow { event_id: string; role: Cell; name: Cell; extra: string | null }
@@ -402,6 +409,8 @@ function build(fields: Record<string, unknown>, extra?: string | null): JsonObje
   }
   return extra ? { ...obj, ...(JSON.parse(extra) as JsonObject) } : obj;
 }
+/** JSON 文字欄位（地圖上的圈）；NULL = 沒有 */
+const jsonCell = (v: string | null | undefined): unknown => (typeof v === 'string' ? JSON.parse(v) : null);
 const bool = (v: Cell | undefined): boolean | null => (v === null || v === undefined ? null : Boolean(v));
 
 function groupBy<T, K extends keyof T>(rows: T[], key: K): Map<T[K], T[]> {
@@ -431,7 +440,10 @@ export async function readProject(db: D1Database, projectId: string): Promise<Pr
   const attsByEvent = groupBy(rows<AttachmentRow>(8), 'event_id');
 
   return {
-    venues: venues.map((v) => build({ id: v.id, name: v.name, subtitle: v.subtitle }, v.extra)),
+    venues: venues.map((v) => build({
+      id: v.id, name: v.name, subtitle: v.subtitle, checkInPlace: v.check_in_place,
+      mapMarker: jsonCell(v.map_marker), checkInMarker: jsonCell(v.check_in_marker),
+    }, v.extra)),
 
     dates: days.map((d) => {
       const staff = build({ hosts: d.staff_hosts, recorders: d.staff_recorders, stageControl: d.staff_stage_control });
@@ -454,6 +466,8 @@ export async function readProject(db: D1Database, projectId: string): Promise<Pr
       startMin: e.start_min,
       endMin: e.end_min,
       checkInOffsetMin: e.check_in_offset_min,
+      checkInPlace: e.check_in_place,
+      checkInMarker: jsonCell(e.check_in_marker),
       linkPrev: bool(e.link_prev),
       title: e.title,
       color: e.color,

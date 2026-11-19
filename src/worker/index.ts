@@ -31,6 +31,19 @@ import {
   writeUnit,
 } from './results.ts';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
+import {
+  deleteBaseMap,
+  deleteImage,
+  listBaseMaps,
+  listImages,
+  ownerExists,
+  putBaseMap,
+  putImage,
+  readBaseMap,
+  readImage,
+  renameBaseMap,
+  type ImageOwner,
+} from './venueImages.ts';
 
 // 注意：src/worker 內一律用相對路徑引用共用程式（wrangler 的 esbuild 不讀 @shared/* 別名）
 
@@ -132,6 +145,34 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (d) {
     if (!ID_RE.test(d[1])) return json({ error: 'not_found' }, 404);
     return handleDraws(request, env, d[1], Boolean(d[2]));
+  }
+
+  // 場地地圖：/api/projects/:id/venue-images（清單，含賽程的圖片）、/api/projects/:id/venue-images/:venueId/(venue|checkin)
+  // 賽程的檢錄處地圖：/api/projects/:id/event-images/:eventId/checkin
+  const vi = url.pathname.match(/^\/api\/projects\/([^/]+)\/venue-images(?:\/([^/]+)\/(venue|checkin))?$/);
+  if (vi) {
+    if (!ID_RE.test(vi[1])) return json({ error: 'not_found' }, 404);
+    if (vi[2] === undefined) {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      return json(await listImages(env.DB, vi[1]));
+    }
+    return handleImage(request, env, vi[1], 'venue', vi[2], vi[3]);
+  }
+  // 校園地圖（底圖）：/api/projects/:id/base-maps、/api/projects/:id/base-maps/:mapId
+  const bm = url.pathname.match(/^\/api\/projects\/([^/]+)\/base-maps(?:\/([^/]+))?$/);
+  if (bm) {
+    if (!ID_RE.test(bm[1])) return json({ error: 'not_found' }, 404);
+    if (bm[2] === undefined) {
+      if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+      return json({ maps: await listBaseMaps(env.DB, bm[1]) });
+    }
+    if (!ID_RE.test(bm[2])) return json({ error: 'not_found' }, 404);
+    return handleBaseMap(request, env, url, bm[1], bm[2]);
+  }
+  const ei = url.pathname.match(/^\/api\/projects\/([^/]+)\/event-images\/([^/]+)\/(checkin)$/);
+  if (ei) {
+    if (!ID_RE.test(ei[1])) return json({ error: 'not_found' }, 404);
+    return handleImage(request, env, ei[1], 'event', ei[2], ei[3]);
   }
 
   // 成績登錄（docs/results.md）：
@@ -275,6 +316,119 @@ async function handleDraws(request: Request, env: Env, id: string, undo: boolean
     return json({ ok: true, ...(await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes)) });
   }
   return json({ error: 'method_not_allowed' }, 405);
+}
+
+/** 網址裡的場地／賽程 id（已解碼）；不合法 = null */
+function ownerIdFromPath(raw: string): string | null {
+  try {
+    const id = decodeURIComponent(raw);
+    return id && id.length <= 64 && !/\p{Cc}/u.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+const OWNER_LABEL: Record<ImageOwner, string> = { venue: '場地', event: '賽程' };
+
+/**
+ * 一張場地地圖或賽程的檢錄處地圖：所有人都能看；上傳、刪除限管理者。
+ *   GET    → 圖片
+ *   PUT    → 上傳或取代（內容是圖片本身；JPEG、PNG、WebP，≤ 1.5 MB）；場地／賽程要已經存到雲端
+ *   DELETE → 刪除
+ */
+async function handleImage(request: Request, env: Env, id: string, owner: ImageOwner, rawOwnerId: string, kind: string): Promise<Response> {
+  const method = request.method;
+  const ownerId = ownerIdFromPath(rawOwnerId);
+  if (!ownerId) return json({ error: 'not_found' }, 404);
+
+  if (method === 'GET') {
+    const img = await readImage(env.DB, owner, id, ownerId, kind);
+    if (!img) return json({ error: 'not_found' }, 404);
+    return new Response(img.data, {
+      headers: {
+        'Content-Type': img.mime,
+        'Content-Length': String(img.data.byteLength),
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  if (method !== 'PUT' && method !== 'DELETE') return json({ error: 'method_not_allowed' }, 405);
+  if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+
+  if (method === 'DELETE') {
+    const deleted = await deleteImage(env.DB, owner, id, ownerId, kind);
+    return deleted ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+  }
+
+  const body = await readImageBody(request);
+  if (body instanceof Response) return body;
+  const { type, data } = body;
+  if (!(await ownerExists(env.DB, owner, id, ownerId))) {
+    return json({ error: `no_${owner}`, message: `找不到這個${OWNER_LABEL[owner]}，請等賽程存到雲端後再上傳地圖` }, 404);
+  }
+  const saved = await putImage(env.DB, owner, id, ownerId, kind, type, data);
+  const image = owner === 'venue' ? { venueId: ownerId, kind, ...saved } : { eventId: ownerId, kind, ...saved };
+  return json({ ok: true, image });
+}
+
+const MAP_NAME_MAX = 40;
+
+/** 讀圖片內容：檢查格式與大小；不合格時回傳錯誤回應 */
+async function readImageBody(request: Request): Promise<{ type: string; data: ArrayBuffer } | Response> {
+  const type = (request.headers.get('Content-Type') ?? '').split(';')[0].trim().toLowerCase();
+  if (!(PHOTO_TYPES as readonly string[]).includes(type)) {
+    return json({ error: 'bad_type', message: '地圖只接受 JPEG、PNG、WebP 圖片' }, 415);
+  }
+  const tooLarge = () => json({ error: 'too_large', message: '圖片太大（上限 1.5 MB）' }, 413);
+  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_PHOTO_BYTES) return tooLarge();
+  const data = await request.arrayBuffer();
+  if (data.byteLength > MAX_PHOTO_BYTES) return tooLarge();
+  if (data.byteLength === 0) return json({ error: 'empty', message: '沒有圖片內容' }, 400);
+  return { type, data };
+}
+
+/**
+ * 一張校園地圖（底圖）：所有人都能看；上傳、改名、刪除限管理者。
+ *   GET    → 圖片
+ *   PUT    ?name=… → 上傳或取代（內容是圖片本身）；沒帶 name 時保留原名稱（新的叫「校園地圖」）
+ *   PATCH  { name } → 改名稱
+ *   DELETE → 刪除（用到這張圖的圈會失效，畫面改用上傳的圖片或不顯示地圖）
+ */
+async function handleBaseMap(request: Request, env: Env, url: URL, id: string, mapId: string): Promise<Response> {
+  const method = request.method;
+  if (method === 'GET') {
+    const img = await readBaseMap(env.DB, id, mapId);
+    if (!img) return json({ error: 'not_found' }, 404);
+    return new Response(img.data, {
+      headers: {
+        'Content-Type': img.mime,
+        'Content-Length': String(img.data.byteLength),
+        'Cache-Control': 'public, max-age=300',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    });
+  }
+  if (method !== 'PUT' && method !== 'PATCH' && method !== 'DELETE') return json({ error: 'method_not_allowed' }, 405);
+  if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+  const badName = () => json({ error: 'invalid_payload', message: `地圖名稱需要 1～${MAP_NAME_MAX} 個字` }, 400);
+
+  if (method === 'DELETE') {
+    return (await deleteBaseMap(env.DB, id, mapId)) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+  }
+  if (method === 'PATCH') {
+    const body = await readJson(request);
+    if (!body.ok) return json({ error: 'bad_json' }, 400);
+    const name = (body.body as { name?: unknown } | null)?.name;
+    if (typeof name !== 'string' || !name.trim() || name.trim().length > MAP_NAME_MAX) return badName();
+    return (await renameBaseMap(env.DB, id, mapId, name.trim())) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+  }
+  const rawName = url.searchParams.get('name');
+  const name = rawName === null ? null : rawName.trim();
+  if (name !== null && (!name || name.length > MAP_NAME_MAX)) return badName();
+  const body = await readImageBody(request);
+  if (body instanceof Response) return body;
+  return json({ ok: true, map: await putBaseMap(env.DB, id, mapId, name, body.type, body.data) });
 }
 
 type ResultsRoute = 'record-password' | 'record-check' | 'results' | 'photos';

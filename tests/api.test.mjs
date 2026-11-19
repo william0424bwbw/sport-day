@@ -369,6 +369,163 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('成績：停用後紀錄組不能寫入', (await resApi(unit(U), 'PUT', body1, asRec)).status === 401);
   }
 
+  // ---- 檢錄地點：獨立欄位（不進 extra）、長度限制 ----
+  {
+    t.check('檢錄地點：場地、賽程讀回相同', back.venues[0].checkInPlace === '司令台左側' && back.events[0].checkInPlace === '穿堂前「集合區」',
+      JSON.stringify([back.venues[0], back.events[0]?.checkInPlace]));
+    const tooLongPlace = structuredClone(fixture);
+    tooLongPlace.venues[0].checkInPlace = '長'.repeat(41);
+    t.check('檢錄地點超過 40 字 → 400', (await put('t-checkin', tooLongPlace)).status === 400);
+    t.check('地圖上的圈：場地、賽程讀回相同（含圈裡的其他屬性）',
+      back.venues[0].mapMarker?.x === 0.25 && back.venues[0].checkInMarker?.note === '圈裡的其他屬性也保留' && back.events[0].checkInMarker?.r === 0.5,
+      JSON.stringify([back.venues[0], back.events[0]?.checkInMarker]));
+    for (const [label, bad] of [
+      ['x 超過 1', { mapId: 'm', x: 1.5, y: 0.5, r: 0.1 }],
+      ['半徑 0', { mapId: 'm', x: 0.5, y: 0.5, r: 0 }],
+      ['沒有 mapId', { x: 0.5, y: 0.5, r: 0.1 }],
+      ['不是物件', 'A1'],
+    ]) {
+      const badMarker = structuredClone(fixture);
+      badMarker.events[0].checkInMarker = bad;
+      t.check(`地圖上的圈不合法（${label}）→ 400`, (await put('t-checkin', badMarker)).status === 400);
+    }
+    const cleared = structuredClone(fixture);
+    delete cleared.venues[0].checkInPlace;
+    delete cleared.venues[0].mapMarker;
+    delete cleared.events[0].checkInMarker;
+    cleared.events[0].checkInPlace = '';
+    await put('t-checkin', cleared);
+    const c1 = await get('t-checkin');
+    t.check('檢錄地點、圈：拿掉後讀回沒有這個屬性、空字串讀回空字串',
+      !('checkInPlace' in c1.venues[0]) && !('mapMarker' in c1.venues[0]) && !('checkInMarker' in c1.events[0]) && c1.events[0].checkInPlace === '',
+      JSON.stringify([c1.venues[0], c1.events[0]?.checkInPlace]));
+  }
+
+  // ---- 場地地圖：所有人都能看；上傳、刪除限管理者 ----
+  {
+    const P = 't-venue-maps';
+    await put(P, fixture);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
+    const path = (venueId, kind) => `/api/projects/${P}/venue-images/${encodeURIComponent(venueId)}/${kind}`;
+    const upload = (venueId, kind, data, type, auth = token) => api(path(venueId, kind), {
+      method: 'PUT', headers: { 'Content-Type': type, ...(auth ? { Authorization: `Bearer ${auth}` } : {}) }, body: data,
+    });
+    const list = async () => (await (await api(`/api/projects/${P}/venue-images`)).json()).images;
+    t.check('地圖：一開始沒有', Array.isArray(await list()) && (await list()).length === 0);
+    t.check('地圖：沒帶密碼上傳 → 401', (await upload('A', 'venue', png, 'image/png', null)).status === 401);
+    t.check('地圖：錯誤密碼上傳 → 401', (await upload('A', 'venue', png, 'image/png', 'wrong')).status === 401);
+    t.check('地圖：不是圖片 → 415', (await upload('A', 'venue', png, 'text/html')).status === 415);
+    t.check('地圖：SVG 不接受 → 415', (await upload('A', 'venue', png, 'image/svg+xml')).status === 415);
+    t.check('地圖：太大 → 413', (await upload('A', 'venue', new Uint8Array(1_500_001), 'image/jpeg')).status === 413);
+    t.check('地圖：空的 → 400', (await upload('A', 'venue', new Uint8Array(0), 'image/png')).status === 400);
+    t.check('地圖：不存在的場地 → 404', (await upload('nope', 'venue', png, 'image/png')).status === 404);
+    t.check('地圖：種類不對 → 404', (await upload('A', 'other', png, 'image/png')).status === 404);
+    const up = await upload('A', 'venue', png, 'image/png');
+    const upBody = await up.json();
+    t.check('地圖：管理者上傳 → 200', up.ok && upBody.image?.venueId === 'A' && upBody.image?.kind === 'venue' && upBody.image?.size === png.length,
+      JSON.stringify(upBody));
+    const got = await api(path('A', 'venue'));
+    const bytes = new Uint8Array(await got.arrayBuffer());
+    t.check('地圖：一般人讀得到原內容', got.ok && got.headers.get('Content-Type') === 'image/png'
+      && bytes.length === png.length && bytes.every((b, i) => b === png[i]));
+    t.check('地圖：快取 5 分鐘、nosniff', got.headers.get('Cache-Control') === 'public, max-age=300'
+      && got.headers.get('X-Content-Type-Options') === 'nosniff');
+    t.check('地圖：還沒上傳的檢錄處地圖 → 404', (await api(path('A', 'checkin'))).status === 404);
+    await upload('A', 'checkin', png, 'image/jpeg');
+    const l1 = await list();
+    t.check('地圖：清單列出兩張（不含內容）', l1.length === 2 && l1.every((m) => m.venueId === 'A' && typeof m.updatedAt === 'number' && !('data' in m)),
+      JSON.stringify(l1));
+    // 取代
+    const png2 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9]);
+    await upload('A', 'venue', png2, 'image/webp');
+    const got2 = await api(path('A', 'venue'));
+    t.check('地圖：再上傳就取代', got2.headers.get('Content-Type') === 'image/webp' && (await got2.arrayBuffer()).byteLength === png2.length);
+    t.check('地圖：取代後清單仍是兩張', (await list()).length === 2);
+    // 存賽程不會清掉地圖
+    await put(P, fixture);
+    t.check('地圖：存賽程後地圖還在', (await list()).length === 2);
+    t.check('地圖：GET 清單以外的方法 → 405', (await api(`/api/projects/${P}/venue-images`, { method: 'POST' })).status === 405);
+    // 刪除
+    t.check('地圖：沒帶密碼刪除 → 401', (await api(path('A', 'checkin'), { method: 'DELETE' })).status === 401);
+    t.check('地圖：管理者刪除', (await api(path('A', 'checkin'), { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })).ok);
+    t.check('地圖：刪除後讀 → 404', (await api(path('A', 'checkin'))).status === 404);
+    t.check('地圖：刪除不存在的 → 404',
+      (await api(path('A', 'checkin'), { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })).status === 404);
+    t.check('地圖：其他專案看不到', (await (await api('/api/projects/t-fixture/venue-images')).json()).images.length === 0);
+
+    // 賽程的檢錄處地圖（覆蓋場地的）
+    const evPath = (eventId, kind = 'checkin') => `/api/projects/${P}/event-images/${encodeURIComponent(eventId)}/${kind}`;
+    const evUpload = (eventId, data, type, auth = token, kind) => api(evPath(eventId, kind), {
+      method: 'PUT', headers: { 'Content-Type': type, ...(auth ? { Authorization: `Bearer ${auth}` } : {}) }, body: data,
+    });
+    const full = async () => (await api(`/api/projects/${P}/venue-images`)).json();
+    t.check('賽程地圖：一開始清單是空的', Array.isArray((await full()).eventImages) && (await full()).eventImages.length === 0);
+    t.check('賽程地圖：沒帶密碼上傳 → 401', (await evUpload('ev-1', png, 'image/png', null)).status === 401);
+    t.check('賽程地圖：不是圖片 → 415', (await evUpload('ev-1', png, 'application/pdf')).status === 415);
+    t.check('賽程地圖：太大 → 413', (await evUpload('ev-1', new Uint8Array(1_500_001), 'image/png')).status === 413);
+    t.check('賽程地圖：不存在的賽程 → 404', (await evUpload('nope', png, 'image/png')).status === 404);
+    t.check('賽程地圖：只有 checkin 種類', (await evUpload('ev-1', png, 'image/png', token, 'venue')).status === 404);
+    const evUp = await evUpload('ev-1', png2, 'image/jpeg');
+    const evUpBody = await evUp.json();
+    t.check('賽程地圖：管理者上傳 → 200', evUp.ok && evUpBody.image?.eventId === 'ev-1' && evUpBody.image?.kind === 'checkin', JSON.stringify(evUpBody));
+    const evGot = await api(evPath('ev-1'));
+    t.check('賽程地圖：一般人讀得到、快取 5 分鐘、nosniff', evGot.ok && evGot.headers.get('Content-Type') === 'image/jpeg'
+      && (await evGot.arrayBuffer()).byteLength === png2.length && evGot.headers.get('Cache-Control') === 'public, max-age=300'
+      && evGot.headers.get('X-Content-Type-Options') === 'nosniff');
+    const f1 = await full();
+    t.check('賽程地圖：清單列出（不含內容）', f1.eventImages.length === 1 && f1.eventImages[0].eventId === 'ev-1' && !('data' in f1.eventImages[0]),
+      JSON.stringify(f1.eventImages));
+    // 存賽程時拿掉這個賽程：清單不列出，但圖片保留（從版本紀錄還原後再出現）
+    await put(P, { ...fixture, events: fixture.events.filter((e) => e.id !== 'ev-1') });
+    t.check('賽程地圖：賽程刪除後清單不列出', (await full()).eventImages.length === 0);
+    await put(P, fixture);
+    t.check('賽程地圖：賽程還原後又出現', (await full()).eventImages.length === 1);
+    t.check('賽程地圖：沒帶密碼刪除 → 401', (await api(evPath('ev-1'), { method: 'DELETE' })).status === 401);
+    t.check('賽程地圖：管理者刪除', (await api(evPath('ev-1'), { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } })).ok);
+    t.check('賽程地圖：刪除後讀 → 404', (await api(evPath('ev-1'))).status === 404);
+  }
+
+  // ---- 校園地圖（底圖）：所有人都能看；上傳、改名、刪除限管理者 ----
+  {
+    const P = 't-base-maps';
+    await put(P, fixture);
+    const auth = { Authorization: `Bearer ${token}` };
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 5, 6, 7, 0xff, 0xd9]);
+    const path = (mapId, q = '') => `/api/projects/${P}/base-maps/${mapId}${q}`;
+    const up = (mapId, data, type, q = '', headers = auth) => api(path(mapId, q), { method: 'PUT', headers: { 'Content-Type': type, ...headers }, body: data });
+    const maps = async () => (await (await api(`/api/projects/${P}/base-maps`)).json()).maps;
+    t.check('校園地圖：一開始沒有', (await maps()).length === 0);
+    t.check('校園地圖：沒帶密碼上傳 → 401', (await up('map-1', jpeg, 'image/jpeg', '', {})).status === 401);
+    t.check('校園地圖：不是圖片 → 415', (await up('map-1', jpeg, 'text/plain')).status === 415);
+    t.check('校園地圖：太大 → 413', (await up('map-1', new Uint8Array(1_500_001), 'image/jpeg')).status === 413);
+    t.check('校園地圖：名稱太長 → 400', (await up('map-1', jpeg, 'image/jpeg', `?name=${'長'.repeat(41)}`)).status === 400);
+    t.check('校園地圖：不合法的 id → 404', (await up('bad%20id', jpeg, 'image/jpeg')).status === 404);
+    const u1 = await up('map-1', jpeg, 'image/jpeg', `?name=${encodeURIComponent('全校配置圖')}`);
+    const u1Body = await u1.json();
+    t.check('校園地圖：管理者上傳 → 200', u1.ok && u1Body.map?.id === 'map-1' && u1Body.map?.name === '全校配置圖', JSON.stringify(u1Body));
+    const got = await api(path('map-1'));
+    t.check('校園地圖：一般人讀得到、快取 5 分鐘、nosniff', got.ok && got.headers.get('Content-Type') === 'image/jpeg'
+      && (await got.arrayBuffer()).byteLength === jpeg.length && got.headers.get('Cache-Control') === 'public, max-age=300'
+      && got.headers.get('X-Content-Type-Options') === 'nosniff');
+    // 更換圖片：沒帶 name 時保留名稱，id 不變
+    await up('map-1', new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]), 'image/png');
+    const m1 = await maps();
+    t.check('校園地圖：更換圖片保留名稱與 id', m1.length === 1 && m1[0].id === 'map-1' && m1[0].name === '全校配置圖' && m1[0].size === 5,
+      JSON.stringify(m1));
+    const patch = (body, headers = auth) => api(path('map-1'), { method: 'PATCH', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    t.check('校園地圖：沒帶密碼改名 → 401', (await patch({ name: '操場' }, {})).status === 401);
+    t.check('校園地圖：空白名稱 → 400', (await patch({ name: '  ' })).status === 400);
+    t.check('校園地圖：改名', (await patch({ name: '操場' })).ok && (await maps())[0].name === '操場');
+    const listAll = await (await api(`/api/projects/${P}/venue-images`)).json();
+    t.check('校園地圖：也列在地圖清單裡', listAll.baseMaps?.length === 1 && listAll.baseMaps[0].id === 'map-1', JSON.stringify(listAll));
+    t.check('校園地圖：其他專案看不到', (await (await api('/api/projects/t-fixture/base-maps')).json()).maps.length === 0);
+    t.check('校園地圖：清單只能 GET', (await api(`/api/projects/${P}/base-maps`, { method: 'POST', headers: auth })).status === 405);
+    t.check('校園地圖：沒帶密碼刪除 → 401', (await api(path('map-1'), { method: 'DELETE' })).status === 401);
+    t.check('校園地圖：管理者刪除', (await api(path('map-1'), { method: 'DELETE', headers: auth })).ok);
+    t.check('校園地圖：刪除後讀 → 404', (await api(path('map-1'))).status === 404);
+    t.check('校園地圖：賽程的圈不受影響', (await get(P)).venues[0].mapMarker?.mapId === 'map-fixture');
+  }
+
   // 選用：用正式資料快照做來回測試（不進版控）
   if (snapshotFile) {
     const snap = JSON.parse(readFileSync(snapshotFile, 'utf8'));

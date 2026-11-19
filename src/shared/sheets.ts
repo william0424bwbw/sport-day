@@ -29,6 +29,7 @@ import { compareEntries, RELAY_ITEM, type RosterEntry } from './roster';
 import { checkInStart } from './schedule';
 import { formatRange, minToTime } from './time';
 import type { Day, ScheduleEvent, Venue } from './types';
+import { checkInPlaceOf } from './venueInfo';
 
 /** 產生表格需要的資料 */
 export interface SheetInput {
@@ -151,6 +152,8 @@ export interface EventInfo {
   time: string;
   /** 檢錄開始時間（沒有提早檢錄時 null） */
   checkIn: string | null;
+  /** 檢錄地點（沒有 = 空字串；見 shared/venueInfo.ts） */
+  checkInPlace: string;
   venue: string;
 }
 
@@ -162,6 +165,7 @@ function eventInfo(ev: ScheduleEvent, days: Day[], venues: Venue[]): EventInfo {
     day: days.find((d) => d.id === ev.dateId)?.label ?? '',
     time: formatRange(ev.startMin, ev.endMin),
     checkIn: (ev.checkInOffsetMin || 0) > 0 ? minToTime(checkInStart(ev)) : null,
+    checkInPlace: checkInPlaceOf(ev, venues),
     venue: (ev.venueIds || []).map((id) => venues.find((v) => v.id === id)?.name ?? id).join('、'),
   };
 }
