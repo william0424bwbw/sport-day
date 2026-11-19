@@ -46,7 +46,8 @@ export function DesktopHeader() {
 
   return (
     <header className="bg-white border-b border-slate-200 px-4 py-1.5 flex flex-nowrap items-center justify-between gap-2 shrink-0 z-30 shadow-sm">
-      {/* 標題區：圖示、活動名稱（寬螢幕 ≥1280px 才顯示，太長截斷；窄的只留給螢幕報讀）、同步狀態 */}
+      {/* 標題區：圖示、活動名稱（寬螢幕 ≥1280px 才顯示，太長截斷；窄的只留給螢幕報讀）、同步狀態。
+          工具按鈕（雲端同步、管理場地、細流表、自訂匯出）在 1536px 以下只顯示圖示，讓出空間給活動名稱 */}
       <div className="flex items-center gap-2 min-w-0 flex-1" data-testid="desktop-title">
         <div
           className="size-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0"
@@ -59,7 +60,7 @@ export function DesktopHeader() {
           className={cn(
             'sr-only',
             meetName &&
-              'xl:not-sr-only xl:max-w-[18rem] xl:truncate xl:text-sm xl:font-bold xl:text-slate-800',
+              'xl:not-sr-only xl:max-w-[22rem] xl:truncate xl:text-sm xl:font-bold xl:text-slate-800',
           )}
           title={title}
           data-testid="app-title"
@@ -125,7 +126,7 @@ export function DesktopHeader() {
           className={cn(toolBtn, 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200')}
         >
           <Cloud className="size-3.5" />
-          <span className="hidden xl:inline">雲端同步</span>
+          <span className="hidden 2xl:inline">雲端同步</span>
         </button>
         {canEdit && (
           <button
@@ -160,7 +161,7 @@ export function DesktopHeader() {
             className={cn(toolBtn, 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200')}
           >
             <MapPin className="size-3.5" />
-            <span className="hidden xl:inline">管理場地</span>
+            <span className="hidden 2xl:inline">管理場地</span>
           </button>
         )}
         {show.rundown && (
@@ -172,7 +173,7 @@ export function DesktopHeader() {
             className={cn(toolBtn, 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200')}
           >
             <FileSpreadsheet className="size-3.5" />
-            <span className="hidden xl:inline">輸出細流表</span>
+            <span className="hidden 2xl:inline">輸出細流表</span>
           </button>
         )}
         {canEdit && (
@@ -184,7 +185,7 @@ export function DesktopHeader() {
             className={cn(toolBtn, 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border-emerald-200')}
           >
             <Table className="size-3.5" />
-            <span className="hidden xl:inline">自訂匯出</span>
+            <span className="hidden 2xl:inline">自訂匯出</span>
           </button>
         )}
         <button
