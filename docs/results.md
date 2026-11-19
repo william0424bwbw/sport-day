@@ -32,7 +32,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 ## 權限
 
 - **管理者**：`Authorization: Bearer <ADMIN_TOKEN>`（現有）。
-- **紀錄組**：`X-Record-Password: <密碼>`。管理者在「競賽資料 → 成績」設定（可換、可停用）。伺服器存 SHA-256(`{projectId}:{密碼}`) 的 hex 在 `project_secrets`（name = `record_password`），比對用固定時間比較。
+- **紀錄組**：`X-Record-Password: <密碼>`。管理者在後台「設定」設定（可換、可停用）。伺服器存 SHA-256(`{projectId}:{密碼}`) 的 hex 在 `project_secrets`（name = `record_password`），比對用固定時間比較。
 - 紀錄組**只能寫成績和照片**；已公布的單位只有管理者能改（改了留 log）。
 - 紀錄組讀名單時拿全名（和管理者一樣，不遮名），但讀不到匯入紀錄。
 
@@ -63,6 +63,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 
 ## 畫面
 
-- `/record`：紀錄組獨立頁面（不放在底部分頁），輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
-- 「競賽資料 → 成績」（管理者）：設定紀錄組密碼、看各單位狀態與照片、按「公布」。
+- 後台 `/admin`（`src/web/features/admin/`）：管理者看全部區塊（班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定）；紀錄組密碼只看「成績登錄」。舊網址 `/record?unit=…` 會轉到 `/admin/record?unit=…`。
+- 後台「成績登錄」（`/admin/record`）：紀錄組輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
+- 後台「成績公布・頒獎」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；紀錄組密碼在後台「設定」。
 - 之後（③b、④）：成績記錄表列印、頒獎名單、成績公告、總錦標。

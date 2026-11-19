@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, PROJECT_ID, seedProject } from './helpers';
 
-// 成績登錄：管理者設定紀錄組密碼 → 紀錄組在 /record 登入、照道次輸入 60M 預賽成績（自動排名、同分、晉級）→ 儲存
+// 成績登錄：管理者設定紀錄組密碼 → 紀錄組在後台「成績登錄」登入、照道次輸入 60M 預賽成績（自動排名、同分、晉級）→ 儲存
 // → 管理者公布 → 紀錄組只能看。姓名都是假的。
 
 const UNIT = '6-60M-男-heat';
@@ -55,38 +55,40 @@ test.beforeEach(async ({ page }) => {
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: null } })).ok()).toBe(true);
 });
 
-/** 用管理者身分打開競賽資料 → 成績 */
-async function openResultsAdmin(page: Page, mobile: boolean) {
-  await page.goto(mobile ? '/settings?role=admin' : '/?role=admin');
+/**
+ * 用管理者身分打開後台的某個區塊。
+ * 不用 openAsAdmin（addInitScript 每次換頁都會再寫入密碼），之後才能拿掉密碼、改用紀錄組身分。
+ */
+async function openAdminSection(page: Page, section: 'awards' | 'settings') {
+  await page.goto(`/admin/${section}?role=admin`);
   await page.evaluate((t) => localStorage.setItem('sport-day:v1:adminToken', t), ADMIN_TOKEN);
   await page.reload();
-  if (mobile) await page.getByRole('button', { name: /競賽資料/ }).click();
-  else {
-    await expect(page.getByTestId('day-title')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: '競賽資料', exact: true }).click();
-  }
-  const panel = page.getByTestId('competition-panel');
-  await panel.getByRole('radio', { name: '成績' }).click();
-  const results = panel.getByTestId('results-admin');
+  const app = page.getByTestId('admin-app');
+  await expect(app.getByTestId('admin-section-title')).toBeVisible({ timeout: 15_000 });
+  await expect(app).toHaveAttribute('data-section', section);
+  return app;
+}
+
+async function openResultsAdmin(page: Page) {
+  const results = (await openAdminSection(page, 'awards')).getByTestId('results-admin');
   await expect(results).toBeVisible();
   return results;
 }
 
-test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布後紀錄組只能看', async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name === 'mobile';
-
-  // 1. 管理者設定紀錄組密碼
-  let results = await openResultsAdmin(page, mobile);
-  const card = results.getByTestId('record-password-card');
+test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布後紀錄組只能看', async ({ page }) => {
+  // 1. 管理者在後台「設定」設定紀錄組密碼
+  const settings = await openAdminSection(page, 'settings');
+  const card = settings.getByTestId('record-password-card');
   await expect(card.getByTestId('record-password-status')).toHaveText('未設定');
   await card.getByLabel('紀錄組密碼').fill(RECORD_PASSWORD);
   await card.getByRole('button', { name: '儲存', exact: true }).click();
   await expect(card.getByTestId('record-password-status')).toContainText('已設定');
-  await expect(card.getByTestId('record-url')).toContainText('/record?project=');
+  await expect(card.getByTestId('record-url')).toContainText('/admin/record?project=');
 
-  // 2. 紀錄組（這台裝置沒有管理者密碼）登入
+  // 2. 紀錄組（這台裝置沒有管理者密碼）打開舊網址 /record → 轉到後台「成績登錄」登入
   await page.evaluate(() => localStorage.removeItem('sport-day:v1:adminToken'));
   await page.goto('/record');
+  await expect(page).toHaveURL(/\/admin\/record$/);
   const login = page.getByTestId('record-login');
   await expect(login).toContainText('紀錄組登入');
   await login.getByLabel('紀錄組密碼').fill('wrong-pass');
@@ -167,7 +169,7 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   expect(unit.rows[5].status).toBe('DNS');
 
   // 4. 管理者公布
-  results = await openResultsAdmin(page, mobile);
+  const results = await openResultsAdmin(page);
   const adminUnit = results.locator(`[data-unit-id="${UNIT}"]`);
   await expect(adminUnit.getByTestId('unit-status')).toHaveText('輸入中（6/6 有成績）');
   await adminUnit.getByRole('button', { name: '公布', exact: true }).click();

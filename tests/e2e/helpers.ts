@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 // 端對端測試共用工具
 export const ADMIN_TOKEN = 'e2e-admin-token';
@@ -33,4 +33,23 @@ export async function openAsAdmin(page: Page, path = '/') {
     localStorage.setItem('sport-day:v1:adminToken', token);
   }, ADMIN_TOKEN);
   await page.goto(`${path}${path.includes('?') ? '&' : '?'}role=admin`);
+}
+
+/** 後台的區塊（網址 /admin/<區塊>） */
+export type AdminSection = 'classes' | 'roster' | 'draw' | 'record' | 'awards' | 'tables' | 'settings';
+
+/** 以管理者身分直接打開後台的某個區塊（query 例如 '?unit=…'），回傳後台頁面 */
+export async function openAdmin(page: Page, section: AdminSection = 'classes', query = '') {
+  await openAsAdmin(page, `/admin/${section}${query}`);
+  const app = page.getByTestId('admin-app');
+  await expect(app).toHaveAttribute('data-section', section, { timeout: 15_000 });
+  // 成績登錄打開項目時不顯示區塊標題（編輯畫面有自己的標題）
+  await expect(app.getByTestId('admin-section-title').or(app.getByTestId('unit-editor'))).toBeVisible({ timeout: 15_000 });
+  return app;
+}
+
+/** 在後台選單切換區塊 */
+export async function gotoAdminSection(page: Page, label: string) {
+  await page.getByTestId('admin-nav').getByRole('link', { name: label, exact: true }).click();
+  await expect(page.getByTestId('admin-section-title')).toHaveText(label);
 }

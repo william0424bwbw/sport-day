@@ -1,124 +1,22 @@
-// /record：紀錄組的成績登錄頁（不放在底部分頁；手機、電腦都能用）。
-// 輸入紀錄組密碼一次後記在這台裝置；管理者（已輸入管理者密碼）可以直接進來。
-// 選年級 → 項目清單（未登錄／輸入中／已公布）→ 照紙本輸入成績、拍照上傳 → 儲存。
-import { Camera, ChevronRight, ClipboardList, LogOut, RefreshCw } from 'lucide-react';
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+// 後台「成績登錄」：選年級 → 項目清單（未登錄／輸入中／已公布）→ 照紙本輸入成績、拍照上傳 → 儲存。
+// 網址 /admin/record?unit=<項目> 直接打開這個項目（舊的 /record?unit= 會轉到這裡）。
+// 管理者、紀錄組都能用；身分由 recordAuth() 決定（管理者優先）。
+import { Camera, ChevronRight, RefreshCw } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { GRADES } from '@shared/competition';
 import type { UnitDef } from '@shared/results';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
-import { recordAuth, useRecordSession, useResults } from '../../stores/results';
+import { recordAuth, useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
-import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
-import { toast } from '../../ui/Toast';
 import { unitProgress, useUnitDefs } from './resultData';
 import { ProgressChip } from './ResultBits';
 import { UnitEditor } from './UnitEditor';
 
-export function RecordApp() {
-  const projectId = useSession((s) => s.projectId);
-  const adminVerified = useSession((s) => s.sync.adminVerified && Boolean(s.adminToken));
-  const adminToken = useSession((s) => s.adminToken);
-  const record = useRecordSession();
-  const isAdmin = adminVerified;
-  const signedIn = isAdmin || record.verified;
-
-  useEffect(() => {
-    void useRecordSession.getState().restore();
-  }, [projectId]);
-
-  useEffect(() => {
-    document.title = '成績登錄（紀錄組）';
-  }, []);
-
-  const logout = () => {
-    record.logout();
-    if (isAdmin) toast('已登出紀錄組；這台裝置有管理者密碼，仍可以登錄成績（到「設定」清除管理者密碼）');
-  };
-
-  return (
-    <div className="min-h-dvh bg-slate-50" data-testid="record-app">
-      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-safe backdrop-blur">
-        <div className="mx-auto flex min-h-14 max-w-5xl items-center gap-2 px-4 py-1.5">
-          <ClipboardList className="size-5 shrink-0 text-blue-600" aria-hidden />
-          <h1 className="min-w-0 flex-1 truncate text-base font-bold text-slate-900">成績登錄（紀錄組）</h1>
-          {signedIn && (
-            <>
-              {isAdmin && <span className="hidden rounded-full bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700 sm:inline">管理者</span>}
-              {record.verified && (
-                <Button size="md" variant="ghost" icon={<LogOut className="size-4" />} onClick={logout} className="px-2">
-                  登出
-                </Button>
-              )}
-            </>
-          )}
-        </div>
-      </header>
-      <main className="mx-auto w-full max-w-5xl px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))]">
-        {signedIn ? (
-          <RecordWorkspace key={`${projectId}-${isAdmin ? adminToken : record.password}`} isAdmin={isAdmin} />
-        ) : (
-          <LoginCard checking={record.checking} />
-        )}
-      </main>
-    </div>
-  );
-}
-
-function LoginCard({ checking }: { checking: boolean }) {
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!password.trim()) return;
-    setBusy(true);
-    setError(null);
-    try {
-      const ok = await useRecordSession.getState().login(password);
-      if (!ok) setError('密碼不對，或管理者還沒有設定紀錄組密碼');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '無法確認密碼');
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="mx-auto mt-6 max-w-sm space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" data-testid="record-login">
-      <div className="space-y-1">
-        <h2 className="text-lg font-bold text-slate-900">紀錄組登入</h2>
-        <p className="text-sm leading-relaxed text-slate-600">請輸入管理者給的「紀錄組密碼」。輸入一次後，這台裝置會記住。</p>
-      </div>
-      <label className="block">
-        <span className="mb-1 block text-sm font-semibold text-slate-700">紀錄組密碼</span>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          autoComplete="current-password"
-          autoFocus
-          className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-        />
-      </label>
-      {error && (
-        <p className="text-sm font-semibold text-rose-700" role="alert">
-          {error}
-        </p>
-      )}
-      <Button type="submit" variant="primary" block disabled={busy || checking || !password.trim()}>
-        {busy || checking ? '確認中…' : '登入'}
-      </Button>
-      <p className="text-xs leading-relaxed text-slate-500">已在這台裝置輸入管理者密碼的話，會自動進入，不用另外輸入。</p>
-    </form>
-  );
-}
-
-function RecordWorkspace({ isAdmin }: { isAdmin: boolean }) {
+export function RecordWorkspace({ isAdmin }: { isAdmin: boolean }) {
   const auth = recordAuth();
   const loaded = useProject((s) => s.loaded);
   const results = useResults();

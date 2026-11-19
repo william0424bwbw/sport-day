@@ -1,4 +1,4 @@
-// 成績記錄表、頒獎名單的列印面板（紀錄組 /record、管理者「競賽資料 → 成績」）：選項 → A4 預覽 → 列印／另存 PDF。
+// 成績記錄表、頒獎名單的列印面板（後台「成績登錄」「成績公布・頒獎」）：選項 → A4 預覽 → 列印／另存 PDF。
 // 列印時只印 #print-root（見 index.css 的 @media print）；成績記錄表一個項目一張（break-after-page）。
 import { Printer, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';

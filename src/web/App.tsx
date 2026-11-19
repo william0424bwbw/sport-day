@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { useLocation } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
-import { RecordApp } from './features/results/RecordApp';
+import { AdminApp } from './features/admin/AdminApp';
 import { useAutoAudiences } from './hooks/useAutoAudiences';
 import { useIsDesktop } from './hooks/useIsDesktop';
 import { DesktopApp } from './layouts/DesktopApp';
@@ -9,16 +9,31 @@ import { MobileApp } from './layouts/MobileApp';
 import { startSync } from './services/sync';
 import { ToastViewport } from './ui/Toast';
 
-/** 依螢幕寬度切換排版；兩種排版功能相同（docs/mobile-ux.md）。/record 是紀錄組的成績登錄頁（手機、電腦同一個畫面） */
+const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
+
+/**
+ * 依螢幕寬度切換排版；兩種排版功能相同（docs/mobile-ux.md）。
+ * /admin 是後台（競賽組、紀錄組；手機、電腦同一個頁面，見 features/admin/AdminApp.tsx）。
+ * 舊的成績登錄網址 /record?unit=… 轉到後台的「成績登錄」。
+ */
 export function App() {
   const isDesktop = useIsDesktop();
-  const { pathname } = useLocation();
-  const onRecord = pathname === '/record' || pathname.startsWith('/record/');
+  const { pathname, search } = useLocation();
   useEffect(() => startSync(), []);
   useAutoAudiences();
+  let page;
+  if (under(pathname, '/record')) page = <Navigate to={`/admin/record${search}`} replace />;
+  else if (under(pathname, '/admin'))
+    page = (
+      <Routes>
+        <Route path="/admin/:section?" element={<AdminApp />} />
+        <Route path="*" element={<Navigate to={`/admin${search}`} replace />} />
+      </Routes>
+    );
+  else page = isDesktop ? <DesktopApp /> : <MobileApp />;
   return (
     <>
-      {onRecord ? <RecordApp /> : isDesktop ? <DesktopApp /> : <MobileApp />}
+      {page}
       <ToastViewport />
       <UpdatePrompt />
     </>

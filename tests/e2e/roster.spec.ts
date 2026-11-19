@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixture, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
+import { fixture, openAdmin, PROJECT_ID, seedProject } from './helpers';
 
 // 選手名單匯入（管理者）：貼上表單回覆 → 預覽 → 匯入；名單陸續到齊時重新匯入只更新有交的班；復原；遮名。姓名都是假的。
 
@@ -17,18 +17,9 @@ const SECOND = tsv([
   ['2026/11/12', '高年級', '603', '周四', '', '', '', 'c@example.com'],
 ]);
 
-async function openRoster(page: import('@playwright/test').Page, mobile: boolean) {
-  if (mobile) {
-    await openAsAdmin(page, '/settings');
-    await page.getByRole('button', { name: /競賽資料/ }).click();
-  } else {
-    await openAsAdmin(page);
-    await expect(page.getByTestId('day-title')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: '競賽資料', exact: true }).click();
-  }
-  const panel = page.getByTestId('competition-panel');
-  await panel.getByRole('radio', { name: '選手名單' }).click();
-  const roster = panel.getByTestId('roster-import');
+async function openRoster(page: import('@playwright/test').Page) {
+  const app = await openAdmin(page, 'roster');
+  const roster = app.getByTestId('roster-import');
   await expect(roster).toBeVisible();
   await roster.getByRole('radio', { name: '貼上' }).click();
   return roster;
@@ -44,8 +35,7 @@ async function pasteAndImport(page: import('@playwright/test').Page, roster: imp
   await expect(preview).toHaveCount(0);
 }
 
-test('匯入名單、重新匯入只更新有交的班、復原、遮名', async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name === 'mobile';
+test('匯入名單、重新匯入只更新有交的班、復原、遮名', async ({ page }) => {
   await seedProject(page, { ...fixture(), settings: { classCounts: { 6: 4 } } });
   // 清掉其他測試留下的名單（全部班級）
   const left = (await (await page.request.get(`/api/projects/${PROJECT_ID}/roster`)).json()) as { entries: { classCode: string }[] };
@@ -53,7 +43,7 @@ test('匯入名單、重新匯入只更新有交的班、復原、遮名', async
     headers: { Authorization: 'Bearer e2e-admin-token', 'Content-Type': 'application/json' },
     data: { classes: [...new Set(['601', '602', '603', '604', ...left.entries.map((e) => e.classCode)])], entries: [] },
   });
-  const roster = await openRoster(page, mobile);
+  const roster = await openRoster(page);
   const status = roster.getByTestId('roster-status');
 
   await pasteAndImport(page, roster, FIRST);

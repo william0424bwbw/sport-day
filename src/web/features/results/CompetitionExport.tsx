@@ -147,6 +147,6 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
 
 function emptyHint(kind: CompetitionTableId): string {
   if (kind === 'checkIn') return '這個範圍沒有可以對到選手名單的賽程（賽程標題要寫項目，例如「六年級 60M 預賽」）。';
-  if (kind === 'awards') return '還沒有決賽項目：先到「競賽資料 → 選手名單」匯入名單。';
-  return '還沒有選手名單：先到「競賽資料 → 選手名單」匯入。';
+  if (kind === 'awards') return '還沒有決賽項目：先到後台「選手名單」匯入名單。';
+  return '還沒有選手名單：先到後台「選手名單」匯入。';
 }

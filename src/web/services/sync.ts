@@ -350,9 +350,10 @@ function verifyAdmin(announce: boolean): Promise<void> {
   verifyPromise = (async () => {
     if (!token) {
       verifyReached = true;
-      setSync({ adminVerified: false });
+      setSync({ adminVerified: false, adminChecking: false });
       return;
     }
+    setSync({ adminChecking: true });
     let ok = false;
     let reached = true;
     try {
@@ -362,7 +363,7 @@ function verifyAdmin(announce: boolean): Promise<void> {
     }
     if (seq !== verifySeq) return; // 期間密碼又改了
     verifyReached = reached;
-    setSync({ adminVerified: ok });
+    setSync({ adminVerified: ok, adminChecking: false });
     if (announce && reached) toast(ok ? MSG.tokenOk : MSG.tokenWrong, ok ? 'success' : 'error');
     if (ok) current?.onAdminVerified();
   })();

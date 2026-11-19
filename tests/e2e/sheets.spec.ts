@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
 
 // 競賽表格：成績記錄表（60M 依組道、跳遠依編號）、頒獎名單（已公布的名次＋還沒公布的提醒）、
 // 自訂匯出「各班參賽名單」CSV。姓名都是假的。
@@ -61,7 +61,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test('成績記錄表：60M 預賽依組道列出姓名，跳遠依編號', async ({ page }) => {
-  await openAsAdmin(page, `/record?unit=${encodeURIComponent('6-60M-男-heat')}`);
+  await openAdmin(page, 'record', `?unit=${encodeURIComponent('6-60M-男-heat')}`);
   const editor = page.getByTestId('unit-editor');
   await expect(editor.getByTestId('unit-title')).toHaveText('六男 60M 預賽', { timeout: 15_000 });
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
@@ -83,7 +83,7 @@ test('成績記錄表：60M 預賽依組道列出姓名，跳遠依編號', asyn
   await expect(sheet.getByTestId('sign-footer')).toContainText('大會章');
 
   // 跳遠：依編號（一班 2 名額：601 第 1 位 = 1 號、602 第 2 位 = 4 號），有三次試跳欄
-  await page.goto(`/record?unit=${encodeURIComponent('6-跳遠-女-final')}`);
+  await page.goto(`/admin/record?unit=${encodeURIComponent('6-跳遠-女-final')}`);
   await expect(editor.getByTestId('unit-title')).toHaveText('六女 跳遠');
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const jump = editor.getByTestId('record-sheet');
@@ -95,25 +95,14 @@ test('成績記錄表：60M 預賽依組道列出姓名，跳遠依編號', asyn
   await expect(jump.getByTestId('record-sheet-meta')).toContainText('B 跳高/壘球');
 });
 
-test('頒獎名單：列出已公布的決賽名次，沒公布的標「成績還沒公布」', async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name === 'mobile';
+test('頒獎名單：列出已公布的決賽名次，沒公布的標「成績還沒公布」', async ({ page }) => {
   // 60M 決賽：存成績並公布（602 第 1、601 第 2、603 第 3）
   const fin = encodeURIComponent('6-60M-男-final');
   const rows = [row('601-60M-男-1', '601', '8.40', 1), row('602-60M-男-1', '602', '8.10', 2), row('603-60M-男-1', '603', '8.90', 3)];
   expect((await page.request.put(api(`/results/${fin}`), { headers: admin, data: { rows } })).ok()).toBe(true);
   expect((await page.request.post(api(`/results/${fin}/publish`), { headers: admin, data: { published: true } })).ok()).toBe(true);
 
-  if (mobile) {
-    await openAsAdmin(page, '/settings');
-    await page.getByRole('button', { name: /競賽資料/ }).click();
-  } else {
-    await openAsAdmin(page);
-    await expect(page.getByTestId('day-title')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: '競賽資料', exact: true }).click();
-  }
-  const panel = page.getByTestId('competition-panel');
-  await panel.getByRole('radio', { name: '成績' }).click();
-  const results = panel.getByTestId('results-admin');
+  const results = (await openAdmin(page, 'awards')).getByTestId('results-admin');
   await results.getByRole('button', { name: '頒獎名單' }).click();
   const print = results.getByTestId('award-print');
   const batches = print.getByTestId('award-batch');
@@ -196,19 +185,8 @@ test('自訂匯出：各班參賽名單（CSV 有姓名）、檢錄名單', asyn
   await expect(panel.getByTestId('export-count')).toContainText('共 2 筆');
 });
 
-test('頒獎梯次：在「成績」改決賽項目的頒獎梯次，頒獎名單跟著換', async ({ page }, testInfo) => {
-  const mobile = testInfo.project.name === 'mobile';
-  if (mobile) {
-    await openAsAdmin(page, '/settings');
-    await page.getByRole('button', { name: /競賽資料/ }).click();
-  } else {
-    await openAsAdmin(page);
-    await expect(page.getByTestId('day-title')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: '競賽資料', exact: true }).click();
-  }
-  const panel = page.getByTestId('competition-panel');
-  await panel.getByRole('radio', { name: '成績' }).click();
-  const results = panel.getByTestId('results-admin');
+test('頒獎梯次：在「成績公布・頒獎」改決賽項目的頒獎梯次，頒獎名單跟著換', async ({ page }) => {
+  const results = (await openAdmin(page, 'awards')).getByTestId('results-admin');
   const unitRow = (id: string) => results.locator(`[data-testid="admin-unit"][data-unit-id="${id}"]`);
   const jumpSelect = unitRow('6-跳遠-女-final').getByTestId('award-slot-select');
   const finalSelect = unitRow('6-60M-男-final').getByTestId('award-slot-select');

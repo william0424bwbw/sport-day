@@ -69,6 +69,7 @@ export const INITIAL_SYNC: SyncStatus = {
   pending: false,
   updatedAt: null,
   adminVerified: false,
+  adminChecking: false,
   online: null,
   error: null,
 };
@@ -80,7 +81,8 @@ export const useSession = create<SessionStore>((set) => ({
   currentDayId: null,
   selectedEventId: null,
   filter: EMPTY_FILTER,
-  sync: INITIAL_SYNC,
+  // 有記住的管理者密碼：啟動同步後會先確認，這段期間算「確認中」
+  sync: { ...INITIAL_SYNC, adminChecking: Boolean(readString(KEYS.adminToken)) },
   setRole: (role) => set({ role }),
   setAdminToken: (token) => set({ adminToken: token.trim() }),
   setProjectId: (id) => {

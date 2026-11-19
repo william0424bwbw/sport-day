@@ -19,6 +19,8 @@ export interface SyncStatus {
   updatedAt: number | null;
   /** 管理者密碼已通過驗證 */
   adminVerified: boolean;
+  /** 正在確認管理者密碼（還不知道對不對） */
+  adminChecking: boolean;
   /** 線上人數（Durable Object 推送） */
   online: number | null;
   /** 最近一次錯誤訊息（中文） */

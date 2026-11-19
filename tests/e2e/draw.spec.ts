@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject } from './helpers';
 
 // 抽籤分組（管理者）：照紙本輸入「組-道」→ 自動檢查 → 儲存 → 年級賽程選班級後，選手旁邊出現第幾組第幾道。姓名都是假的。
 
@@ -33,25 +33,16 @@ test.beforeEach(async ({ page }) => {
   expect((await page.request.put(`/api/projects/${PROJECT_ID}/draws`, { headers: auth, data: { grade: 6, codes: {} } })).ok()).toBe(true);
 });
 
-async function openDraw(page: Page, mobile: boolean) {
-  if (mobile) {
-    await openAsAdmin(page, '/settings');
-    await page.getByRole('button', { name: /競賽資料/ }).click();
-  } else {
-    await openAsAdmin(page);
-    await expect(page.getByTestId('day-title')).toBeVisible({ timeout: 15_000 });
-    await page.getByRole('button', { name: '競賽資料', exact: true }).click();
-  }
-  const panel = page.getByTestId('competition-panel');
-  await panel.getByRole('radio', { name: '抽籤分組' }).click();
-  const editor = panel.getByTestId('draw-editor');
+async function openDraw(page: Page) {
+  const app = await openAdmin(page, 'draw');
+  const editor = app.getByTestId('draw-editor');
   await expect(editor).toBeVisible();
   return editor;
 }
 
 test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道次', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'mobile';
-  const editor = await openDraw(page, mobile);
+  const editor = await openDraw(page);
   await editor.getByRole('button', { name: '六年級', exact: true }).click();
 
   // 依名單列出：60M 男女各兩塊、4×100 接力男女、大隊接力
@@ -106,7 +97,7 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
 test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數，檢錄名單、老師畫面看得到', async ({ page }, testInfo) => {
   test.setTimeout(90_000); // 輸入、檢錄預覽、老師畫面三段，比一般測試長
   const mobile = testInfo.project.name === 'mobile';
-  const editor = await openDraw(page, mobile);
+  const editor = await openDraw(page);
   await editor.getByRole('button', { name: '六年級', exact: true }).click();
   const block = editor.getByRole('region', { name: '六年級 大隊接力' });
   await block.getByTestId('bigrelay-count').fill('16');

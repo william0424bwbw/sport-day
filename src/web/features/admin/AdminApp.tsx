@@ -1,0 +1,258 @@
+// 後台（/admin/<區塊>）：競賽組、紀錄組用的獨立頁面，不放在前台的底部分頁。
+// 區塊：班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定（見 sections.ts）。
+// 管理者（管理者密碼已確認）看全部；紀錄組（紀錄組密碼）只看「成績登錄」。
+// 電腦（≥1024px）：左側選單＋寬的內容區；手機：頂部列下方一排可以左右滑的區塊按鈕。
+import {
+  ArrowLeft,
+  ClipboardPen,
+  LayoutDashboard,
+  LogOut,
+  Printer,
+  School,
+  Settings2,
+  Shuffle,
+  Trophy,
+  Users,
+  type LucideIcon,
+} from 'lucide-react';
+import { useEffect } from 'react';
+import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from 'react-router';
+import { SyncBadge } from '../../components/common/SyncBadge';
+import { useIsDesktop } from '../../hooks/useIsDesktop';
+import { useRecordSession } from '../../stores/results';
+import { useSession } from '../../stores/session';
+import { Button } from '../../ui/Button';
+import { cn } from '../../ui/cn';
+import { toast } from '../../ui/Toast';
+import { ClassSettings } from '../competition/ClassSettings';
+import { DrawEditor } from '../competition/DrawEditor';
+import { RecordPasswordCard } from '../competition/RecordPasswordCard';
+import { ResultsAdmin } from '../competition/ResultsAdmin';
+import { RosterImport } from '../competition/RosterImport';
+import { ScoringSettings } from '../competition/ScoringSettings';
+import { RecordWorkspace } from '../results/RecordWorkspace';
+import { AdminChecking, AdminLogin } from './AdminLogin';
+import { CompetitionTables } from './CompetitionTables';
+import { ADMIN_SECTIONS, adminPath, isAdminSection, type AdminSectionId } from './sections';
+
+const ICONS: Record<AdminSectionId, LucideIcon> = {
+  classes: School,
+  roster: Users,
+  draw: Shuffle,
+  record: ClipboardPen,
+  awards: Trophy,
+  tables: Printer,
+  settings: Settings2,
+};
+
+export function AdminApp() {
+  const { section } = useParams();
+  const { search, state } = useLocation();
+  // 從 /admin（沒指定區塊）轉來、還沒登入：管理者登入後改到「班級」；指定了區塊的網址就留在原區塊
+  const fromDefault = Boolean((state as { fromDefault?: boolean } | null)?.fromDefault);
+  const [params] = useSearchParams();
+  // 成績登錄打開了某個項目：編輯畫面有自己的標題，不再顯示區塊名稱
+  const unitOpen = section === 'record' && params.has('unit');
+  const isDesktop = useIsDesktop();
+  const projectId = useSession((s) => s.projectId);
+  const role = useSession((s) => s.role);
+  const adminToken = useSession((s) => s.adminToken);
+  const isAdmin = useSession((s) => s.sync.adminVerified && Boolean(s.adminToken));
+  const adminChecking = useSession((s) => s.sync.adminChecking && Boolean(s.adminToken));
+  const record = useRecordSession();
+  const isRecorder = !isAdmin && record.verified;
+  const signedIn = isAdmin || isRecorder;
+
+  useEffect(() => {
+    void useRecordSession.getState().restore();
+  }, [projectId]);
+
+  useEffect(() => {
+    document.title = '後台｜運動會';
+  }, []);
+
+  // 後台的修改要存到雲端：管理者密碼確認後一律用管理者視角
+  useEffect(() => {
+    if (isAdmin && role !== 'admin') useSession.getState().setRole('admin');
+  }, [isAdmin, role]);
+
+  // /admin 或不認得的區塊：管理者到第一個區塊，其他人到成績登錄
+  if (!isAdminSection(section)) {
+    if (adminChecking && !record.verified) return <AdminChecking />;
+    if (isAdmin) return <Navigate to={adminPath('classes') + search} replace />;
+    const deepUnit = new URLSearchParams(search).has('unit');
+    return <Navigate to={adminPath('record') + search} state={deepUnit ? null : { fromDefault: true }} replace />;
+  }
+
+  if (isAdmin && fromDefault && section !== 'classes') return <Navigate to={adminPath('classes') + search} replace />;
+
+  const current = ADMIN_SECTIONS.find((s) => s.id === section)!;
+  const allowed = isAdmin || (isRecorder && !current.adminOnly);
+  const visible = ADMIN_SECTIONS.filter((s) => isAdmin || (isRecorder && !s.adminOnly));
+
+  const logout = () => {
+    record.logout();
+    if (isAdmin) toast('已登出紀錄組；這台裝置有管理者密碼，仍可以使用後台（到前台「設定」清除管理者密碼）');
+  };
+
+  let body;
+  if (allowed) body = <SectionBody id={current.id} isAdmin={isAdmin} sessionKey={`${projectId}-${isAdmin ? adminToken : record.password}`} />;
+  else if (isRecorder)
+    body = (
+      <AdminLogin
+        needAdmin
+        checking={adminChecking}
+        action={
+          <Link to={adminPath('record')} className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white hover:bg-blue-700">
+            <ClipboardPen className="size-4" aria-hidden />
+            到成績登錄
+          </Link>
+        }
+      />
+    );
+  else body = <AdminLogin checking={adminChecking || record.checking} />;
+
+  const nav = signedIn && visible.length > 1;
+
+  return (
+    <div className="min-h-dvh bg-slate-50" data-testid="admin-app" data-section={current.id}>
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-safe backdrop-blur">
+        <div className="flex min-h-14 items-center gap-2 px-4 py-1.5 lg:px-6">
+          <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm">
+            <LayoutDashboard className="size-4.5" aria-hidden />
+          </div>
+          <h1 className="shrink-0 text-base font-bold text-slate-900">後台</h1>
+          {signedIn && (
+            <span
+              data-testid="admin-identity"
+              className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-bold', isAdmin ? 'bg-violet-50 text-violet-700' : 'bg-blue-50 text-blue-700')}
+            >
+              {isAdmin ? '管理者' : '紀錄組'}
+            </span>
+          )}
+          <span className="hidden sm:block">
+            <SyncBadge compact />
+          </span>
+          <div className="ml-auto flex shrink-0 items-center gap-1">
+            <Link
+              to="/"
+              className="inline-flex min-h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+              data-testid="admin-back-to-schedule"
+            >
+              <ArrowLeft className="size-4" aria-hidden />
+              回到賽程
+            </Link>
+            {record.verified && (
+              <Button size="md" variant="ghost" icon={<LogOut className="size-4" />} onClick={logout} className="px-2">
+                登出
+              </Button>
+            )}
+          </div>
+        </div>
+        {nav && !isDesktop && <MobileNav sections={visible} current={current.id} />}
+      </header>
+
+      <div className="flex w-full">
+        {nav && isDesktop && <DesktopNav sections={visible} current={current.id} />}
+        <main className="min-w-0 flex-1 px-4 pt-4 pb-[calc(2rem+env(safe-area-inset-bottom,0px))] lg:px-8 lg:pt-6">
+          <div className="mx-auto w-full max-w-6xl">
+            {allowed && !unitOpen && (
+              <h2 className="mb-3 flex items-center gap-2 text-lg font-bold lg:mb-4 lg:text-xl text-slate-900" data-testid="admin-section-title">
+                {current.label}
+              </h2>
+            )}
+            {body}
+          </div>
+        </main>
+      </div>
+    </div>
+  );
+}
+
+type Section = (typeof ADMIN_SECTIONS)[number];
+
+function DesktopNav({ sections, current }: { sections: readonly Section[]; current: AdminSectionId }) {
+  return (
+    <nav aria-label="後台選單" className="sticky top-14 h-[calc(100dvh-3.5rem)] w-56 shrink-0 overflow-y-auto border-r border-slate-200 bg-white px-3 py-4" data-testid="admin-nav">
+      <ul className="space-y-1">
+        {sections.map((s) => {
+          const Icon = ICONS[s.id];
+          return (
+            <li key={s.id}>
+              <NavLink
+                to={adminPath(s.id)}
+                aria-current={s.id === current ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center gap-2.5 rounded-xl px-3 text-sm font-semibold transition-colors',
+                  s.id === current ? 'bg-violet-50 text-violet-800' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+                )}
+              >
+                <Icon className={cn('size-4 shrink-0', s.id === current ? 'text-violet-600' : 'text-slate-400')} aria-hidden />
+                {s.label}
+              </NavLink>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function MobileNav({ sections, current }: { sections: readonly Section[]; current: AdminSectionId }) {
+  useEffect(() => {
+    // 目前的區塊捲到看得到的地方
+    document.querySelector('[data-testid="admin-nav"] [aria-current="page"]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [current]);
+  return (
+    <nav aria-label="後台選單" className="border-t border-slate-100" data-testid="admin-nav">
+      <ul className="flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
+        {sections.map((s) => {
+          const Icon = ICONS[s.id];
+          return (
+            <li key={s.id} className="shrink-0">
+              <NavLink
+                to={adminPath(s.id)}
+                aria-current={s.id === current ? 'page' : undefined}
+                className={cn(
+                  'inline-flex min-h-10 items-center gap-1.5 rounded-full border px-3 text-sm font-semibold whitespace-nowrap',
+                  s.id === current ? 'border-violet-600 bg-violet-600 text-white' : 'border-slate-200 bg-white text-slate-600 active:bg-slate-100',
+                )}
+              >
+                <Icon className="size-4 shrink-0" aria-hidden />
+                {s.label}
+              </NavLink>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
+function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin: boolean; sessionKey: string }) {
+  const token = useSession((s) => (s.sync.adminVerified ? s.adminToken : ''));
+  switch (id) {
+    case 'classes':
+      return <ClassSettings />;
+    case 'roster':
+      return <RosterImport />;
+    case 'draw':
+      return <DrawEditor />;
+    case 'record':
+      return <RecordWorkspace key={sessionKey} isAdmin={isAdmin} />;
+    case 'awards':
+      return <ResultsAdmin />;
+    case 'tables':
+      return <CompetitionTables />;
+    case 'settings':
+      return (
+        <div className="space-y-6">
+          <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4" aria-label="積分規則">
+            <h3 className="text-base font-bold text-slate-900">積分規則</h3>
+            <ScoringSettings />
+          </section>
+          {token && <RecordPasswordCard token={token} />}
+        </div>
+      );
+  }
+}

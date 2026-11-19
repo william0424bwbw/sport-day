@@ -1,13 +1,13 @@
 // 電腦版頂部列：標題、同步狀態、角色切換、雲端同步／場地管理／細流表／JSON 匯出匯入
-import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, Megaphone, SlidersHorizontal, Table, Trophy, Upload } from 'lucide-react';
+import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, Megaphone, SlidersHorizontal, Table, Upload, LayoutDashboard } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
+import { Link } from 'react-router';
 import type { Role } from '@shared/types';
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
 import { exportBackup, onImportFileChange } from '../../features/backup';
 import { AnnouncementManager } from '../../features/announcements/AnnouncementManager';
-import { CompetitionPanel } from '../../features/competition/CompetitionPanel';
 import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
 import { RundownPanel } from '../../features/Rundown';
 import { useCanEdit } from '../../hooks/useCanEdit';
@@ -36,7 +36,7 @@ export function DesktopHeader() {
   const setRole = useSession((s) => s.setRole);
   const clearFilter = useSession((s) => s.clearFilter);
   const canEdit = useCanEdit();
-  const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | 'export' | 'announce' | 'competition' | null>(null);
+  const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | 'export' | 'announce' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const view = useGradeView((s) => s.desktopView);
   const setView = useGradeView((s) => s.setDesktopView);
@@ -126,16 +126,16 @@ export function DesktopHeader() {
           </button>
         )}
         {canEdit && (
-          <button
-            type="button"
-            onClick={() => setDialog('competition')}
-            title="班級、積分規則、選手名單、成績"
-            aria-label="競賽資料"
+          <Link
+            to="/admin"
+            title="後台：班級、選手名單、抽籤分組、成績登錄與公布、表格列印"
+            aria-label="後台"
+            data-testid="open-admin"
             className={cn(toolBtn, 'bg-violet-50 hover:bg-violet-100 text-violet-700 border-violet-200')}
           >
-            <Trophy className="size-3.5" />
-            <span className="hidden xl:inline">競賽資料</span>
-          </button>
+            <LayoutDashboard className="size-3.5" />
+            <span className="hidden xl:inline">後台</span>
+          </Link>
         )}
         {canEdit && (
           <button
@@ -211,9 +211,6 @@ export function DesktopHeader() {
       </Modal>
       <Modal open={dialog === 'announce' && canEdit} onClose={() => setDialog(null)} title="公告（跑馬燈）" width="lg">
         <AnnouncementManager />
-      </Modal>
-      <Modal open={dialog === 'competition' && canEdit} onClose={() => setDialog(null)} title="競賽資料" width="xl">
-        <CompetitionPanel />
       </Modal>
       <Modal open={dialog === 'venues' && canEdit} onClose={() => setDialog(null)} title="管理場地" width="lg">
         <VenueManager />
