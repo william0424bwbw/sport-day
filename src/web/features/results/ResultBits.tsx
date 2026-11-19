@@ -73,13 +73,18 @@ export function PhotoThumb({ photoId, auth, onOpen, className }: { photoId: stri
   );
 }
 
-/** 看大圖 */
-export function PhotoViewer({ url, title, onClose }: { url: string | null; title: string; onClose: () => void }) {
+/** 看大圖（成績單照片、場地地圖共用）；caption = 圖片下方的說明 */
+export function PhotoViewer({ url, title, onClose, caption }: { url: string | null; title: string; onClose: () => void; caption?: string }) {
   return (
     <Modal open={url !== null} onClose={onClose} title={title} variant="fullscreen" width="2xl">
       {url && (
-        <div className="space-y-2">
-          <img src={url} alt={title} className="mx-auto max-h-[75vh] w-auto max-w-full rounded-lg border border-slate-200" />
+        <div className="space-y-2" data-testid="photo-viewer">
+          {caption && (
+            <p className="text-center text-base font-bold text-slate-800" data-testid="photo-viewer-caption">
+              {caption}
+            </p>
+          )}
+          <img src={url} alt={caption || title} className="mx-auto max-h-[75vh] w-auto max-w-full rounded-lg border border-slate-200" />
           <p className="text-center text-xs text-slate-500">
             <a href={url} target="_blank" rel="noreferrer" className="font-semibold text-blue-700 underline">
               在新分頁打開（可以放大）

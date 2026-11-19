@@ -7,6 +7,7 @@ import { createPortal } from 'react-dom';
 import { audiencesOf, formatAudiences, hasAudience } from '@shared/blocks';
 import type { GradeDay } from '@shared/gradeSchedule';
 import { checkInStart } from '@shared/schedule';
+import { checkInPlaceOf } from '@shared/venueInfo';
 import { formatRange, minToTime } from '@shared/time';
 import { venueNames } from '../../components/common/labels';
 import { useMeetName } from '../../hooks/useMeetName';
@@ -166,7 +167,9 @@ export function SimpleScheduleSheet({
                 {events.map((ev) => {
                   const audience = show.audience && hasAudience(ev) ? formatAudiences(ev.audienceIds, audiences) : '';
                   const place = show.venues ? venueText(venueNames(ev, venues)) : '';
-                  const checkIn = show.checkIn && checkInStart(ev) < ev.startMin ? `檢錄 ${minToTime(checkInStart(ev))}` : '';
+                  const hasCheckIn = show.checkIn && checkInStart(ev) < ev.startMin;
+                  const checkIn = hasCheckIn ? `檢錄 ${minToTime(checkInStart(ev))}` : '';
+                  const checkInPlace = hasCheckIn ? checkInPlaceOf(ev, venues) : '';
                   return (
                     <tr key={ev.id} className="break-inside-avoid border-b border-slate-200 align-top">
                       <td className="w-[7.5em] py-1.5 pr-2 font-mono font-bold tabular-nums whitespace-nowrap">
@@ -178,7 +181,12 @@ export function SimpleScheduleSheet({
                         <EventRosterList event={ev} entries={rosterEntries} classCode={classCode} variant="paper" />
                       </td>
                       {show.venues && <td className="w-[9em] py-1.5 pr-2 text-[13px] text-slate-700">{place}</td>}
-                      {show.checkIn && <td className="w-[6.5em] py-1.5 text-right text-[13px] whitespace-nowrap text-slate-700">{checkIn}</td>}
+                      {show.checkIn && (
+                        <td className="w-[8em] py-1.5 text-right text-[13px] text-slate-700" data-testid="simple-checkin">
+                          <span className="whitespace-nowrap">{checkIn}</span>
+                          {checkInPlace && <span className="block text-[12px] leading-snug break-words">{checkInPlace}</span>}
+                        </td>
+                      )}
                     </tr>
                   );
                 })}

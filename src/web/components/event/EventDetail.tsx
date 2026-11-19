@@ -3,6 +3,7 @@
 // 管理者另有：編輯、複製、刪除、LiveControls
 import { AlertTriangle, Copy, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
+import type { ScheduleEvent } from '@shared/types';
 import { checkInOverlaps, checkInStart, eventStatus } from '@shared/schedule';
 import { formatRange, minToTime } from '@shared/time';
 import { useCanEdit } from '../../hooks/useCanEdit';
@@ -15,11 +16,13 @@ import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { eventColor } from '../../ui/eventColors';
 import { toast } from '../../ui/Toast';
-import { STATUS_CLASS, STATUS_LABEL, venueNames } from '../common/labels';
+import { STATUS_CLASS, STATUS_LABEL } from '../common/labels';
+import { CheckInPlace, VenueNames } from '../venue/VenueMaps';
 import { AttachmentList } from './Attachments';
 import { LiveControls } from './LiveControls';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
+import { useCheckIn } from '../../hooks/useCheckIn';
 
 export interface EventDetailProps {
   eventId: string;
@@ -32,6 +35,9 @@ export interface EventDetailProps {
   /** 不顯示標題列（呼叫端的 Modal 已經顯示標題時使用） */
   hideTitle?: boolean;
 }
+
+/** hooks 要在 return 之前呼叫：賽程不存在時用的空白賽程 */
+const PLACEHOLDER_EVENT = { id: '', dateId: '', venueIds: [], startMin: 0, endMin: 0, checkInOffsetMin: 0, linkPrev: false, title: '', color: '', referees: [], equipment: [], attachments: [] } satisfies ScheduleEvent;
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
@@ -48,12 +54,12 @@ function Section({ title, children, aside }: { title: string; children: ReactNod
 export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: EventDetailProps) {
   const ev = useProject((s) => s.events.find((e) => e.id === eventId));
   const events = useProject((s) => s.events);
-  const venues = useProject((s) => s.venues);
   const canEdit = useCanEdit();
   const isDesktop = useIsDesktop();
   const nowMin = useNowMin();
   const audience = useAudienceLabel(ev);
   const visibility = useVisibility();
+  const checkIn = useCheckIn(ev ?? PLACEHOLDER_EVENT);
 
   if (!ev) {
     return (
@@ -140,6 +146,11 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
                 <span className="font-mono tabular-nums">
                   {formatRange(ciStart, ev.startMin)}
                   <span className="ml-1 font-sans text-slate-500">（提早 {ev.checkInOffsetMin} 分）</span>
+                  {checkIn && (
+                    <span className="mt-0.5 block font-sans font-semibold text-slate-800 empty:hidden" data-testid="detail-checkin-place">
+                      <CheckInPlace event={ev} info={checkIn} prefix="檢錄地點：" />
+                    </span>
+                  )}
                 </span>
               ) : (
                 '無'
@@ -158,7 +169,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
         {show.venues && (
           <>
             <dt className="font-semibold text-slate-500">場地</dt>
-            <dd className="min-w-0 break-words">{venueNames(ev, venues).join('、') || '—'}</dd>
+            <dd className="min-w-0 break-words">{ev.venueIds?.length ? <VenueNames event={ev} /> : '—'}</dd>
           </>
         )}
         <dt className="font-semibold text-slate-500">磁吸連動</dt>

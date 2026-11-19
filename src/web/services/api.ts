@@ -3,6 +3,7 @@
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import type { RosterEntry } from '@shared/roster';
 import type { ProjectData, ProjectResponse } from '@shared/types';
+import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
 
 /** API 回應錯誤（status 0 = 網路錯誤、連不上） */
 export class ApiError extends Error {
@@ -320,3 +321,68 @@ export async function checkRecordPassword(id: string, password: string): Promise
     throw err;
   }
 }
+
+// ---- 場地地圖（場地地圖、檢錄處地圖）、賽程的檢錄處地圖；所有人都能看，上傳、刪除限管理者 ----
+
+/** 圖片屬於哪個場地或賽程 */
+export type ImageTarget = { owner: 'venue'; id: string; kind: VenueImageKind } | { owner: 'event'; id: string; kind: EventImageKind };
+
+const imagePath = (projectId: string, t: ImageTarget) =>
+  `${projectPath(projectId)}/${t.owner === 'venue' ? 'venue-images' : 'event-images'}/${encodeURIComponent(t.id)}/${t.kind}`;
+
+/** 圖片網址（可以直接放進 <img>）；帶更新時間，換圖後不會看到舊的快取 */
+export const imageUrl = (projectId: string, t: ImageTarget, updatedAt: number) => `${imagePath(projectId, t)}?v=${updatedAt}`;
+
+/** 這個專案有哪些地圖（場地的、賽程的） */
+export async function fetchVenueImages(id: string): Promise<{ images: VenueImageMeta[]; eventImages: EventImageMeta[]; baseMaps: BaseMapMeta[] }> {
+  const res = await request<{ images?: VenueImageMeta[]; eventImages?: EventImageMeta[]; baseMaps?: BaseMapMeta[] }>(`${projectPath(id)}/venue-images`);
+  const list = <T,>(v: T[] | undefined) => (Array.isArray(v) ? v : []);
+  return { images: list(res.images), eventImages: list(res.eventImages), baseMaps: list(res.baseMaps) };
+}
+
+/** 上傳或取代地圖（JPEG、PNG、WebP，≤ 1.5 MB；請先縮小），回傳更新時間 */
+export async function uploadImage(id: string, t: ImageTarget, blob: Blob, token: string): Promise<number> {
+  const res = await request<{ image: { updatedAt: number } }>(imagePath(id, t), {
+    method: 'PUT',
+    headers: { 'Content-Type': blob.type || 'image/jpeg', ...authHeader(token) },
+    body: blob,
+  });
+  return res.image.updatedAt;
+}
+
+export async function deleteImage(id: string, t: ImageTarget, token: string): Promise<void> {
+  await request(imagePath(id, t), { method: 'DELETE', headers: authHeader(token) });
+}
+
+// ---- 校園地圖（底圖） ----
+
+const baseMapPath = (projectId: string, mapId: string) => `${projectPath(projectId)}/base-maps/${encodeURIComponent(mapId)}`;
+
+/** 校園地圖網址（帶更新時間，換圖後不會看到舊的快取） */
+export const baseMapUrl = (projectId: string, mapId: string, updatedAt: number) => `${baseMapPath(projectId, mapId)}?v=${updatedAt}`;
+
+/** 上傳或取代校園地圖；name = undefined 時保留原名稱 */
+export async function uploadBaseMap(projectId: string, mapId: string, blob: Blob, token: string, name?: string): Promise<BaseMapMeta> {
+  const q = name === undefined ? '' : `?name=${encodeURIComponent(name)}`;
+  const res = await request<{ map: BaseMapMeta }>(`${baseMapPath(projectId, mapId)}${q}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': blob.type || 'image/jpeg', ...authHeader(token) },
+    body: blob,
+  });
+  return res.map;
+}
+
+export async function renameBaseMap(projectId: string, mapId: string, name: string, token: string): Promise<void> {
+  await request(baseMapPath(projectId, mapId), {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function deleteBaseMap(projectId: string, mapId: string, token: string): Promise<void> {
+  await request(baseMapPath(projectId, mapId), { method: 'DELETE', headers: authHeader(token) });
+}
+
+/** 新的校園地圖 id */
+export const newMapId = () => `map-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;

@@ -6,8 +6,12 @@ import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, has
 import { COLOR_OPTIONS } from '@shared/constants';
 import { createEvent } from '@shared/schedule';
 import type { Attachment, Referee, ScheduleEvent } from '@shared/types';
+import { CHECK_IN_PLACE_MAX, checkInMapVenueOrder, defaultCheckInPlace, validMarker } from '@shared/venueInfo';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
+import { availabilityOf, useVenueImages } from '../../stores/venueImages';
+import { ImageSlot } from '../venue/ImageSlot';
+import { MarkerField } from '../venue/MarkerEditor';
 import { Button, IconButton } from '../../ui/Button';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
@@ -65,6 +69,58 @@ function Group({ title, children, hint }: { title: string; children: ReactNode; 
   );
 }
 
+/**
+ * 這個賽程的檢錄處（檢錄位置依賽程微調時用）：在校園地圖上標的位置（按「儲存」才存），或上傳一張圖（馬上存到雲端）。
+ * 都沒有就用場地的檢錄處（老師畫面的規則見 shared/venueInfo.ts 的 checkInMapSource）。
+ */
+function EventCheckInMap({ eventId, draft, patch }: { eventId?: string; draft: EventDraft; patch: (p: Partial<EventDraft>) => void }) {
+  const venues = useProject((s) => s.venues);
+  const images = useVenueImages((s) => s.images);
+  const eventImages = useVenueImages((s) => s.eventImages);
+  const baseMaps = useVenueImages((s) => s.baseMaps);
+  const has = availabilityOf({ images, eventImages, baseMaps });
+  const place = (draft.checkInPlace ?? '').trim() || defaultCheckInPlace(draft, venues);
+  // 沒有另外指定時用哪個場地的檢錄處（和老師畫面的規則相同）
+  const fallback = checkInMapVenueOrder(draft, venues)
+    .map((id) => venues.find((v) => v.id === id))
+    .find((v) => v && (validMarker(v.checkInMarker, has) || has.venueImage(v.id, 'checkin')));
+  const fallbackText = fallback
+    ? `使用場地預設：「${fallback.name}」的檢錄處${validMarker(fallback.checkInMarker, has) ? '位置' : '地圖'}`
+    : '使用場地預設（場地還沒有標檢錄處）';
+  const ownImage = eventId ? has.eventImage(eventId) : false;
+  return (
+    <div className="space-y-2" data-testid="event-checkin-map">
+      <MarkerField
+        label="這個賽程的檢錄處"
+        value={draft.checkInMarker}
+        onChange={(m) => patch({ checkInMarker: m })}
+        dialogTitle={`這個賽程的檢錄處${place ? `：${place}` : ''}`}
+        emptyText={ownImage ? '使用下面上傳的檢錄處地圖' : fallbackText}
+        clearLabel="改回場地預設"
+        testId="event-checkin-marker"
+      />
+      <details open={ownImage || undefined}>
+        <summary className="flex min-h-10 cursor-pointer items-center text-sm font-semibold text-slate-600">或上傳這個賽程的檢錄處圖片</summary>
+        {eventId ? (
+          <ImageSlot
+            target={{ owner: 'event', id: eventId, kind: 'checkin' }}
+            label="檢錄處地圖（這個賽程）"
+            subject={draft.title || '這個賽程'}
+            viewerTitle="檢錄處地圖"
+            viewerCaption={place ? `檢錄處：${place}` : '檢錄處'}
+            hint="上傳後馬上生效，不用按儲存"
+            empty={draft.checkInMarker ? '有標位置時以標的位置為準' : `沒有上傳：${fallbackText}`}
+            testId="event-checkin-image"
+            className="mt-1 max-w-sm"
+          />
+        ) : (
+          <p className="mt-1 text-sm text-slate-500">先儲存這個賽程，再打開「編輯」就可以上傳。</p>
+        )}
+      </details>
+    </div>
+  );
+}
+
 function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps) {
   const dates = useProject((s) => s.dates);
   const venues = useProject((s) => s.venues);
@@ -118,6 +174,8 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
       volunteerCount: Math.max(0, Math.round(draft.volunteerCount || 0)),
       studentCount: Math.max(0, Math.round(draft.studentCount || 0)),
       checkInOffsetMin: Math.max(0, Math.round(draft.checkInOffsetMin)),
+      // 空白 = 用場地的檢錄地點
+      checkInPlace: (draft.checkInPlace ?? '').trim() || undefined,
       // 一律存成陣列：之後以勾選為準，不再依標題判斷
       audienceIds: (draft.audienceIds ?? []).filter((id) => audiences.some((a) => a.id === id)),
     };
@@ -254,6 +312,10 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
           </div>
           <NumberField label="檢錄提早（分鐘）" min={0} max={120} step={5} value={draft.checkInOffsetMin}
             onValueChange={(v) => patch({ checkInOffsetMin: v })} hint="0 = 不需檢錄" />
+          <TextField label="檢錄地點" value={draft.checkInPlace ?? ''} maxLength={CHECK_IN_PLACE_MAX}
+            placeholder={defaultCheckInPlace(draft, venues) ? `預設：${defaultCheckInPlace(draft, venues)}` : '例如：司令台左側'}
+            hint="空白 = 用場地的檢錄地點" onChange={(e) => patch({ checkInPlace: e.target.value })} />
+          <EventCheckInMap eventId={eventId} draft={draft} patch={patch} />
           <Toggle label="與前一項目磁吸連動" description="前一項提早結束或延後時，本項目自動跟著移動"
             checked={draft.linkPrev} onChange={(v) => patch({ linkPrev: v })} />
         </Group>

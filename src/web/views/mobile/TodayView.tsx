@@ -14,6 +14,8 @@ import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { PageTitle, Section } from './parts';
 import { useVisibility } from '../../hooks/useVisibility';
+import { useCheckIn } from '../../hooks/useCheckIn';
+import { CheckInPlace } from '../../components/venue/VenueMaps';
 
 /** 「12 分鐘後檢錄」「檢錄中，5 分鐘後開始」 */
 function checkInText(ev: ScheduleEvent, nowMin: number, showCheckIn = true): string {
@@ -24,6 +26,17 @@ function checkInText(ev: ScheduleEvent, nowMin: number, showCheckIn = true): str
   const untilStart = Math.ceil(ev.startMin - nowMin);
   if (ci < ev.startMin) return `檢錄中，${untilStart} 分鐘後開始`;
   return untilStart > 0 ? `${minToTime(ev.startMin)} 開始（${untilStart} 分鐘後）` : '即將開始';
+}
+
+/** 下一項的檢錄提示；有檢錄地點時接在後面（「08:20 檢錄（12 分鐘後）・司令台左側」） */
+function NextCheckIn({ event, nowMin, showCheckIn }: { event: ScheduleEvent; nowMin: number; showCheckIn: boolean }) {
+  const checkIn = useCheckIn(event);
+  return (
+    <p className="text-sm font-bold text-amber-700">
+      {checkInText(event, nowMin, showCheckIn)}
+      {showCheckIn && checkIn && <CheckInPlace event={event} info={checkIn} prefix="・" />}
+    </p>
+  );
 }
 
 export function TodayView() {
@@ -73,7 +86,7 @@ export function TodayView() {
         ) : (
           next.map((ev) => (
             <div key={ev.id} className="space-y-2">
-              <p className="text-sm font-bold text-amber-700">{checkInText(ev, nowMin, show.checkIn)}</p>
+              <NextCheckIn event={ev} nowMin={nowMin} showCheckIn={show.checkIn} />
               <EventCard event={ev} variant="full" onClick={() => selectEvent(ev.id)} />
               {canEdit && <LiveControls eventId={ev.id} size="large" />}
             </div>

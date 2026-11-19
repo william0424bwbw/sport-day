@@ -13,8 +13,9 @@ import { checkInStart } from '@shared/schedule';
 import { ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
 import { GRADE_MODES, parseGradeMode } from '@shared/resultBoard';
 import type { ScheduleEvent } from '@shared/types';
-import { formatRange, minToTime } from '@shared/time';
+import { formatRange } from '@shared/time';
 import { venueNames } from '../../components/common/labels';
+import { CheckInText, VenueNames } from '../../components/venue/VenueMaps';
 import { Segmented } from '../../components/settings/Segmented';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
@@ -30,7 +31,7 @@ import { useResultsRefresh } from '../resultBoard/useResultsRefresh';
 import { EventRosterList } from './EventRosterList';
 import { SimpleScheduleDialog } from './SimpleSchedule';
 import { useGradeView } from './useGradeView';
-import { venueText } from './venueText';
+import { MANY_VENUES, venueText } from './venueText';
 
 export function GradeScheduleView({ onPick, className }: { onPick: (ev: ScheduleEvent) => void; className?: string }) {
   const dates = useProject((s) => s.dates);
@@ -247,15 +248,16 @@ function GradeRow({
         {((show.venues && names) || (show.checkIn && hasCheckIn)) && (
           <span className="mt-0.5 flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-slate-600">
             {show.venues && names && (
-              <span className="inline-flex items-center gap-1">
-                <MapPin className="size-3.5 shrink-0" aria-hidden />
-                {names}
+              <span className="inline-flex min-w-0 items-start gap-1">
+                <MapPin className="mt-[3px] size-3.5 shrink-0" aria-hidden />
+                {/* 4 個場地以上縮成「全場（N 處）」，地圖在細節裡看 */}
+                {event.venueIds.length >= MANY_VENUES ? names : <VenueNames event={event} inButton />}
               </span>
             )}
             {show.checkIn && hasCheckIn && (
-              <span className="inline-flex items-center gap-1">
-                <Clock className="size-3.5 shrink-0" aria-hidden />
-                檢錄 {minToTime(checkInStart(event))}
+              <span className="inline-flex min-w-0 items-start gap-1">
+                <Clock className="mt-[3px] size-3.5 shrink-0" aria-hidden />
+                <CheckInText event={event} inButton />
               </span>
             )}
           </span>

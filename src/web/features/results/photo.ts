@@ -28,7 +28,7 @@ const toBlob = (canvas: HTMLCanvasElement, quality: number) =>
   new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
 
 /** 縮小成 JPEG；看不懂的檔案丟出錯誤 */
-export async function shrinkPhoto(file: Blob): Promise<Blob> {
+export async function shrinkPhoto(file: Blob, maxSide = MAX_SIDE): Promise<Blob> {
   let img;
   try {
     img = await loadImage(file);
@@ -36,7 +36,7 @@ export async function shrinkPhoto(file: Blob): Promise<Blob> {
     throw new Error('讀不到這張照片，請改用 JPG 或 PNG');
   }
   try {
-    let side = MAX_SIDE;
+    let side = maxSide;
     for (const quality of [0.75, 0.6, 0.5, 0.5, 0.45]) {
       const scale = Math.min(1, side / Math.max(img.width, img.height));
       const canvas = document.createElement('canvas');

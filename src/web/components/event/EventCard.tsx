@@ -10,6 +10,8 @@ import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
 import { STATUS_CLASS, STATUS_LABEL, refereeSummary, venueNames } from '../common/labels';
 import { LiveControls } from './LiveControls';
+import { CheckInPlace, VenueNames } from '../venue/VenueMaps';
+import { useCheckIn } from '../../hooks/useCheckIn';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
 
@@ -38,6 +40,7 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
   const status = eventStatus(event, nowMin);
   const names = venueNames(event, venues).join('、');
   const hasCheckIn = checkInStart(event) < event.startMin;
+  const checkIn = useCheckIn(event);
   const full = variant === 'full';
 
   const body = full ? (
@@ -56,15 +59,16 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
         {show.checkIn && hasCheckIn && (
           <div className={cn('flex items-center gap-1', checkInOverlaps(events, event) && 'text-amber-700')}>
             <Clock className="size-3.5 shrink-0" />
-            <span>
+            <span className="min-w-0">
               檢錄 {minToTime(checkInStart(event))}（提早 {event.checkInOffsetMin} 分）
+              {checkIn && <CheckInPlace event={event} info={checkIn} prefix="・" inButton={Boolean(onClick)} />}
             </span>
           </div>
         )}
         {show.venues && names && (
           <div className="flex items-center gap-1 min-w-0">
             <MapPin className="size-3.5 shrink-0" />
-            <span className="truncate">{names}</span>
+            <VenueNames event={event} inButton={Boolean(onClick)} className="break-words" />
           </div>
         )}
         {show.referees && refereeSummary(event) && (

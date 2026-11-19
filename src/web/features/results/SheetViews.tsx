@@ -324,7 +324,11 @@ export function CheckInSheetPage({ sheet: s }: { sheet: CheckInSheet }) {
         <p className="flex flex-wrap gap-x-4 text-[13px] font-semibold" data-testid="checkin-meta">
           {s.day && <span>{s.day}</span>}
           <span>比賽時間 {s.time}</span>
-          {s.checkIn && <span className="font-black">檢錄 {s.checkIn} 起</span>}
+          {s.checkIn && (
+            <span className="font-black">
+              檢錄 {s.checkIn} 起{s.checkInPlace && `・${s.checkInPlace}`}
+            </span>
+          )}
           {s.venue && <span>場地：{s.venue}</span>}
           <span>
             共 {s.count} {teams ? '隊' : '人／隊'}

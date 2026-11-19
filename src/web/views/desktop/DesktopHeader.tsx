@@ -156,7 +156,7 @@ export function DesktopHeader() {
           <button
             type="button"
             onClick={() => setDialog('venues')}
-            title="新增、刪除或修改場地名稱"
+            title="新增、刪除或修改場地、檢錄地點與地圖"
             aria-label="管理場地"
             className={cn(toolBtn, 'bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border-indigo-200')}
           >

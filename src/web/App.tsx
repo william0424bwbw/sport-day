@@ -1,9 +1,11 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
+import { MapViewerHost } from './components/venue/VenueMaps';
 import { AdminApp } from './features/admin/AdminApp';
 import { useAutoAudiences } from './hooks/useAutoAudiences';
 import { useIsDesktop } from './hooks/useIsDesktop';
+import { useVenueImagesLoader } from './hooks/useVenueImagesLoader';
 import { DEFAULT_APP_TITLE, useMeetName } from './hooks/useMeetName';
 import { DesktopApp } from './layouts/DesktopApp';
 import { MobileApp } from './layouts/MobileApp';
@@ -22,6 +24,8 @@ export function App() {
   const { pathname, search } = useLocation();
   useEffect(() => startSync(), []);
   useAutoAudiences();
+  // 場地地圖清單（點場地名稱、檢錄地點看地圖）
+  useVenueImagesLoader();
   // 網站標題 = 活動名稱（後台自己設「後台｜…」，見 AdminApp）
   const meetName = useMeetName();
   const inAdmin = under(pathname, '/admin') || under(pathname, '/record');
@@ -41,6 +45,7 @@ export function App() {
   return (
     <>
       {page}
+      {!inAdmin && <MapViewerHost />}
       <ToastViewport />
       <UpdatePrompt />
     </>
