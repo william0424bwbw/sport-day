@@ -4,15 +4,15 @@
 // 有連結的公告可以點：站內頁面交給 onNavigate，外部網址開新分頁。
 import { ChevronRight, Megaphone } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { activeAnnouncements, announcementsOf, isSafeUrl, type Announcement } from '@shared/announcements';
+import { activeAnnouncements, announcementsOf, isInternalLink, isSafeUrl, type Announcement, type InternalLink } from '@shared/announcements';
 import { useNow } from '../../hooks/useNow';
 import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
 
 export interface AnnouncementBarProps {
   variant: 'ticker' | 'banner';
-  /** 點了站內連結（'grade'、'agenda'） */
-  onNavigate: (to: 'grade' | 'agenda') => void;
+  /** 點了站內連結（年級賽程、賽程清單、成績公告、總錦標） */
+  onNavigate: (to: InternalLink) => void;
   /** 預覽用：指定要顯示的公告 */
   previewItems?: Announcement[];
   className?: string;
@@ -26,7 +26,7 @@ export function AnnouncementBar({ variant, onNavigate, previewItems, className }
 
   const open = (a: Announcement) => {
     const link = (a.link ?? '').trim();
-    if (link === 'grade' || link === 'agenda') onNavigate(link);
+    if (isInternalLink(link)) onNavigate(link);
     else if (isSafeUrl(link)) window.open(link, '_blank', 'noopener,noreferrer');
   };
 
@@ -39,7 +39,7 @@ export function AnnouncementBar({ variant, onNavigate, previewItems, className }
 
 const hasLink = (a: Announcement) => {
   const link = (a.link ?? '').trim();
-  return link === 'grade' || link === 'agenda' || isSafeUrl(link);
+  return isInternalLink(link) || isSafeUrl(link);
 };
 
 /** 紅色跑馬燈：內容複製兩份接起來，無縫循環；滑鼠移上去暫停；減少動態效果時不捲動 */

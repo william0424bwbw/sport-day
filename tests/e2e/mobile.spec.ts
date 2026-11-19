@@ -49,6 +49,8 @@ async function waitForEditor(page: Page) {
 test('四個分頁都沒有水平捲動（管理者）', async ({ page }) => {
   await openAsAdmin(page);
   await waitForEditor(page);
+  // 管理者有 5 個分頁（含「場地」）
+  await expect(nav(page).getByRole('link')).toHaveText(['今日', '年級', '賽程', '場地', '設定']);
   await pickRaceDay(page);
   for (const [label, heading] of [
     ['今日', '今日'],
@@ -68,8 +70,8 @@ test('底部導覽切換頁面並保留網址參數', async ({ page }) => {
   await nav(page).getByRole('link', { name: '賽程' }).click();
   await expect(page).toHaveURL(/\/agenda\?role=staff$/);
   await expect(page.getByRole('heading', { level: 1, name: '賽程' })).toBeVisible();
-  await nav(page).getByRole('link', { name: '場地' }).click();
-  await expect(page).toHaveURL(/\/venue\?role=staff$/);
+  // 工作人員沒有「場地」分頁
+  await expect(nav(page).getByRole('link', { name: '場地' })).toHaveCount(0);
   await nav(page).getByRole('link', { name: '設定' }).click();
   await expect(page).toHaveURL(/\/settings\?role=staff$/);
   await nav(page).getByRole('link', { name: '今日' }).click();
@@ -84,9 +86,11 @@ test('導師看不到任何編輯功能', async ({ page }) => {
   await expect(page.getByRole('button', { name: '新增賽程' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: '標記開始' })).toHaveCount(0);
 
-  await nav(page).getByRole('link', { name: '場地' }).click();
-  await expect(page.getByTestId('venue-event-ev-1')).toBeVisible();
-  await expect(page.getByTestId('resize-end')).toHaveCount(0);
+  // 導師只有 4 個分頁（沒有「場地」）；直接打開 /venue 轉到「賽程」
+  await expect(nav(page).getByRole('link')).toHaveText(['今日', '年級', '賽程', '設定']);
+  await page.goto('/venue?role=teacher');
+  await expect(page).toHaveURL(/\/agenda\?role=teacher$/);
+  await expect(page.getByRole('heading', { level: 1, name: '賽程' })).toBeVisible();
 
   await nav(page).getByRole('link', { name: '設定' }).click();
   await expect(page.getByRole('heading', { name: '場地管理' })).toHaveCount(0);
@@ -248,7 +252,8 @@ test('管理者拖曳下緣調整結束時間，點空白處開啟新增表單',
 });
 
 test('有篩選時，場地分頁只列出有相關賽程的場地', async ({ page }) => {
-  await page.goto('/agenda');
+  await openAsAdmin(page, '/agenda');
+  await waitForEditor(page);
   await pickRaceDay(page);
   await page.getByRole('button', { name: /篩選/ }).click();
   await page.getByTestId('filter-panel').getByRole('searchbox').fill('體育組長');

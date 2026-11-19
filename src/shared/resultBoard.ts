@@ -1,0 +1,170 @@
+// 成績公告與總錦標（年級畫面的「成績」「總錦標」）：只看已公布的單位。純函式，前端與測試共用。
+import { GRADES, gradeOfClass, type ScoringRule } from './competition';
+import { BIG_RELAY } from './draw';
+import { classPoints, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
+import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
+import { scheduleEventOfUnit } from './sheets';
+import type { Day, ScheduleEvent } from './types';
+
+/** 年級畫面的三種模式：賽程、成績公告、總錦標 */
+export type GradeMode = 'schedule' | 'results' | 'champion';
+
+export const GRADE_MODES: { id: GradeMode; label: string }[] = [
+  { id: 'schedule', label: '賽程' },
+  { id: 'results', label: '成績' },
+  { id: 'champion', label: '總錦標' },
+];
+
+/** 網址 ?view= 的值 → 模式（看不懂回傳 null） */
+export function parseGradeMode(v: string | null | undefined): GradeMode | null {
+  return v === 'results' || v === 'champion' || v === 'schedule' ? v : null;
+}
+
+const gradeChar = (grade: number) => GRADES.find((g) => g.n === grade)?.label[0] ?? String(grade);
+
+/**
+ * 比賽單位定義：名單、賽程算出來的 defs，加上 defs 裡沒有的單位（名單或賽程後來改了，已公布的成績還是要看得到）。
+ * 補上的決賽：同一年級、項目、性別有預賽時標「決賽」。
+ */
+export function boardDefs(defs: UnitDef[], units: ResultUnit[]): UnitDef[] {
+  const out = [...defs];
+  const ids = new Set(defs.map((d) => d.id));
+  const allIds = new Set([...ids, ...units.map((u) => u.id)]);
+  for (const u of units) {
+    if (ids.has(u.id)) continue;
+    const p = parseUnitId(u.id);
+    if (!p) continue;
+    const base = p.item === BIG_RELAY ? `${gradeChar(p.grade)}年級 ${p.item}` : `${gradeChar(p.grade)}${p.gender} ${p.item}`;
+    const hasHeat = allIds.has(`${p.grade}-${p.item}-${p.gender}-heat`);
+    const label = p.round === 'heat' ? `${base} 預賽` : hasHeat ? `${base} 決賽` : base;
+    out.push({ id: u.id, grade: p.grade, item: p.item, gender: p.gender, round: p.round, label });
+    ids.add(u.id);
+  }
+  return out;
+}
+
+export interface BoardUnit {
+  def: UnitDef;
+  unit: ResultUnit;
+}
+
+/** 一個年級已公布的單位，最新公布的在前 */
+export function publishedOfGrade(defs: UnitDef[], units: ResultUnit[], grade: number): BoardUnit[] {
+  const byId = new Map(units.filter((u) => u.status === 'published').map((u) => [u.id, u]));
+  return boardDefs(defs, [...byId.values()])
+    .filter((d) => d.grade === grade && byId.has(d.id))
+    .map((def) => ({ def, unit: byId.get(def.id)! }))
+    .sort((a, b) => (b.unit.publishedAt ?? 0) - (a.unit.publishedAt ?? 0) || a.def.id.localeCompare(b.def.id));
+}
+
+export interface BoardRow {
+  key: string;
+  classCode: string;
+  /** 名次；null = 沒有名次（棄權、犯規、沒有成績） */
+  place: number | null;
+  tie: boolean;
+  /** 顯示用成績（田賽可能是空白）；有狀態時是狀態（棄權…） */
+  mark: string;
+  /** 預賽：晉級決賽 */
+  qualified: boolean;
+  /** 決賽：這個名次的得分（不在得分名次內 = null） */
+  points: number | null;
+}
+
+export interface BoardTable {
+  /** 先列出的：決賽的得分名次、預賽的晉級者 */
+  main: BoardRow[];
+  /** 其他（可以展開） */
+  rest: BoardRow[];
+}
+
+/** 一個已公布單位的公告表格（決賽：名次 1～規則的名次數；預賽：晉級者） */
+export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[]): BoardTable {
+  const ranks = rankRows(def.item, unit.rows);
+  const sorted = sortByRank(unit.rows, ranks);
+  const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');
+  const base = (r: ResultRow) => ({ key: r.key, classCode: r.classCode, place: ranks[r.key].place, tie: ranks[r.key].tie, mark: mark(r) });
+
+  if (def.round === 'heat') {
+    const q = new Set(qualifiers(def.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N).qualified);
+    const rows = sorted.map((r) => ({ ...base(r), qualified: q.has(r.key), points: null }));
+    return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified) };
+  }
+  const rule = ruleFor(def, unit, rules);
+  const rows = sorted.map((r) => {
+    const place = ranks[r.key].place;
+    return { ...base(r), qualified: false, points: place !== null && place <= rule.points.length ? rule.points[place - 1] : null };
+  });
+  return { main: rows.filter((r) => r.points !== null), rest: rows.filter((r) => r.points === null) };
+}
+
+/** 冠軍、亞軍、季軍、殿軍（有得分才給；同名次同稱號） */
+export function championTitle(c: Pick<ClassRank, 'rank' | 'points'>): string | null {
+  if (c.points <= 0) return null;
+  return ['冠軍', '亞軍', '季軍', '殿軍'][c.rank - 1] ?? null;
+}
+
+export interface ChampionBoard {
+  /** 這個年級的全部班級（含 0 分），依名次 */
+  ranking: ClassRank[];
+  /** 已公布的決賽數 */
+  published: number;
+  /** 決賽總數 */
+  total: number;
+}
+
+/** 一個年級的總錦標：只算已公布的決賽；班級 = classes（班級設定、名單）∪ 有得分的班，沒得分的也列（0 分） */
+export function championBoard(grade: number, defs: UnitDef[], units: ResultUnit[], rules: ScoringRule[], classes: string[]): ChampionBoard {
+  const published = units.filter((u) => u.status === 'published');
+  const finals = boardDefs(defs, published).filter((d) => d.grade === grade && d.round === 'final');
+  const map: Record<string, { points: number; gold: number; silver: number; bronze: number }> = {};
+  for (const c of classes) if (gradeOfClass(c) === grade) map[c] = { points: 0, gold: 0, silver: 0, bronze: 0 };
+  Object.assign(map, classPoints(finals, published, rules));
+  const pubIds = new Set(published.map((u) => u.id));
+  return { ranking: rankClasses(grade, map), published: finals.filter((d) => pubIds.has(d.id)).length, total: finals.length };
+}
+
+/** 「剛剛更新」「3 分鐘前更新」「1 小時前更新」 */
+export function updatedAgo(now: number, at: number | null): string {
+  if (at === null) return '還沒有讀取';
+  const min = Math.floor(Math.max(0, now - at) / 60_000);
+  if (min < 1) return '剛剛更新';
+  if (min < 60) return `${min} 分鐘前更新`;
+  return `${Math.floor(min / 60)} 小時前更新`;
+}
+
+export interface BoardDayGroup {
+  /** 比賽日；找不到對應賽程的單位放在最後的「其他」（null） */
+  day: Day | null;
+  units: BoardUnit[];
+}
+
+/**
+ * 已公布的單位依比賽日分組（成績記錄表同一套賽程對應：scheduleEventOfUnit）：
+ * 比賽日依設定的順序，同一天依賽程開始時間；對不到賽程的放最後「其他」。
+ */
+export function groupByDay(list: BoardUnit[], defs: UnitDef[], events: ScheduleEvent[], days: Day[]): BoardDayGroup[] {
+  const allDefs = boardDefs(defs, list.map((x) => x.unit));
+  const dayIndex = new Map(days.map((d, i) => [d.id, i]));
+  const placed = list.map((x) => {
+    const ev = scheduleEventOfUnit(x.def, { defs: allDefs, events, days });
+    const di = ev ? dayIndex.get(ev.dateId) : undefined;
+    return { x, di: di ?? Infinity, start: ev && di !== undefined ? ev.startMin : Infinity };
+  });
+  placed.sort((a, b) => a.di - b.di || a.start - b.start || a.x.def.id.localeCompare(b.x.def.id));
+  const groups: BoardDayGroup[] = [];
+  for (const p of placed) {
+    const day = p.di === Infinity ? null : days[p.di];
+    const last = groups[groups.length - 1];
+    if (last && last.day?.id === day?.id) last.units.push(p.x);
+    else groups.push({ day, units: [p.x] });
+  }
+  return groups;
+}
+
+/** 最新公布的單位 id（沒有公布時間時 null） */
+export function newestUnitId(list: BoardUnit[]): string | null {
+  let best: BoardUnit | null = null;
+  for (const x of list) if (x.unit.publishedAt !== null && (!best || x.unit.publishedAt > (best.unit.publishedAt ?? 0))) best = x;
+  return best?.def.id ?? null;
+}

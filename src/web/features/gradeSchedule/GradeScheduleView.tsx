@@ -1,15 +1,21 @@
-// 年級賽程：選受眾 → 選範圍 → 依日期分組的直式清單（手機「年級」分頁、電腦版「年級賽程」共用）
+// 年級畫面（手機「年級」分頁、電腦版「年級賽程」共用）：上方切換「賽程／成績／總錦標」，共用年級、班級的選擇。
+//   賽程：選受眾 → 選範圍 → 依日期分組的直式清單
+//   成績：已公布的成績（features/resultBoard/ResultsBoard）；總錦標：各班積分排名（ChampionBoard）
+// 網址 ?view=results／champion 可以直接打開成績、總錦標（公告、分享用；讀到後從網址拿掉）。
 // 欄位依「顯示設定」決定（受眾、場地、檢錄）；點一筆開啟賽程細節。
 import { CalendarDays, Clock, MapPin, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { audiencesOf } from '@shared/blocks';
 import { classesOfGrade, GRADES } from '@shared/competition';
 import type { RosterEntry } from '@shared/roster';
 import { checkInStart } from '@shared/schedule';
 import { ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
+import { GRADE_MODES, parseGradeMode } from '@shared/resultBoard';
 import type { ScheduleEvent } from '@shared/types';
 import { formatRange, minToTime } from '@shared/time';
 import { venueNames } from '../../components/common/labels';
+import { Segmented } from '../../components/settings/Segmented';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
 import { useProject } from '../../stores/project';
@@ -18,6 +24,9 @@ import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
 import { useDraws } from '../../stores/draws';
 import { useRoster } from '../../stores/roster';
+import { ChampionBoard } from '../resultBoard/ChampionBoard';
+import { ResultsBoard } from '../resultBoard/ResultsBoard';
+import { useResultsRefresh } from '../resultBoard/useResultsRefresh';
 import { EventRosterList } from './EventRosterList';
 import { SimpleScheduleDialog } from './SimpleSchedule';
 import { useGradeView } from './useGradeView';
@@ -51,9 +60,31 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   const total = groups.reduce((n, g) => n + g.events.length, 0);
   const [printing, setPrinting] = useState(false);
 
+  // 模式：網址 ?view= 優先（套用後從網址拿掉，之後切換、換分頁都不會被舊參數蓋掉）
+  const mode = useGradeView((s) => s.mode);
+  const setMode = useGradeView((s) => s.setMode);
+  const [params, setParams] = useSearchParams();
+  const urlMode = parseGradeMode(params.get('view'));
+  useEffect(() => {
+    if (!urlMode) return;
+    setMode(urlMode);
+    setParams(
+      (p) => {
+        const next = new URLSearchParams(p);
+        next.delete('view');
+        return next;
+      },
+      { replace: true },
+    );
+  }, [urlMode, setMode, setParams]);
+  useResultsRefresh(mode !== 'schedule');
+
   return (
-    <div className={cn('space-y-4', className)} data-testid="grade-schedule">
+    <div className={cn('space-y-4', className)} data-testid="grade-schedule" data-mode={mode}>
       <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm">
+        <div data-testid="grade-modes">
+          <Segmented label="切換賽程、成績、總錦標" value={mode} options={GRADE_MODES} onChange={setMode} />
+        </div>
         {/* 兩欄：左邊選年級、右邊選第幾班（例：五年級 → 8 班 = 508） */}
         <div className="grid grid-cols-2 gap-2">
           <label className="min-w-0 text-sm font-semibold text-slate-700">
@@ -91,9 +122,11 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
           </label>
         </div>
         {classes.length > 0 && !classCode && (
-          <p className="text-xs text-slate-500">選了班級，會在每個項目下面列出本班選手</p>
+          <p className="text-xs text-slate-500">
+            {mode === 'schedule' ? '選了班級，會在每個項目下面列出本班選手' : '選了班級，會標出本班的名次'}
+          </p>
         )}
-        {ranges.length > 1 && (
+        {mode === 'schedule' && ranges.length > 1 && (
           <div>
             <h2 className="mb-1.5 text-sm font-semibold text-slate-700">範圍</h2>
             <div role="group" aria-label="選擇範圍" className="flex flex-wrap gap-1.5" data-testid="grade-ranges">
@@ -107,7 +140,17 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
         )}
       </div>
 
-      {!audience ? (
+      {mode !== 'schedule' ? (
+        !audience || grade === null ? (
+          <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500" data-testid="board-pick-grade">
+            {mode === 'results' ? '先在上方選一個年級，就會列出這個年級已公布的成績' : '先在上方選一個年級，就會列出各班的總錦標積分'}
+          </p>
+        ) : mode === 'results' ? (
+          <ResultsBoard grade={grade} gradeLabel={audience.label} classCode={classCode} />
+        ) : (
+          <ChampionBoard grade={grade} gradeLabel={audience.label} classCode={classCode} />
+        )
+      ) : !audience ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           先在上方選一個年級，就會依日期列出所有相關賽程
         </p>

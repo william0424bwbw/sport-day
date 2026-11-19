@@ -94,6 +94,8 @@ interface ResultsStore {
   /** 每讀一次、存一次加 1（編輯畫面用來知道要換成雲端的內容）；照片增刪不加 */
   version: number;
   loaded: boolean;
+  /** 上次讀取成功的時間（毫秒；成績公告顯示「幾分鐘前更新」） */
+  loadedAt: number | null;
   loading: boolean;
   error: string | null;
   load: (auth?: Auth) => Promise<void>;
@@ -120,6 +122,7 @@ export const useResults = create<ResultsStore>()((set, get) => ({
   units: {},
   version: 0,
   loaded: false,
+  loadedAt: null,
   loading: false,
   error: null,
 
@@ -129,7 +132,7 @@ export const useResults = create<ResultsStore>()((set, get) => ({
     try {
       const res = await fetchResults(projectId(), auth ?? recordAuth());
       const units = Object.fromEntries((res.units ?? []).map((u) => [u.id, u]));
-      set({ units, version: get().version + 1, loaded: true, loading: false });
+      set({ units, version: get().version + 1, loaded: true, loading: false, loadedAt: Date.now() });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : '讀取成績失敗' });
     }

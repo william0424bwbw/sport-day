@@ -47,8 +47,10 @@ export function DesktopApp() {
       <AnnouncementBar
         variant="ticker"
         onNavigate={(to) => {
-          // 電腦版沒有「賽程清單」，都到年級賽程
-          useGradeView.getState().setDesktopView(to === 'agenda' ? 'grade' : to);
+          // 電腦版沒有「賽程清單」，都到年級畫面；成績公告、總錦標是年級畫面的模式
+          const g = useGradeView.getState();
+          g.setDesktopView('grade');
+          g.setMode(to === 'results' || to === 'champion' ? to : 'schedule');
         }}
       />
       <div className="flex-1 flex min-h-0 overflow-hidden">

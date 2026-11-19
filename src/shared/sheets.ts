@@ -140,16 +140,22 @@ function eventInfo(ev: ScheduleEvent, days: Day[], venues: Venue[]): EventInfo {
 }
 
 /** 比賽單位在賽程上的哪一場（有寫年級的賽程優先，其次依時間；找不到 null） */
-export function eventOfUnit(def: UnitDef, input: Pick<SheetInput, 'defs' | 'events' | 'days' | 'venues'>): EventInfo | null {
+export function scheduleEventOfUnit(def: UnitDef, input: Pick<SheetInput, 'defs' | 'events' | 'days'>): ScheduleEvent | null {
   const heat = hasHeatDef(def, input.defs);
   let fallback: ScheduleEvent | null = null;
   for (const ev of sortEvents(input.events, input.days)) {
     const m = eventUnitMatch(ev, input.events);
     if (!m || !unitInMatch(def, m) || eventRound(ev, heat) !== def.round) continue;
-    if (m.grades !== null) return eventInfo(ev, input.days, input.venues);
+    if (m.grades !== null) return ev;
     fallback ??= ev;
   }
-  return fallback ? eventInfo(fallback, input.days, input.venues) : null;
+  return fallback;
+}
+
+/** 比賽單位的賽程資訊（成績記錄表、頒獎名單用） */
+export function eventOfUnit(def: UnitDef, input: Pick<SheetInput, 'defs' | 'events' | 'days' | 'venues'>): EventInfo | null {
+  const ev = scheduleEventOfUnit(def, input);
+  return ev ? eventInfo(ev, input.days, input.venues) : null;
 }
 
 // ---- 成績記錄表 ----

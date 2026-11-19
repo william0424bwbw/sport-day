@@ -5,6 +5,7 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import { DayPicker } from '../components/common/DayPicker';
 import { SyncBadge } from '../components/common/SyncBadge';
 import { AnnouncementBar } from '../features/announcements/AnnouncementBar';
+import { useGradeView } from '../features/gradeSchedule/useGradeView';
 import { useCanEdit } from '../hooks/useCanEdit';
 import { useCurrentDay } from '../hooks/useCurrentDay';
 import { useNowMin } from '../hooks/useNowMin';
@@ -24,7 +25,7 @@ const TABS = [
   { to: '/', label: '今日', icon: CalendarClock },
   { to: '/grade', label: '年級', icon: GraduationCap },
   { to: '/agenda', label: '賽程', icon: ListOrdered },
-  { to: '/venue', label: '場地', icon: MapPin },
+  { to: '/venue', label: '場地', icon: MapPin, adminOnly: true },
   { to: '/settings', label: '設定', icon: Settings },
 ] as const;
 
@@ -32,11 +33,15 @@ export function MobileApp() {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const canEdit = useCanEdit();
+  // 「場地」分頁只給管理者（看身分，不等密碼驗證完成，重新整理時才不會被轉走）；導師、工作人員 4 個分頁
+  const isAdmin = useSession((s) => s.role === 'admin');
+  const tabs = TABS.filter((t) => !('adminOnly' in t) || isAdmin);
   const loaded = useProject((s) => s.loaded);
   const hasDays = useProject((s) => s.dates.length > 0);
   const onSettings = pathname === '/settings';
   // 年級賽程跨好幾天，不需要選比賽日
   const onGrade = pathname === '/grade';
+  const deepView = ['results', 'champion'].includes(new URLSearchParams(search).get('view') ?? '');
   // 管理者的「新增賽程」浮動按鈕（設定頁不需要）
   const showFab = canEdit && hasDays && !onSettings && !onGrade;
 
@@ -51,7 +56,15 @@ export function MobileApp() {
             <SyncBadge onClick={() => navigate({ pathname: '/settings', search })} />
           </div>
         </div>
-        <AnnouncementBar variant="banner" onNavigate={(to) => navigate({ pathname: `/${to}`, search })} />
+        <AnnouncementBar
+          variant="banner"
+          onNavigate={(to) => {
+            // 成績公告、總錦標是「年級」分頁的模式
+            if (to === 'agenda') return navigate({ pathname: '/agenda', search });
+            useGradeView.getState().setMode(to === 'grade' ? 'schedule' : to);
+            navigate({ pathname: '/grade', search });
+          }}
+        />
       </header>
 
       <main
@@ -67,10 +80,11 @@ export function MobileApp() {
           <NoDays />
         ) : (
           <Routes>
-            <Route index element={<TodayView />} />
+            {/* 分享的網址 /?view=results、/?view=champion：到「年級」的成績、總錦標 */}
+            <Route index element={deepView ? <Navigate to={{ pathname: '/grade', search }} replace /> : <TodayView />} />
             <Route path="grade" element={<GradeView />} />
             <Route path="agenda" element={<AgendaView />} />
-            <Route path="venue" element={<VenueView />} />
+            <Route path="venue" element={isAdmin ? <VenueView /> : <Navigate to={{ pathname: '/agenda', search }} replace />} />
             <Route path="settings" element={<SettingsView />} />
             <Route path="*" element={<Navigate to={{ pathname: '/', search }} replace />} />
           </Routes>
@@ -83,8 +97,8 @@ export function MobileApp() {
         aria-label="主選單"
         className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-200 bg-white/95 pb-safe backdrop-blur"
       >
-        <ul className="mx-auto grid max-w-2xl grid-cols-5">
-          {TABS.map(({ to, label, icon: Icon }) => (
+        <ul className={cn('mx-auto grid max-w-2xl', tabs.length === 5 ? 'grid-cols-5' : 'grid-cols-4')} data-testid="mobile-tabs">
+          {tabs.map(({ to, label, icon: Icon }) => (
             <li key={to}>
               <NavLink
                 to={{ pathname: to, search }}

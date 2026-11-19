@@ -18,6 +18,8 @@ export const KEYS = {
   gradeAudience: `${STORAGE_PREFIX}gradeAudience`,
   gradeRange: `${STORAGE_PREFIX}gradeRange`,
   gradeClass: `${STORAGE_PREFIX}gradeClass`,
+  /** 年級畫面的模式：schedule 賽程、results 成績、champion 總錦標 */
+  gradeMode: `${STORAGE_PREFIX}gradeMode`,
   /** 電腦版目前的畫面：'grid' 時間表、'grade' 年級賽程 */
   desktopView: `${STORAGE_PREFIX}desktopView`,
   /** 已處理過舊版設定搬移 */

@@ -4,8 +4,13 @@
 // 樣式依裝置固定：電腦版紅色跑馬燈、手機版黃色公告條（使用者 2026-11-18 決定）。
 import type { ProjectSettings } from './types';
 
+/** 站內頁面：年級賽程、賽程清單、成績公告、總錦標（後兩個是年級畫面的「成績」「總錦標」） */
+export type InternalLink = 'grade' | 'agenda' | 'results' | 'champion';
+export const INTERNAL_LINKS: readonly InternalLink[] = ['grade', 'agenda', 'results', 'champion'];
+export const isInternalLink = (link: string): link is InternalLink => (INTERNAL_LINKS as readonly string[]).includes(link);
+
 /** 點公告要去的地方：站內頁面或 http(s) 網址；空字串 = 不能點 */
-export type AnnouncementLink = '' | 'grade' | 'agenda' | string;
+export type AnnouncementLink = '' | InternalLink | string;
 
 export interface Announcement {
   id: string;
@@ -20,6 +25,8 @@ export interface Announcement {
 export const ANNOUNCEMENT_LINKS: { id: string; label: string }[] = [
   { id: 'grade', label: '年級賽程' },
   { id: 'agenda', label: '賽程清單' },
+  { id: 'results', label: '成績公告' },
+  { id: 'champion', label: '總錦標' },
   { id: '', label: '不用連結' },
   { id: 'url', label: '外部網址（例如成績表）' },
 ];

@@ -7,6 +7,7 @@ import {
   ANNOUNCEMENT_LINKS,
   announcementsOf,
   DEFAULT_DURATION_MINUTES,
+  isInternalLink,
   isSafeUrl,
   MAX_ANNOUNCEMENT_LENGTH,
   untilFromDuration,
@@ -34,6 +35,8 @@ const linkLabel = (link?: string) => {
   if (!l) return '';
   if (l === 'grade') return '點了到「年級賽程」';
   if (l === 'agenda') return '點了到「賽程清單」';
+  if (l === 'results') return '點了到「成績公告」';
+  if (l === 'champion') return '點了到「總錦標」';
   return `點了開啟 ${l}`;
 };
 
@@ -89,7 +92,7 @@ export function AnnouncementManager() {
 
   const edit = (a: Announcement) => {
     const link = (a.link ?? '').trim();
-    const isUrl = Boolean(link) && link !== 'grade' && link !== 'agenda';
+    const isUrl = Boolean(link) && !isInternalLink(link);
     setDraft({ id: a.id, text: a.text, linkType: isUrl ? 'url' : link, url: isUrl ? link : '', minutes: KEEP });
   };
 

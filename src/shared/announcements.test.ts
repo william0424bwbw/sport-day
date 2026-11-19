@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { activeAnnouncements, announcementsOf, isSafeUrl, untilFromDuration } from './announcements';
+import { activeAnnouncements, ANNOUNCEMENT_LINKS, announcementsOf, isInternalLink, isSafeUrl, untilFromDuration } from './announcements';
 
 describe('announcements', () => {
   const list = [
@@ -30,5 +30,14 @@ describe('announcements', () => {
     expect(isSafeUrl('https://example.com/a')).toBe(true);
     expect(isSafeUrl('javascript:alert(1)')).toBe(false);
     expect(isSafeUrl('')).toBe(false);
+  });
+});
+
+describe('站內連結', () => {
+  it('成績公告、總錦標也是站內連結', () => {
+    expect(isInternalLink('results')).toBe(true);
+    expect(isInternalLink('champion')).toBe(true);
+    expect(isInternalLink('https://example.com')).toBe(false);
+    expect(ANNOUNCEMENT_LINKS.map((l) => l.label)).toContain('成績公告');
   });
 });
