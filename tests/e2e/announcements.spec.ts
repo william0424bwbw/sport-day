@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { fixture, openAsAdmin, readProject, seedProject } from './helpers';
 
-// 公告：管理者發布 → 所有人畫面上方看到（電腦版紅色跑馬燈、手機版黃色公告條）；點了到年級賽程；過期不顯示；導師沒有管理入口。
+// 公告：管理者發布 → 所有人畫面上方看到（電腦版黃色跑馬燈、手機版黃色公告條）；點了到年級賽程；過期不顯示；導師沒有管理入口。
 
 test('管理者發布公告，所有人上方看到；點了到年級賽程', async ({ page }, testInfo) => {
   const mobile = testInfo.project.name === 'mobile';

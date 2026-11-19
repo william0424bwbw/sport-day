@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { audiencesOf } from '@shared/blocks';
 import { ALL_RANGE, rangeOptions } from '@shared/gradeSchedule';
 import type { Day, ProjectData } from '@shared/types';
+import { useMeetName } from '../../hooks/useMeetName';
 import { useProject } from '../../stores/project';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
@@ -203,9 +204,11 @@ function groupByDate(table: ExportTable): { date: string | null; table: ExportTa
 
 /** 紙本表格（預覽、列印、圖片共用） */
 function ExportSheet({ title, subtitle, table }: { title: string; subtitle: string; table: ExportTable }) {
+  const meetName = useMeetName();
   return (
     <div className="text-slate-900">
       <header className="mb-4 border-b-4 border-slate-900 pb-2 text-center">
+        {meetName && <p className="text-sm font-bold text-slate-700">{meetName}</p>}
         <h1 className="text-[22px] font-black tracking-wide">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm font-bold text-slate-600">{subtitle}</p>}
       </header>

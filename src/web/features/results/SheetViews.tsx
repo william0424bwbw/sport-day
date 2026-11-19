@@ -1,9 +1,11 @@
 // 競賽表格的紙本樣式（預覽、列印、存成圖片共用）：成績記錄表、檢錄名單、頒獎名單、各班參賽名單。
-// 資料由 shared/sheets.ts 產生；這裡只負責排版。紙張內容寬 186mm、高 273mm（A4 直式扣掉 12mm 邊界）；檢錄名單是橫式（見下面）。
+// 資料由 shared/sheets.ts 產生；這裡只負責排版。紙張內容寬 186mm、高 273mm（A4 直式扣掉 12mm 邊界）；檢錄名單、徑賽成績記錄表是橫式（277×190mm）。
 import type { ReactNode } from 'react';
 import {
   checkInGridColumns,
   recordColumns,
+  TRIAL_HEAD,
+  trackRowLabels,
   type AwardBatch,
   type CheckInBlock,
   type CheckInClassCell,
@@ -11,51 +13,216 @@ import {
   type ClassRoster,
   type RecordSheet,
   type RecordSheetRow,
+  type TrackBlock,
+  type TrackLane,
 } from '@shared/sheets';
+import { useMeetName } from '../../hooks/useMeetName';
 import { cn } from '../../ui/cn';
 
 const cell = 'border border-black px-1.5';
 const head = 'border border-black bg-slate-100 px-1 py-1 text-center font-bold whitespace-nowrap';
 
 // ---- 成績記錄表 ----
+// 照學校的紙本：徑賽 A4 橫式（一張兩個區塊，欄 = 道次），田賽 A4 直式（○成 ×敗 三欄＋灰底成績欄）。資料見 shared/sheets.ts 的 recordSheet、recordPages。
 
-/** 每頁可用高度（mm）：273 − 標題 − 簽名欄 */
-const RECORD_BODY_MM = 273 - 24 - 34;
-/** 每組的組名與表頭（mm） */
-const GROUP_HEAD_MM = 15;
-
-/** 列高：盡量讓一個項目印在同一張（最高 10mm 好手寫，最低 6.5mm） */
-function rowHeightMm(sheet: RecordSheet): number {
-  const rows = sheet.groups.reduce((n, g) => n + g.rows.length, 0) || 1;
-  const space = RECORD_BODY_MM - sheet.groups.length * GROUP_HEAD_MM - (sheet.note ? 8 : 0);
-  return Math.max(6.5, Math.min(10, Math.floor((space / rows) * 10) / 10));
+/** 大會章的框 */
+function StampBox({ size }: { size: string }) {
+  return (
+    <div
+      className="flex shrink-0 items-center justify-center border-2 border-dashed border-slate-500 text-[13px] text-slate-500"
+      style={{ width: size, height: size }}
+    >
+      大會章
+    </div>
+  );
 }
 
-/** 欄寬（依欄名） */
-const RECORD_WIDTH: Record<string, string> = {
-  道次: '11mm',
-  編號: '11mm',
-  班級: '15mm',
-  姓名: '28mm',
-  成績: '32mm',
-  名次: '16mm',
-  第1次: '22mm',
-  第2次: '22mm',
-  第3次: '22mm',
-  最佳成績: '24mm',
-  '成績（最高高度）': '40mm',
+/** 每列的高度（mm）：姓名留兩行（班級＋姓名），成績欄留大一點好手寫 */
+const TRACK_ROW_MM: Record<string, number> = {
+  姓名: 15,
+  預賽成績: 10,
+  決賽成績: 16,
+  成績: 18,
+  名次: 11,
+  備註: 9,
 };
 
-/** 一張成績記錄表（一個比賽項目） */
-export function RecordSheetPage({ sheet }: { sheet: RecordSheet }) {
-  const cols = recordColumns(sheet);
-  const h = rowHeightMm(sheet);
-  const ev = sheet.event;
+/** 徑賽記錄表（一張 A4 橫式，最多兩個區塊；內容寬 277mm、高 190mm） */
+export function TrackRecordPage({ title, blocks }: { title: string; blocks: TrackBlock[] }) {
   return (
-    <div className="flex flex-col text-black" data-testid="record-sheet" data-unit-id={sheet.unitId}>
-      <header className="mb-2 border-b-2 border-black pb-1.5 text-center">
-        <h2 className="text-[20px] leading-tight font-black tracking-wide">{sheet.title}</h2>
-        <p className="mt-1 flex flex-wrap justify-center gap-x-4 text-[12.5px] font-semibold" data-testid="record-sheet-meta">
+    <div className="print-landscape flex flex-col text-black" data-testid="record-sheet" data-kind="track">
+      <h2
+        className="mb-2 text-center text-[20px] leading-tight font-black tracking-wide"
+        data-testid="record-sheet-title"
+      >
+        {title}
+      </h2>
+      <div className="space-y-3">
+        {blocks.map((b) => (
+          <TrackBlockTable key={`${b.unitId}-${b.heat ?? 0}`} block={b} />
+        ))}
+      </div>
+      <footer
+        className="mt-3 flex items-end justify-between gap-4 break-inside-avoid text-[14px] font-semibold"
+        data-testid="sign-footer"
+      >
+        <p className="flex flex-wrap gap-x-8 pb-1">
+          <span>終點記錄：＿＿＿＿＿＿</span>
+          <span>計時主任：＿＿＿＿＿＿</span>
+          <span>終點主任：＿＿＿＿＿＿</span>
+        </p>
+        <StampBox size="20mm" />
+      </footer>
+    </div>
+  );
+}
+
+/** 徑賽的一個區塊：第一欄是列名，之後一道一欄 */
+function TrackBlockTable({ block: b }: { block: TrackBlock }) {
+  const labels = trackRowLabels(b);
+  const ev = b.event;
+  return (
+    <section className="break-inside-avoid" data-testid="record-track-block" data-unit-id={b.unitId}>
+      <h3 className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-4">
+        <span className="text-[16px] font-black" data-testid="record-block-title">
+          {b.title}
+        </span>
+        <span className="flex gap-x-3 text-[12px] font-semibold" data-testid="record-sheet-meta">
+          {ev ? (
+            <>
+              <span>{ev.day}</span>
+              <span>{ev.time}</span>
+              {ev.venue && <span>{ev.venue}</span>}
+            </>
+          ) : (
+            <>
+              <span>日期：＿＿＿＿</span>
+              <span>時間：＿＿＿＿</span>
+            </>
+          )}
+        </span>
+      </h3>
+      {b.note && (
+        <p className="mb-1 border border-dashed border-black px-2 py-0.5 text-[11.5px]">※ {b.note}</p>
+      )}
+      <table className="w-full table-fixed border-collapse text-[13px]">
+        <colgroup>
+          <col style={{ width: '24mm' }} />
+          {b.lanes.map((l) => (
+            <col key={l.key} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="h-[7mm]">
+            <th className={cn(head, 'text-[12px]')}>組別／道次</th>
+            {b.lanes.map((l) => (
+              <th key={l.key} className={cn(head, 'text-[14px]')} data-testid="record-lane-head">
+                {l.lane === null ? '第＿道' : `第${l.lane}道`}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {labels.map((label) => (
+            <tr
+              key={label}
+              style={{ height: `${TRACK_ROW_MM[label]}mm` }}
+              data-testid="record-track-row"
+              data-row={label}
+            >
+              <th className={cn(head, 'text-[13px]')}>{label}</th>
+              {b.lanes.map((l) => (
+                <td
+                  key={l.key}
+                  className={cn(
+                    cell,
+                    'text-center',
+                    label === '姓名' ? 'align-middle leading-tight' : 'font-mono font-bold tabular-nums',
+                  )}
+                >
+                  {trackCell(label, l)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  );
+}
+
+function trackCell(label: string, l: TrackLane): ReactNode {
+  switch (label) {
+    case '姓名':
+      if (!l.classCode) return '';
+      return (
+        <>
+          <span className="block font-mono text-[14px] font-black tabular-nums">{l.classCode}</span>
+          {l.name && <span className="block text-[14px] font-semibold">{l.name}</span>}
+          {l.members.length > 0 && (
+            <span className="block text-[10px] leading-tight">{l.members.join('、')}</span>
+          )}
+        </>
+      );
+    case '預賽成績':
+      return <span className="text-[13px] font-semibold">{l.heatMark}</span>;
+    case '成績':
+    case '決賽成績':
+      return <span className="text-[15px]">{l.mark}</span>;
+    case '名次':
+      return <span className="text-[15px]">{l.place}</span>;
+    case '備註':
+      return <span className="font-sans text-[11.5px] font-normal">{l.note}</span>;
+    default:
+      return '';
+  }
+}
+
+/** 田賽每頁可用高度（mm）：273 − 標題、規則 − 表頭 − 簽名欄 */
+const FIELD_BODY_MM = 273 - 22 - 10 - 36;
+
+/** 列高：盡量印在同一張（最高 11mm 好手寫，最低 7mm） */
+function fieldRowMm(sheet: RecordSheet): number {
+  const rows = sheet.groups.reduce((n, g) => n + g.rows.length, 0) || 1;
+  const space = FIELD_BODY_MM - (sheet.note ? 8 : 0);
+  return Math.max(7, Math.min(11, Math.floor((space / rows) * 10) / 10));
+}
+
+/** 欄寬（依欄名；備註吃剩下的寬度） */
+const FIELD_WIDTH: Record<string, string> = {
+  編號: '11mm',
+  班級: '13mm',
+  參賽者姓名: '30mm',
+  [TRIAL_HEAD]: '21mm',
+  成績: '27mm',
+  名次: '13mm',
+  '成績（最高高度）': '48mm',
+};
+
+/** 田賽、跳高記錄表（一個項目一張 A4 直式） */
+export function FieldRecordPage({ sheet }: { sheet: RecordSheet }) {
+  const cols = recordColumns(sheet);
+  const h = fieldRowMm(sheet);
+  const ev = sheet.event;
+  const rows = sheet.groups.flatMap((g) => g.rows);
+  return (
+    <div
+      className="mx-auto flex w-full max-w-[186mm] flex-col text-black"
+      data-testid="record-sheet"
+      data-kind={sheet.kind}
+      data-unit-id={sheet.unitId}
+    >
+      <header className="mb-2 text-center">
+        <h2 className="text-[19px] leading-tight font-black tracking-wide" data-testid="record-sheet-title">
+          {sheet.title}
+        </h2>
+        <p className="mt-1 text-[14px] font-bold" data-testid="record-sheet-rules">
+          {sheet.rules}
+        </p>
+        <p
+          className="mt-0.5 flex justify-end gap-x-3 text-[11.5px] font-semibold text-slate-700"
+          data-testid="record-sheet-meta"
+        >
           {ev ? (
             <>
               <span>{ev.day}</span>
@@ -63,74 +230,71 @@ export function RecordSheetPage({ sheet }: { sheet: RecordSheet }) {
             </>
           ) : (
             <>
-              <span>日期：＿＿＿＿＿＿</span>
-              <span>時間：＿＿＿＿＿</span>
+              <span>日期：＿＿＿＿</span>
+              <span>時間：＿＿＿＿</span>
             </>
           )}
-          <span>場地：{ev?.venue || '＿＿＿＿＿＿'}</span>
-          <span>共 {sheet.count || '＿＿'} {sheet.team ? '隊' : '人'}</span>
+          <span>共 {sheet.count || '＿＿'} 人</span>
         </p>
       </header>
-      {sheet.note && <p className="mb-2 border border-dashed border-black px-2 py-1 text-[12px]">※ {sheet.note}</p>}
-      <div className="space-y-2">
-        {sheet.groups.map((g, i) => (
-          <section key={i} className="break-inside-avoid">
-            {g.heat !== null && <h3 className="mb-0.5 text-[14px] font-black">第 {g.heat} 組</h3>}
-            <table className="w-full table-fixed border-collapse text-[13px]">
-              <colgroup>
-                {cols.map((c) => (
-                  <col key={c} style={{ width: RECORD_WIDTH[c] }} />
-                ))}
-              </colgroup>
-              <thead>
-                <tr>
-                  {cols.map((c) => (
-                    <th key={c} className={head}>
-                      {c}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {g.rows.map((r) => (
-                  <tr key={r.key} style={{ height: `${h}mm` }} data-testid="record-sheet-row">
-                    {cols.map((c) => (
-                      <td key={c} className={cn(cell, recordCellClass(c))}>
-                        {recordCell(c, r)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
-        ))}
-      </div>
-      <SignFooter />
+      {sheet.note && (
+        <p className="mb-2 border border-dashed border-black px-2 py-1 text-[12px]">※ {sheet.note}</p>
+      )}
+      <table className="w-full table-fixed border-collapse text-[13px]">
+        <colgroup>
+          {cols.map((c, i) => (
+            <col key={i} style={{ width: FIELD_WIDTH[c] }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="h-[9mm]">
+            {cols.map((c, i) => (
+              <th key={i} className={cn(head, c === '成績' && 'bg-neutral-300')}>
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} style={{ height: `${h}mm` }} data-testid="record-sheet-row">
+              {cols.map((c, i) => (
+                <td key={i} className={cn(cell, fieldCellClass(c))}>
+                  {fieldCell(c, r)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <footer
+        className="mt-4 flex items-end justify-between gap-4 break-inside-avoid text-[14px] font-semibold"
+        data-testid="sign-footer"
+      >
+        <p className="pb-1">裁判簽名：＿＿＿＿＿＿＿＿＿＿</p>
+        <StampBox size="28mm" />
+      </footer>
     </div>
   );
 }
 
-function recordCellClass(col: string) {
-  if (col === '道次' || col === '編號' || col === '名次') return 'text-center font-mono text-[15px] font-bold tabular-nums';
+function fieldCellClass(col: string) {
+  if (col === '編號' || col === '名次') return 'text-center font-mono text-[15px] font-bold tabular-nums';
   if (col === '班級') return 'text-center font-mono tabular-nums';
-  if (col === '成績' || col === '最佳成績' || col === '成績（最高高度）') return 'text-center font-mono font-bold tabular-nums';
+  if (col === '成績') return 'bg-neutral-200 text-center font-mono font-bold tabular-nums';
+  if (col === '成績（最高高度）') return 'text-center font-mono font-bold tabular-nums';
   return '';
 }
 
-function recordCell(col: string, r: RecordSheetRow): ReactNode {
+function fieldCell(col: string, r: RecordSheetRow): ReactNode {
   switch (col) {
-    case '道次':
     case '編號':
       return r.no;
     case '班級':
       return r.classCode;
-    case '姓名':
+    case '參賽者姓名':
       return <span className="font-semibold">{r.name ?? ''}</span>;
-    case '隊員':
-      return <span className="text-[11px] leading-tight">{r.members.join('、')}</span>;
     case '成績':
-    case '最佳成績':
     case '成績（最高高度）':
       return r.mark;
     case '名次':
@@ -142,30 +306,19 @@ function recordCell(col: string, r: RecordSheetRow): ReactNode {
   }
 }
 
-/** 簽名欄＋大會章 */
-function SignFooter() {
-  return (
-    <footer className="mt-4 flex items-end justify-between gap-4 break-inside-avoid text-[14px] font-semibold" data-testid="sign-footer">
-      <div className="space-y-4 pb-1">
-        <p>紀錄員簽名：＿＿＿＿＿＿＿＿</p>
-        <p>裁判長簽名：＿＿＿＿＿＿＿＿</p>
-      </div>
-      <div className="flex size-[28mm] shrink-0 items-center justify-center border-2 border-dashed border-slate-500 text-[13px] text-slate-500">大會章</div>
-    </footer>
-  );
-}
-
 // ---- 檢錄名單 ----
 // 一筆賽程一張 A4 橫式（列印時用 @page checkin，見 index.css）；紙張內容寬 277mm、高 190mm（扣掉 10mm 邊界）。
 // 一個年級＋性別一個區塊，一班一格（上排 601～605、下排 606～610），每班表頭一個「全班到齊 ☐」，每位選手（大隊接力每班一行）後面也有 ☐。
 
 /** 一筆賽程的檢錄名單（一張橫式 A4） */
 export function CheckInSheetPage({ sheet: s }: { sheet: CheckInSheet }) {
+  const meetName = useMeetName();
   const teams = s.blocks.length > 0 && s.blocks.every((b) => b.relay || b.bigRelay);
   return (
     <div className="print-checkin flex flex-col text-black" data-testid="checkin-sheet" data-event-id={s.eventId}>
       <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 border-black pb-1">
         <h2 className="text-[20px] leading-tight font-black tracking-wide">
+          {meetName && <span className="mr-2 text-[15px] font-bold">{meetName}</span>}
           {s.title} <span className="text-[15px] font-bold">檢錄名單</span>
         </h2>
         <p className="flex flex-wrap gap-x-4 text-[13px] font-semibold" data-testid="checkin-meta">
@@ -302,9 +455,12 @@ function BigRelayFields({ cell: c, expected }: { cell: CheckInClassCell; expecte
 // ---- 頒獎名單 ----
 
 export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
+  const meetName = useMeetName();
   return (
     <div className="space-y-5 text-black">
-      <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide">頒獎名單</h2>
+      <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide">
+        {meetName}頒獎名單
+      </h2>
       {batches.map((b, i) => (
         <section key={i} data-testid="award-batch">
           <h3 className="mb-1.5 flex flex-wrap items-baseline gap-x-3 border-b border-black pb-0.5">
@@ -377,9 +533,12 @@ export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
 // ---- 各班參賽名單 ----
 
 export function ClassRosterSheets({ rosters }: { rosters: ClassRoster[] }) {
+  const meetName = useMeetName();
   return (
     <div className="space-y-4 text-black">
-      <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide">各班參賽名單</h2>
+      <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide">
+        {meetName}各班參賽名單
+      </h2>
       <div className="grid grid-cols-2 items-start gap-x-3 gap-y-3">
         {rosters.map((c) => (
           <table key={c.classCode} className="w-full table-fixed border-collapse break-inside-avoid text-[11.5px]" data-testid="class-roster">

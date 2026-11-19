@@ -1,5 +1,5 @@
 // 公告跑馬燈：畫面最上方一條，顯示還沒過期的公告（例如「60M 複賽名單已公布」）。
-//   電腦版 ticker：紅色跑馬燈，文字由右往左捲動
+//   電腦版 ticker：黃底深褐字跑馬燈，文字由右往左捲動（2026-11-19 使用者要求和手機一樣用黃底，比紅底不突兀）
 //   手機版 banner：黃底深褐字，不捲動，多則公告每 5 秒輪流，右邊有「查看」按鈕
 // 有連結的公告可以點：站內頁面交給 onNavigate，外部網址開新分頁。
 import { ChevronRight, Megaphone } from 'lucide-react';
@@ -59,13 +59,13 @@ function Ticker({ items, onOpen }: { items: Announcement[]; onOpen: (a: Announce
             data-testid={copy === 0 ? 'announcement-item' : undefined}
             className={cn(
               'flex items-center gap-1 whitespace-nowrap px-2 font-bold disabled:cursor-default',
-              hasLink(a) && 'underline decoration-white/50 underline-offset-4',
+              hasLink(a) && 'underline decoration-amber-700/50 underline-offset-4',
             )}
           >
             {a.text}
             {hasLink(a) && <ChevronRight className="size-4 shrink-0" aria-hidden />}
           </button>
-          <span aria-hidden className="px-4 text-white/60">
+          <span aria-hidden className="px-4 text-amber-600/70">
             ◆
           </span>
         </span>
@@ -74,8 +74,8 @@ function Ticker({ items, onOpen }: { items: Announcement[]; onOpen: (a: Announce
   );
 
   return (
-    <div className="flex h-9 items-center overflow-hidden bg-rose-600 text-sm text-white">
-      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 bg-rose-800 px-3 text-xs font-black">
+    <div className="flex h-9 items-center overflow-hidden border-b border-amber-300 bg-amber-100 text-sm text-amber-950">
+      <span className="z-10 flex h-full shrink-0 items-center gap-1.5 bg-amber-300 px-3 text-xs font-black text-amber-950">
         <Megaphone className="size-4" aria-hidden />
         公告
       </span>

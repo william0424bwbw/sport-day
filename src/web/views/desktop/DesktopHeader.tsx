@@ -11,6 +11,7 @@ import { AnnouncementManager } from '../../features/announcements/AnnouncementMa
 import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
 import { RundownPanel } from '../../features/Rundown';
 import { useCanEdit } from '../../hooks/useCanEdit';
+import { DEFAULT_APP_TITLE, useMeetName } from '../../hooks/useMeetName';
 import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { Modal } from '../../ui/Modal';
@@ -40,18 +41,31 @@ export function DesktopHeader() {
   const importRef = useRef<HTMLInputElement>(null);
   const view = useGradeView((s) => s.desktopView);
   const setView = useGradeView((s) => s.setDesktopView);
+  const meetName = useMeetName();
+  const title = meetName || DEFAULT_APP_TITLE;
 
   return (
     <header className="bg-white border-b border-slate-200 px-4 py-1.5 flex flex-nowrap items-center justify-between gap-2 shrink-0 z-30 shadow-sm">
-      {/* 標題區：只留圖示和同步狀態，系統名稱不顯示（留給螢幕報讀），讓下方賽程多一點空間 */}
+      {/* 標題區：圖示、活動名稱（寬螢幕 ≥1280px 才顯示，太長截斷；窄的只留給螢幕報讀）、同步狀態 */}
       <div className="flex items-center gap-2 min-w-0 flex-1" data-testid="desktop-title">
         <div
           className="size-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0"
-          title="小學運動會視覺化賽程排程系統"
+          title={title}
+          aria-hidden
         >
           <CalendarRange className="size-4.5" />
         </div>
-        <h1 className="sr-only">小學運動會視覺化賽程排程系統</h1>
+        <h1
+          className={cn(
+            'sr-only',
+            meetName &&
+              'xl:not-sr-only xl:max-w-[18rem] xl:truncate xl:text-sm xl:font-bold xl:text-slate-800',
+          )}
+          title={title}
+          data-testid="app-title"
+        >
+          {title}
+        </h1>
         <SyncBadge compact onClick={() => setDialog('settings')} />
       </div>
 
@@ -119,7 +133,7 @@ export function DesktopHeader() {
             onClick={() => setDialog('announce')}
             title="發布公告：所有人畫面上方的跑馬燈"
             aria-label="公告"
-            className={cn(toolBtn, 'bg-rose-50 hover:bg-rose-100 text-rose-700 border-rose-200')}
+            className={cn(toolBtn, 'bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200')}
           >
             <Megaphone className="size-3.5" />
             <span className="hidden xl:inline">公告</span>

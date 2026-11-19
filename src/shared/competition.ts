@@ -183,3 +183,41 @@ export function parsePoints(text: string): number[] | null {
   const nums = parts.map(Number);
   return nums.every((n) => Number.isFinite(n) && n >= 0 && n <= 1000) ? nums : null;
 }
+
+// ---- 成績記錄表的大會名稱、田賽規則 ----
+
+export const MEET_NAME_MAX = 40;
+export const FIELD_RULE_TEXT_MAX = 60;
+
+/** 成績記錄表標題前面的大會名稱（settings.meetName，例「107週年校慶運動會」）；沒填 = 空字串 */
+export function meetNameOf(settings: ProjectSettings | undefined): string {
+  const v = settings?.meetName;
+  return typeof v === 'string' ? v.trim().slice(0, MEET_NAME_MAX) : '';
+}
+
+/** 有田賽記錄表規則的項目（後台「設定 → 田賽記錄表規則」一個項目一格） */
+export const FIELD_RULE_ITEMS = ['立定跳遠', '跳遠', '網球擲遠', '壘球擲遠', '跳高'] as const;
+
+/** 各田賽項目自訂的規則文字（settings.fieldRuleTexts）；空的、不合格的略過 */
+export function fieldRuleTextsOf(settings: ProjectSettings | undefined): Record<string, string> {
+  const raw = settings?.fieldRuleTexts;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    const text = typeof v === 'string' ? v.trim().slice(0, FIELD_RULE_TEXT_MAX) : '';
+    if (k && text) out[k] = text;
+  }
+  return out;
+}
+
+/** 田賽記錄表規則的預設文字：擲遠「熱身試擲1次，正式比賽擲3次，取{N}名。」，跳遠類「…試跳…」，跳高只寫取幾名 */
+export function defaultFieldRuleText(item: string): string {
+  if (item.includes('擲')) return '熱身試擲1次，正式比賽擲3次，取{N}名。';
+  if (item === '跳高') return '取{N}名。';
+  return '熱身試跳1次，正式比賽跳3次，取{N}名。';
+}
+
+/** 田賽記錄表的規則文字：自訂的（沒填用預設），{N} 換成取幾名 */
+export function fieldRuleText(item: string, places: number, custom: Record<string, string> = {}): string {
+  return (custom[item] || defaultFieldRuleText(item)).replace(/\{N\}/g, String(places));
+}

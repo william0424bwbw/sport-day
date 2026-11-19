@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { bigRelayOf, classesOfGrade, GRADES, type BigRelayGrade } from '@shared/competition';
 import { BIG_RELAY, drawBlocks, drawId, type DrawBlock } from '@shared/draw';
+import { useMeetName } from '../../hooks/useMeetName';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
 import { useRoster } from '../../stores/roster';
@@ -88,11 +89,19 @@ function DrawSheets({
   codesOf: ((grade: number) => Record<string, string>) | null;
   relayOf: ((grade: number) => BigRelayGrade | null) | null;
 }) {
+  const meetName = useMeetName();
   return (
     <>
       {sheets.map((s, i) => (
-        <div key={s.grade} className={i < sheets.length - 1 ? 'break-after-page' : undefined} data-testid="draw-sheet">
-          <h2 className="mb-3 text-center text-[20px] font-bold text-black">{GRADES[s.grade - 1].label} 徑賽抽籤分組表</h2>
+        <div
+          key={s.grade}
+          className={i < sheets.length - 1 ? 'break-after-page' : undefined}
+          data-testid="draw-sheet"
+        >
+          <h2 className="mb-3 text-center text-[20px] font-bold text-black">
+            {meetName && meetName + '　'}
+            {GRADES[s.grade - 1].label} 徑賽抽籤分組表
+          </h2>
           <div className="grid grid-cols-3 items-start gap-x-3 gap-y-3">
             {s.blocks.map((b) => {
               const relay = b.item === BIG_RELAY ? relayOf?.(s.grade) : null;

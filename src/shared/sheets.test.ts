@@ -8,6 +8,7 @@ import {
   awardCeremonies,
   awardSlotResolver,
   awardTable,
+  blockedNotice,
   checkInGridColumns,
   checkInSheets,
   checkInTable,
@@ -15,8 +16,10 @@ import {
   classRosterTable,
   eventOfUnit,
   recordColumns,
+  recordPages,
   recordSheet,
   recordTable,
+  trackRowLabels,
   type SheetInput,
 } from './sheets';
 import type { Day, ScheduleEvent, Venue } from './types';
@@ -94,7 +97,7 @@ const def = (id: string) => defs.find((d) => d.id === id)!;
 describe('成績記錄表', () => {
   it('徑賽依組分段、組內依道次，帶出賽程時間、場地', () => {
     const s = recordSheet(def('6-60M-男-heat'), input());
-    expect(s.title).toBe('六男 60M 預賽 成績記錄表');
+    expect(s.title).toBe('60公尺預賽記錄表');
     expect(s.event).toMatchObject({ eventId: 'e-60h', day: '12/14 (一) 會前賽', time: '08:00–08:30', venue: 'A 跑道區', checkIn: '07:40' });
     expect(s.count).toBe(4);
     expect(s.groups.map((g) => g.heat)).toEqual([1, 3]);
@@ -102,9 +105,27 @@ describe('成績記錄表', () => {
       ['1', '602', '李大同'],
       ['3', '601', '王小明'],
     ]);
-    expect(recordColumns(s)).toEqual(['道次', '班級', '姓名', '成績', '名次', '備註']);
     // 空白表：成績、名次都不填
     expect(s.groups[0].rows.every((r) => r.mark === '' && r.place === '')).toBe(true);
+  });
+
+  it('徑賽區塊：欄 = 第 1 道～每組道數（沒人的道空白），預賽沒有預賽成績列', () => {
+    const s = recordSheet(def('6-60M-男-heat'), { ...input(), meetName: '107週年校慶運動會', lanes: 6 });
+    expect(s.title).toBe('107週年校慶運動會60公尺預賽記錄表');
+    expect(s.blocks.map((b) => b.title)).toEqual(['六年級男生組60公尺 預賽 第1組', '六年級男生組60公尺 預賽 第3組']);
+    const b = s.blocks[0];
+    expect(b.lanes.map((l) => [l.lane, l.classCode, l.name])).toEqual([
+      [1, '602', '李大同'],
+      [2, '', null],
+      [3, '601', '王小明'],
+      [4, '', null],
+      [5, '', null],
+      [6, '', null],
+    ]);
+    expect(trackRowLabels(b)).toEqual(['姓名', '成績', '名次', '備註']);
+    // 道次超過每組道數時欄跟著加
+    const wide = recordSheet(def('6-60M-男-heat'), { ...input(), lanes: 3 });
+    expect(wide.blocks[1].lanes.map((l) => l.lane)).toEqual([1, 2, 3, 4]);
   });
 
   it('選「填入成績」時帶成績、名次、狀態', () => {
@@ -119,54 +140,155 @@ describe('成績記錄表', () => {
       ['王小明', '8.50', '2'],
     ]);
     expect(s.groups[1].rows[0]).toMatchObject({ name: '陳志強', mark: '', note: '棄權' });
+    expect(s.blocks[0].lanes[2]).toMatchObject({ lane: 3, name: '王小明', mark: '8.50', place: '2' });
   });
 
-  it('決賽：預賽還沒登錄時印空白列；有預賽成績時依晉級者', () => {
-    const blank = recordSheet(def('6-60M-男-final'), input());
-    expect(blank.event?.eventId).toBe('e-60f');
-    expect(blank.groups[0].rows).toHaveLength(6);
-    expect(blank.count).toBe(0);
-    expect(blank.note).toContain('現場填寫');
+  it('決賽：預賽公布、決賽排好道次才能印；能印時帶出預賽成績', () => {
+    // 預賽沒有成績：不能印，也沒有空白道
+    const none = recordSheet(def('6-60M-男-final'), input());
+    expect(none.title).toBe('60公尺決賽記錄表');
+    expect(none.event?.eventId).toBe('e-60f');
+    expect(none.blocked).toEqual({ title: '六年級男生組60公尺 決賽', reason: '預賽成績還沒公布' });
+    expect(none.blocks).toEqual([]);
+    expect(none.groups).toEqual([]);
+    expect(none.count).toBe(0);
 
+    // 預賽有成績但還沒公布：不能印（groups 仍有晉級名單給檢錄名單用）
     const heat = { ...unit('6-60M-男-heat', [row('601-60M-男-1', '601', '8.5'), row('602-60M-男-1', '602', '8.2'), row('601-60M-男-2', '601', '9.1')]), qualifyN: 2 };
-    const s = recordSheet(def('6-60M-男-final'), input({ [heat.id]: heat }));
-    expect(s.groups[0].rows.map((r) => [r.no, r.name])).toEqual([
-      ['', '李大同'],
-      ['', '王小明'],
-    ]);
-    expect(s.note).toContain('決賽道次');
+    const draft = recordSheet(def('6-60M-男-final'), input({ [heat.id]: heat }));
+    expect(draft.blocked?.reason).toBe('預賽成績還沒公布');
+    expect(draft.blocks).toEqual([]);
+    expect(draft.groups[0].rows.map((r) => r.name)).toEqual(['李大同', '王小明']);
+    expect(draft.note).toBeNull();
 
-    // 存過決賽（手填道次）：依道次
-    const fin = unit('6-60M-男-final', [row('601-60M-男-1', '601', '', { lane: 2 }), row('602-60M-男-1', '602', '', { lane: 1 })]);
-    const s2 = recordSheet(def('6-60M-男-final'), input({ [heat.id]: heat, [fin.id]: fin }));
+    // 預賽公布、決賽還沒排道次：不能印
+    const pub = { ...heat, status: 'published' as const };
+    expect(recordSheet(def('6-60M-男-final'), input({ [pub.id]: pub })).blocked?.reason).toBe('決賽道次還沒排');
+    const half = unit('6-60M-男-final', [row('601-60M-男-1', '601', '', { lane: 2 }), row('602-60M-男-1', '602', '')]);
+    expect(recordSheet(def('6-60M-男-final'), input({ [pub.id]: pub, [half.id]: half })).blocked?.reason).toBe('決賽道次還沒排');
+
+    // 預賽公布＋決賽存好道次：依道次，預賽成績照樣帶出，決賽成績空白
+    const fin = unit('6-60M-男-final', [row('601-60M-男-1', '601', '8.0', { lane: 2 }), row('602-60M-男-1', '602', '', { lane: 1 })]);
+    const s2 = recordSheet(def('6-60M-男-final'), input({ [pub.id]: pub, [fin.id]: fin }));
+    expect(s2.blocked).toBeNull();
     expect(s2.groups[0].rows.map((r) => [r.no, r.classCode])).toEqual([
       ['1', '602'],
       ['2', '601'],
     ]);
+    expect(s2.blocks[0]).toMatchObject({ title: '六年級男生組60公尺 決賽', withHeatMark: true });
+    expect(trackRowLabels(s2.blocks[0])).toEqual(['姓名', '預賽成績', '決賽成績', '名次', '備註']);
+    expect(s2.blocks[0].lanes.slice(0, 2).map((l) => [l.lane, l.classCode, l.heatMark, l.mark])).toEqual([
+      [1, '602', '8.20', ''],
+      [2, '601', '8.50', ''],
+    ]);
+    // 填入成績：決賽成績、名次
+    const s3 = recordSheet(def('6-60M-男-final'), input({ [pub.id]: pub, [fin.id]: fin }), true);
+    expect(s3.blocks[0].lanes[1]).toMatchObject({ heatMark: '8.50', mark: '8.00', place: '1' });
+
+    // 還不能印的跳過：列印頁沒有、CSV 沒有、提醒列出來
+    expect(recordPages([none, s2]).map((p) => p.key)).toHaveLength(1);
+    expect(recordTable([none]).rows).toEqual([]);
+    expect(blockedNotice([none, s2])).toBe('還不能印：六年級男生組60公尺 決賽（預賽成績還沒公布）');
+    expect(blockedNotice([s2])).toBeNull();
   });
 
-  it('田賽依編號、三次試跳欄；跳高只寫最高高度', () => {
+  it('田賽：標題含大會名稱＋女童年級組，規則行（預設或自訂、{N}）＋場地，○成 ×敗 三欄', () => {
     const s = recordSheet(def('6-跳遠-女-final'), input());
     expect(s.kind).toBe('field');
-    expect(s.title).toBe('六女 跳遠 成績記錄表');
+    expect(s.title).toBe('跳遠競賽記錄表＿女童六年級組');
+    expect(s.rules).toBe('熱身試跳1次，正式比賽跳3次，取6名。　B 沙坑');
     expect(s.event?.venue).toBe('B 沙坑');
+    expect(s.blocks).toEqual([]);
     expect(s.groups[0].rows.map((r) => [r.no, r.name])).toEqual([
       ['1', '張美玲'],
       ['4', '黃雅婷'],
     ]);
-    expect(recordColumns(s)).toContain('第3次');
+    expect(recordColumns(s)).toEqual(['編號', '班級', '參賽者姓名', '○成 ×敗', '○成 ×敗', '○成 ×敗', '成績', '名次', '備註']);
+
+    const named = recordSheet(def('6-跳遠-女-final'), { ...input(), meetName: '107週年校慶運動會', fieldRuleTexts: { 跳遠: '試跳3次，取{N}名，不得助跑。' } });
+    expect(named.title).toBe('107週年校慶運動會跳遠競賽記錄表＿女童六年級組');
+    expect(named.rules).toBe('試跳3次，取6名，不得助跑。　B 沙坑');
+    // 取幾名看單位的計分規則
+    const four = { ...unit('6-跳遠-女-final', []), ruleId: 'individual4' };
+    expect(recordSheet(def('6-跳遠-女-final'), input({ [four.id]: four })).rules).toContain('取4名。');
+
+    // 跳高：只寫最高高度，同樣有標題、規則（沒有賽程 = 沒有場地）
     const high = recordSheet(def('6-跳高-男-final'), input());
-    expect(recordColumns(high)).toEqual(['編號', '班級', '姓名', '成績（最高高度）', '名次', '備註']);
+    expect(high.title).toBe('跳高競賽記錄表＿男童六年級組');
+    expect(high.rules).toBe('取6名。');
+    expect(recordColumns(high)).toEqual(['編號', '班級', '參賽者姓名', '成績（最高高度）', '名次', '備註']);
   });
 
-  it('接力列隊員（不含候補）；大隊接力每班一列', () => {
+  it('田賽「填入成績」只填成績和名次', () => {
+    const u = unit('6-跳遠-女-final', [row('601-跳遠-女-1', '601', '3.2', { lane: 1 }), row('602-跳遠-女-2', '602', '3.45', { lane: 4 })]);
+    const s = recordSheet(def('6-跳遠-女-final'), input({ [u.id]: u }), true);
+    expect(s.groups[0].rows.map((r) => [r.no, r.mark, r.place, r.note])).toEqual([
+      ['1', '3.20', '2', ''],
+      ['4', '3.45', '1', ''],
+    ]);
+  });
+
+  it('接力列隊員（不含候補）；大隊接力每班一欄', () => {
     const s = recordSheet(def('6-4×100接力-女-final'), input());
     expect(s.team).toBe(true);
+    expect(s.title).toBe('4×100公尺接力競賽記錄表');
     expect(s.groups[0].rows[0]).toMatchObject({ classCode: '601', no: '2', members: ['周接力1', '周接力2', '周接力3', '周接力4'] });
+    expect(s.blocks[0].title).toBe('六年級女生組4×100公尺接力 第1組');
+    expect(s.blocks[0].lanes[1]).toMatchObject({ lane: 2, classCode: '601', name: null, members: ['周接力1', '周接力2', '周接力3', '周接力4'] });
     const big = recordSheet(def('6-大隊接力-全-final'), input());
     expect(big.groups.flatMap((g) => g.rows.map((r) => r.classCode))).toEqual(['601', '602']);
-    expect(recordColumns(big)).toEqual(['道次', '班級', '成績', '名次', '備註']);
+    expect(big.blocks[0].title).toBe('六年級大隊接力');
+    expect(big.blocks[0].lanes.slice(0, 2).map((l) => [l.lane, l.classCode, l.name, l.members])).toEqual([
+      [null, '601', null, []],
+      [null, '602', null, []],
+    ]);
     expect(recordTable([s]).rows[0]).toEqual(['六女 4×100接力', '第1組', '2', '601', '周接力1、周接力2、周接力3、周接力4', '', '', '']);
+  });
+
+  it('列印頁：徑賽同一輪女生組、男生組放一起，兩個區塊一張；田賽一個項目一張', () => {
+    const more: RosterEntry[] = [...entries, entry('601', '60M', '女', 1, '許小花'), entry('602', '60M', '女', 1, '蔡小芳')];
+    const d2 = resultUnits(more, events, classesByGrade);
+    const inp: SheetInput = { ...input(), defs: d2, entries: more, drawCodes: { ...drawCodes, '601-60M-女-1': '1-2', '602-60M-女-1': '2-1' } };
+    const brief = (pages: ReturnType<typeof recordPages>) =>
+      pages.map((p) => (p.kind === 'track' ? `${p.title}: ${p.blocks.map((b) => b.title).join(' / ')}` : p.sheet.title));
+    const track = [
+      '60公尺預賽記錄表: 六年級女生組60公尺 預賽 第1組 / 六年級女生組60公尺 預賽 第2組',
+      '60公尺預賽記錄表: 六年級男生組60公尺 預賽 第1組 / 六年級男生組60公尺 預賽 第3組',
+    ];
+    const rest = [
+      '跳高競賽記錄表＿男童六年級組',
+      '跳遠競賽記錄表＿女童六年級組',
+      '4×100公尺接力競賽記錄表: 六年級女生組4×100公尺接力 第1組 / 六年級女生組4×100公尺接力',
+      '大隊接力競賽記錄表: 六年級大隊接力',
+    ];
+    // 預賽還沒公布：決賽跳過
+    expect(brief(recordPages(d2.map((d) => recordSheet(d, inp))))).toEqual([...track, ...rest]);
+
+    // 預賽公布、決賽排好道次：女生組、男生組的決賽同一張
+    const units: Record<string, ResultUnit> = {};
+    for (const g of ['男', '女'] as const) {
+      const keys = more.filter((e) => e.item === '60M' && e.gender === g).map((e) => e.id);
+      const h = { ...unit(`6-60M-${g}-heat`, keys.map((k, i) => row(k, k.slice(0, 3), `${8 + i / 10}`))), status: 'published' as const };
+      units[h.id] = h;
+      const f = unit(`6-60M-${g}-final`, keys.map((k, i) => row(k, k.slice(0, 3), '', { lane: i + 1 })));
+      units[f.id] = f;
+    }
+    expect(brief(recordPages(d2.map((d) => recordSheet(d, { ...inp, units }))))).toContain('60公尺決賽記錄表: 六年級女生組60公尺 決賽 / 六年級男生組60公尺 決賽');
+  });
+
+  it('大隊接力抽成兩組：兩個區塊在同一張橫式', () => {
+    const classes = Array.from({ length: 11 }, (_, i) => `6${String(i + 1).padStart(2, '0')}`);
+    const codes = Object.fromEntries(classes.map((c, i) => [`${c}-大隊接力-全-1`, i < 6 ? `1-${i + 1}` : `2-${i - 5}`]));
+    const byGrade = { 6: classes };
+    const d3 = resultUnits(entries, events, byGrade);
+    const big = recordSheet(d3.find((d) => d.item === '大隊接力')!, { ...input(), defs: d3, classesByGrade: byGrade, drawCodes: codes, lanes: 6 });
+    expect(big.blocks.map((b) => [b.title, b.lanes.filter((l) => l.classCode).length])).toEqual([
+      ['六年級大隊接力 第1組', 6],
+      ['六年級大隊接力 第2組', 5],
+    ]);
+    const pages = recordPages([big]);
+    expect(pages).toHaveLength(1);
+    expect(pages[0].kind === 'track' && pages[0].blocks.map((b) => b.title)).toEqual(['六年級大隊接力 第1組', '六年級大隊接力 第2組']);
   });
 
   it('找不到賽程時 event 是 null；有寫年級的賽程優先', () => {

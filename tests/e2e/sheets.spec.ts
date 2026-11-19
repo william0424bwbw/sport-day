@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
 
-// 競賽表格：成績記錄表（60M 依組道、跳遠依編號）、頒獎名單（已公布的名次＋還沒公布的提醒）、
+// 競賽表格：成績記錄表（60M 橫式一道一欄、決賽帶預賽成績；跳遠直式 ○成 ×敗；大會名稱、田賽規則設定）、頒獎名單（已公布的名次＋還沒公布的提醒）、
 // 自訂匯出「各班參賽名單」CSV。姓名都是假的。
 
 const admin = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
@@ -60,39 +60,114 @@ test.afterEach(async ({ page }) => {
   await clearUnits(page);
 });
 
-test('成績記錄表：60M 預賽依組道列出姓名，跳遠依編號', async ({ page }) => {
+test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽成績，跳遠直式（○成 ×敗）', async ({ page }) => {
+  test.setTimeout(90_000);
+  // 預賽成績（602 8.10、601 8.40、603 8.90，前 6 名晉級 = 全部）
+  const heat = encodeURIComponent('6-60M-男-heat');
+  const heatRows = [
+    { ...row('601-60M-男-1', '601', '8.40', 3), heat: 1 },
+    { ...row('602-60M-男-1', '602', '8.10', 1), heat: 1 },
+    { ...row('603-60M-男-1', '603', '8.90', 2), heat: 2 },
+  ];
+  expect((await page.request.put(api(`/results/${heat}`), { headers: admin, data: { rows: heatRows } })).ok()).toBe(true);
+
   await openAdmin(page, 'record', `?unit=${encodeURIComponent('6-60M-男-heat')}`);
   const editor = page.getByTestId('unit-editor');
   await expect(editor.getByTestId('unit-title')).toHaveText('六男 60M 預賽', { timeout: 15_000 });
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const print = editor.getByTestId('record-sheet-print');
   const sheet = print.getByTestId('record-sheet');
+  // 兩組放在同一張橫式 A4
   await expect(sheet).toHaveCount(1);
-  await expect(sheet).toContainText('六男 60M 預賽 成績記錄表');
-  await expect(sheet.getByTestId('record-sheet-meta')).toContainText('08:00–08:30');
-  await expect(sheet.getByTestId('record-sheet-meta')).toContainText('A 跑道區');
-  await expect(sheet.getByTestId('record-sheet-meta')).toContainText('共 3 人');
-  await expect(sheet).toContainText('第 1 組');
-  await expect(sheet).toContainText('第 2 組');
-  const rows = sheet.getByTestId('record-sheet-row');
-  // 第 1 組依道次：1 道 602 李表二、3 道 601 王表一；第 2 組 2 道 603 陳表三
-  await expect(rows.nth(0)).toContainText('1602李表二');
-  await expect(rows.nth(1)).toContainText('3601王表一');
-  await expect(rows.nth(2)).toContainText('2603陳表三');
-  await expect(sheet.getByTestId('sign-footer')).toContainText('紀錄員簽名');
+  await expect(print.getByTestId('a4-page')).toHaveAttribute('data-orientation', 'landscape');
+  await expect(sheet.getByTestId('record-sheet-title')).toHaveText('60公尺預賽記錄表');
+  const blocks = sheet.getByTestId('record-track-block');
+  await expect(blocks.getByTestId('record-block-title')).toHaveText(['六年級男生組60公尺 預賽 第1組', '六年級男生組60公尺 預賽 第2組']);
+  await expect(blocks.first().getByTestId('record-sheet-meta')).toContainText('08:00–08:30');
+  await expect(blocks.first().getByTestId('record-sheet-meta')).toContainText('A 跑道區');
+  // 欄 = 第 1～5 道（每組道數預設 5）；第 1 組：1 道 602 李表二、3 道 601 王表一
+  await expect(blocks.first().getByTestId('record-lane-head')).toHaveText(['第1道', '第2道', '第3道', '第4道', '第5道']);
+  const names = blocks.first().locator('[data-row="姓名"] td');
+  await expect(names).toHaveText(['602李表二', '', '601王表一', '', '']);
+  await expect(blocks.first().getByTestId('record-track-row')).toHaveCount(4);
+  await expect(sheet.getByTestId('sign-footer')).toContainText('終點記錄');
+  await expect(sheet.getByTestId('sign-footer')).toContainText('計時主任');
   await expect(sheet.getByTestId('sign-footer')).toContainText('大會章');
+  // 填入已登錄的成績
+  await print.getByRole('radio', { name: '填入已登錄的成績' }).click();
+  await expect(blocks.first().locator('[data-row="成績"] td').first()).toHaveText('8.10');
+  await expect(blocks.first().locator('[data-row="名次"] td').first()).toHaveText('1');
 
-  // 跳遠：依編號（一班 2 名額：601 第 1 位 = 1 號、602 第 2 位 = 4 號），有三次試跳欄
+  // 決賽：預賽還沒公布 → 不能印，只有提醒（沒有空白道）
+  await page.goto(`/admin/record?unit=${encodeURIComponent('6-60M-男-final')}`);
+  await expect(editor.getByTestId('unit-title')).toHaveText('六男 60M 決賽', { timeout: 15_000 });
+  await editor.getByRole('button', { name: '列印成績記錄表' }).click();
+  await expect(editor.getByTestId('sheet-notice')).toHaveText('決賽名單要等預賽成績公布、排好道次後才能印。（預賽成績還沒公布）');
+  await expect(editor.getByTestId('record-sheet')).toHaveCount(0);
+  await expect(editor.getByTestId('a4-page')).toHaveCount(0);
+
+  // 預賽公布、決賽排好道次（602 第 1 道、601 第 2 道、603 第 3 道）→ 預賽成績已經印好
+  expect((await page.request.post(api(`/results/${heat}/publish`), { headers: admin, data: { published: true } })).ok()).toBe(true);
+  const finRows = [row('602-60M-男-1', '602', '', 1), row('601-60M-男-1', '601', '', 2), row('603-60M-男-1', '603', '', 3)];
+  expect((await page.request.put(api(`/results/${encodeURIComponent('6-60M-男-final')}`), { headers: admin, data: { rows: finRows } })).ok()).toBe(true);
+  await page.reload();
+  await expect(editor.getByTestId('unit-title')).toHaveText('六男 60M 決賽', { timeout: 15_000 });
+  await editor.getByRole('button', { name: '列印成績記錄表' }).click();
+  const fin = editor.getByTestId('record-track-block');
+  await expect(editor.getByTestId('record-sheet-title')).toHaveText('60公尺決賽記錄表');
+  await expect(fin.getByTestId('record-block-title')).toHaveText('六年級男生組60公尺 決賽');
+  await expect(fin.locator('[data-row="姓名"] td').first()).toHaveText('602李表二');
+  await expect(fin.locator('[data-row="預賽成績"] td')).toHaveText(['8.10', '8.40', '8.90', '', '']);
+  await expect(fin.locator('[data-row="決賽成績"] td').first()).toHaveText('');
+
+  // 跳遠：直式，依編號（一班 2 名額：601 第 1 位 = 1 號、602 第 2 位 = 4 號），三欄「○成 ×敗」、灰底成績欄
   await page.goto(`/admin/record?unit=${encodeURIComponent('6-跳遠-女-final')}`);
-  await expect(editor.getByTestId('unit-title')).toHaveText('六女 跳遠');
+  await expect(editor.getByTestId('unit-title')).toHaveText('六女 跳遠', { timeout: 15_000 });
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const jump = editor.getByTestId('record-sheet');
-  await expect(jump).toContainText('六女 跳遠 成績記錄表');
+  await expect(editor.getByTestId('a4-page')).toHaveAttribute('data-orientation', 'portrait');
+  await expect(jump.getByTestId('record-sheet-title')).toHaveText('跳遠競賽記錄表＿女童六年級組');
+  await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳1次，正式比賽跳3次，取6名。　B 跳高/壘球');
   await expect(jump.getByRole('columnheader', { name: '編號' })).toBeVisible();
-  await expect(jump.getByRole('columnheader', { name: '第3次' })).toBeVisible();
+  await expect(jump.getByRole('columnheader', { name: '參賽者姓名' })).toBeVisible();
+  await expect(jump.getByRole('columnheader', { name: '○成 ×敗' })).toHaveCount(3);
   await expect(jump.getByTestId('record-sheet-row').nth(0)).toContainText('1601林跳一');
   await expect(jump.getByTestId('record-sheet-row').nth(1)).toContainText('4602張跳二');
-  await expect(jump.getByTestId('record-sheet-meta')).toContainText('B 跳高/壘球');
+  await expect(jump.getByTestId('sign-footer')).toContainText('裁判簽名');
+});
+
+test('後台「設定」：活動名稱（網站標題、後台、表格抬頭）、田賽記錄表規則印在成績記錄表上', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const app = await openAdmin(page, 'settings');
+  await expect(page).toHaveTitle('後台｜運動會');
+  const meet = app.getByTestId('meet-name-input');
+  await expect(meet).toHaveAttribute('placeholder', '大灣國小107週年校慶運動會');
+  await meet.fill('107週年校慶運動會');
+  await meet.press('Enter');
+  const jumpRule = app.locator('[data-testid="field-rule-input"][data-item="跳遠"]');
+  await expect(jumpRule).toHaveAttribute('placeholder', '熱身試跳1次，正式比賽跳3次，取{N}名。');
+  await jumpRule.fill('熱身試跳2次，正式比賽跳3次，取{N}名。');
+  await jumpRule.press('Enter');
+  await expect
+    .poll(async () => ((await (await page.request.get(api(''))).json()) as { settings?: { meetName?: string; fieldRuleTexts?: Record<string, string> } }).settings, {
+      timeout: 10_000,
+    })
+    .toMatchObject({ meetName: '107週年校慶運動會', fieldRuleTexts: { 跳遠: '熱身試跳2次，正式比賽跳3次，取{N}名。' } });
+  await expect(page).toHaveTitle('後台｜107週年校慶運動會');
+  await expect(app.getByTestId('admin-meet-name')).toHaveText('107週年校慶運動會');
+
+  await page.goto(`/admin/record?unit=${encodeURIComponent('6-跳遠-女-final')}`);
+  const editor = page.getByTestId('unit-editor');
+  await expect(editor.getByTestId('unit-title')).toHaveText('六女 跳遠', { timeout: 15_000 });
+  await editor.getByRole('button', { name: '列印成績記錄表' }).click();
+  const jump = editor.getByTestId('record-sheet');
+  await expect(jump.getByTestId('record-sheet-title')).toHaveText('107週年校慶運動會跳遠競賽記錄表＿女童六年級組');
+  await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳2次，正式比賽跳3次，取6名。　B 跳高/壘球');
+
+  // 前台：網站標題 = 活動名稱；電腦版頁首顯示（≥1280px）
+  await page.goto('/');
+  await expect(page).toHaveTitle('107週年校慶運動會');
+  if (testInfo.project.name === 'desktop') await expect(page.getByTestId('app-title')).toBeVisible();
 });
 
 test('頒獎名單：列出已公布的決賽名次，沒公布的標「成績還沒公布」', async ({ page }) => {
@@ -117,11 +192,61 @@ test('頒獎名單：列出已公布的決賽名次，沒公布的標「成績�
   await expect(batches.nth(1)).toContainText('其他');
   await expect(print.locator('[data-unit-id="6-跳遠-女-final"]').getByTestId('award-pending')).toHaveText('成績還沒公布');
 
-  // 整個年級的成績記錄表：一個項目一張
+  // 整個年級的成績記錄表：60M 預賽一張橫式、跳遠一張直式；60M 決賽的預賽還沒公布 → 跳過並提醒
   await results.getByRole('button', { name: '列印本年級成績記錄表' }).click();
   const record = results.getByTestId('record-sheet-print');
-  await expect(record.getByTestId('record-sheet')).toHaveCount(3);
-  await expect(record.getByTestId('a4-page')).toHaveCount(3);
+  await expect(record.getByTestId('sheet-notice')).toHaveText('還不能印：六年級男生組60公尺 決賽（預賽成績還沒公布）');
+  await expect(record.getByTestId('record-sheet')).toHaveCount(2);
+  await expect(record.getByTestId('a4-page')).toHaveCount(2);
+});
+
+test('表格列印・匯出：勾選要印的成績記錄表、檢錄名單；還不能印的決賽不能勾；填入已登錄的成績', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const mobile = testInfo.project.name === 'mobile';
+  // 跳遠已登錄成績（602 張跳二 3.45）
+  const jumpRows = [row('601-跳遠-女-1', '601', '3.20', 1), row('602-跳遠-女-2', '602', '3.45', 4)];
+  expect((await page.request.put(api(`/results/${encodeURIComponent('6-跳遠-女-final')}`), { headers: admin, data: { rows: jumpRows } })).ok()).toBe(true);
+
+  const app = await openAdmin(page, 'tables');
+  await app.getByTestId('admin-table-kinds').getByRole('button', { name: '成績記錄表' }).click();
+  const picker = app.getByTestId('print-picker');
+  if (mobile) await picker.getByTestId('print-picker-toggle').click();
+  const preview = app.getByTestId('export-preview');
+  // 預設全選：60M 預賽、跳遠（60M 決賽還不能印：灰色、不能勾）
+  await expect(picker.getByTestId('print-picker-count')).toHaveText('已選 2／2', { timeout: 15_000 });
+  const finalItem = picker.locator('[data-testid="pick-item"][data-id="6-60M-男-final"]');
+  await expect(finalItem.getByRole('checkbox')).toBeDisabled();
+  await expect(finalItem.getByRole('checkbox')).not.toBeChecked();
+  await expect(finalItem.getByTestId('pick-reason')).toHaveText('還不能印：預賽成績還沒公布');
+  await expect(app.getByTestId('sheet-notice')).toContainText('六年級男生組60公尺 決賽（預賽成績還沒公布）');
+  await expect(preview.getByTestId('record-sheet')).toHaveCount(2);
+
+  // 全不選 → 沒有預覽；只勾跳遠 → 只印跳遠
+  await picker.getByRole('button', { name: '全不選' }).click();
+  await expect(picker.getByTestId('print-picker-count')).toHaveText('已選 0／2');
+  await expect(app.getByTestId('export-preview')).toHaveCount(0);
+  await picker.getByRole('checkbox', { name: '六女 跳遠' }).check();
+  await expect(preview.getByTestId('record-sheet')).toHaveCount(1);
+  await expect(preview.getByTestId('record-sheet-title')).toHaveText('跳遠競賽記錄表＿女童六年級組');
+  const second = preview.getByTestId('record-sheet-row').nth(1).locator('td');
+  await expect(second.nth(6)).toHaveText('');
+  // 填入已登錄的成績：成績、名次
+  await app.getByRole('radio', { name: '填入已登錄的成績' }).click();
+  await expect(second.nth(6)).toHaveText('3.45');
+  await expect(second.nth(7)).toHaveText('1');
+
+  // 選擇記在這台裝置：重新整理後仍只有跳遠
+  await page.reload();
+  await expect(app.getByTestId('print-picker').getByTestId('print-picker-count')).toHaveText('已選 1／2', { timeout: 15_000 });
+
+  // 檢錄名單：全不選、只勾 60M 預賽
+  await app.getByTestId('admin-table-kinds').getByRole('button', { name: '檢錄名單' }).click();
+  if (mobile) await picker.getByTestId('print-picker-toggle').click();
+  await expect(preview.getByTestId('checkin-sheet').first()).toBeVisible({ timeout: 15_000 });
+  await picker.getByRole('button', { name: '全不選' }).click();
+  await picker.getByRole('checkbox', { name: '六年級 60M 預賽' }).check();
+  await expect(preview.getByTestId('checkin-sheet')).toHaveCount(1);
+  await expect(preview.getByTestId('checkin-sheet')).toContainText('六年級 60M 預賽');
 });
 
 test('自訂匯出：各班參賽名單（CSV 有姓名）、檢錄名單', async ({ page }, testInfo) => {

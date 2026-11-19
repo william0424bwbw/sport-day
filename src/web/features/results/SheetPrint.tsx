@@ -1,15 +1,16 @@
 // 成績記錄表、頒獎名單的列印面板（後台「成績登錄」「成績公布・頒獎」）：選項 → A4 預覽 → 列印／另存 PDF。
-// 列印時只印 #print-root（見 index.css 的 @media print）；成績記錄表一個項目一張（break-after-page）。
+// 列印時只印 #print-root（見 index.css 的 @media print）；每張之間換頁（break-after-page）：成績記錄表徑賽兩個區塊一張橫式、田賽一個項目一張直式。
 import { Printer, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { awardBatches, recordSheet } from '@shared/sheets';
+import { awardBatches, blockedNotice, FINAL_NOT_READY, recordSheet } from '@shared/sheets';
 import type { UnitDef } from '@shared/results';
 import { Segmented } from '../../components/settings/Segmented';
 import { Button, IconButton } from '../../ui/Button';
 import { A4Preview } from '../A4Preview';
 import { useSheetInput } from './sheetData';
-import { AwardSheets, RecordSheetPage } from './SheetViews';
+import { recordPageNodes } from './recordPageNodes';
+import { AwardSheets } from './SheetViews';
 
 /** 分頁的紙本（列印用）：每張之間換頁 */
 export function PrintPages({ pages }: { pages: ReactNode[] }) {
@@ -31,7 +32,9 @@ function PrintPanel({
   onClose,
   options,
   pages,
+  landscape,
   flow,
+  notice,
   testId,
 }: {
   title: string;
@@ -39,9 +42,15 @@ function PrintPanel({
   onClose: () => void;
   options?: ReactNode;
   pages?: ReactNode[];
+  /** 每一頁是不是橫式（同 A4Preview） */
+  landscape?: boolean[];
   flow?: ReactNode;
+  /** 預覽上面的提醒（例：還不能印的決賽） */
+  notice?: string | null;
   testId: string;
 }) {
+  // 一張都不能印（例：只選了一個還不能印的決賽）：只顯示提醒
+  const nothing = pages !== undefined && pages.length === 0;
   return (
     <section className="space-y-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3" data-testid={testId} aria-label={title}>
       <div className="flex items-center gap-2">
@@ -53,12 +62,29 @@ function PrintPanel({
       </div>
       {options}
       <div className="flex flex-wrap items-center gap-2">
-        <Button variant="primary" icon={<Printer className="size-4" />} onClick={() => window.print()}>
+        <Button
+          variant="primary"
+          icon={<Printer className="size-4" />}
+          onClick={() => window.print()}
+          disabled={nothing}
+        >
           列印／另存 PDF
         </Button>
         <span className="text-xs text-slate-500">{hint}</span>
       </div>
-      {pages ? <A4Preview pages={pages} testId="sheet-preview" /> : <A4Preview testId="sheet-preview">{flow}</A4Preview>}
+      {notice && (
+        <p
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
+          data-testid="sheet-notice"
+        >
+          {notice}
+        </p>
+      )}
+      {nothing ? null : pages ? (
+        <A4Preview pages={pages} landscape={landscape} testId="sheet-preview" />
+      ) : (
+        <A4Preview testId="sheet-preview">{flow}</A4Preview>
+      )}
       {createPortal(
         <div id="print-root" className="hidden print:block">
           {pages ? <PrintPages pages={pages} /> : flow}
@@ -74,10 +100,17 @@ export function RecordSheetPrint({ defs, title, onClose }: { defs: UnitDef[]; ti
   const input = useSheetInput();
   const [filled, setFilled] = useState<'blank' | 'filled'>('blank');
   const sheets = defs.map((d) => recordSheet(d, input, filled === 'filled'));
+  const { pages, landscape } = recordPageNodes(sheets);
+  const wide = landscape.filter(Boolean).length;
+  // 只印一個項目而且還不能印：「決賽名單要等…」；多個項目：列出跳過的決賽
+  const notice =
+    defs.length === 1 && sheets[0]?.blocked
+      ? `${FINAL_NOT_READY}（${sheets[0].blocked.reason}）`
+      : blockedNotice(sheets);
   return (
     <PrintPanel
       title={title}
-      hint={`一個項目一張 A4，共 ${sheets.length} 張。現場手寫成績、名次，紀錄員、裁判長簽名並蓋大會章。`}
+      hint={`共 ${pages.length} 張 A4（徑賽橫式 ${wide} 張，一張兩組；田賽直式 ${pages.length - wide} 張，一個項目一張）。現場手寫成績、名次，簽名並蓋大會章。`}
       onClose={onClose}
       testId="record-sheet-print"
       options={
@@ -91,7 +124,9 @@ export function RecordSheetPrint({ defs, title, onClose }: { defs: UnitDef[]; ti
           onChange={setFilled}
         />
       }
-      pages={sheets.map((s) => <RecordSheetPage key={s.unitId} sheet={s} />)}
+      pages={pages}
+      landscape={landscape}
+      notice={notice}
     />
   );
 }

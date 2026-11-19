@@ -2,10 +2,28 @@
 // 純函式：把名單、抽籤、成績、賽程整理成「一張一張的表」，畫面（列印／PDF／圖片）和 Excel（.csv）共用。
 // 設計見 docs/results.md 的「列印與匯出」。
 import { guessAudienceIds, hasAudience } from './blocks';
-import { AWARD_OTHER, GRADES, type BigRelayColors, type BigRelayGrade, type ScoringRule } from './competition';
-import { BIG_RELAY, drawIdOfEntry, fieldOrderNo } from './draw';
+import {
+  AWARD_OTHER,
+  fieldRuleText,
+  GRADES,
+  type BigRelayColors,
+  type BigRelayGrade,
+  type ScoringRule,
+} from './competition';
+import { BIG_RELAY, DEFAULT_LANES, drawIdOfEntry, fieldOrderNo } from './draw';
 import { eventRosterMatch, itemsInTitle } from './eventRoster';
-import { awards, baseRowsOf, displayMark, finalHasHeat, isTeamItem, itemKind, rankRows, type UnitDef } from './results';
+import {
+  awards,
+  baseRowsOf,
+  displayMark,
+  finalHasHeat,
+  heatIdOf,
+  isTeamItem,
+  itemKind,
+  rankRows,
+  ruleFor,
+  type UnitDef,
+} from './results';
 import { STATUS_LABELS, type ResultGender, type ResultRow, type ResultUnit, type Round } from './resultTypes';
 import { compareEntries, RELAY_ITEM, type RosterEntry } from './roster';
 import { checkInStart } from './schedule';
@@ -27,6 +45,12 @@ export interface SheetInput {
   awardSlots?: Record<string, string>;
   /** 大隊接力每班人數、各班顏色（settings.bigRelay，見 bigRelayOf）；沒有 = 都沒填 */
   bigRelay?: Record<number, BigRelayGrade>;
+  /** 大會名稱（settings.meetName，見 meetNameOf）；成績記錄表標題的開頭，沒有 = 不寫 */
+  meetName?: string;
+  /** 田賽記錄表自訂規則（settings.fieldRuleTexts，見 fieldRuleTextsOf） */
+  fieldRuleTexts?: Record<string, string>;
+  /** 抽籤每組幾道（settings.drawLanes，見 lanesOf）；徑賽記錄表至少印這麼多道 */
+  lanes?: number;
 }
 
 /** Excel（.csv）用的平面表格 */
@@ -118,6 +142,8 @@ function sortEvents(events: ScheduleEvent[], days: Day[]): ScheduleEvent[] {
 
 export interface EventInfo {
   eventId: string;
+  /** 比賽日 id */
+  dateId: string;
   title: string;
   /** 比賽日名稱，例 12/14 (一) 立定跳遠 */
   day: string;
@@ -131,6 +157,7 @@ export interface EventInfo {
 function eventInfo(ev: ScheduleEvent, days: Day[], venues: Venue[]): EventInfo {
   return {
     eventId: ev.id,
+    dateId: ev.dateId ?? '',
     title: ev.title || '未命名賽程',
     day: days.find((d) => d.id === ev.dateId)?.label ?? '',
     time: formatRange(ev.startMin, ev.endMin),
@@ -159,6 +186,12 @@ export function eventOfUnit(def: UnitDef, input: Pick<SheetInput, 'defs' | 'even
 }
 
 // ---- 成績記錄表 ----
+// 紙本照學校的表格（標題開頭是大會名稱，例「107週年校慶運動會」）：
+//   徑賽（60M、100M、4×100接力、大隊接力）：A4 橫式。一組（預賽）或一個決賽一個區塊，欄 = 道次，
+//     列 = 姓名（班級＋姓名）、[決賽：預賽成績]、成績／決賽成績、名次、備註；一張放兩個區塊（同年級同項目的女生組、男生組放一起）。
+//   田賽（立定跳遠、網球擲遠、壘球擲遠、跳遠）：A4 直式。標題下一行是規則（熱身試擲1次，正式比賽擲3次，取6名。）＋場地；
+//     欄 = 編號｜班級｜參賽者姓名｜○成 ×敗 ×3（裁判只畫成功／失敗）｜成績（灰底，前幾名才量）｜名次｜備註。
+//   跳高：標題、規則、簽名同田賽，欄位只寫最高高度。
 
 /** track：徑賽；field：田賽（三次試跳／試擲）；high：跳高（只寫最高高度） */
 export type RecordSheetKind = 'track' | 'field' | 'high';
@@ -182,28 +215,122 @@ export interface RecordSheetGroup {
   rows: RecordSheetRow[];
 }
 
+/** 徑賽區塊的一欄（一道） */
+export interface TrackLane {
+  /** 道次；null = 還沒排定（現場寫） */
+  lane: number | null;
+  key: string;
+  /** 空字串 = 空的道 */
+  classCode: string;
+  name: string | null;
+  members: string[];
+  /** 決賽：預賽成績（預賽沒有成績時空白） */
+  heatMark: string;
+  mark: string;
+  place: string;
+  note: string;
+}
+
+/** 徑賽記錄表的一個區塊：一組預賽，或一個決賽 */
+export interface TrackBlock {
+  unitId: string;
+  /** 六年級男生組60公尺 預賽 第1組、六年級女生組60公尺 決賽 */
+  title: string;
+  gender: ResultGender;
+  heat: number | null;
+  /** 決賽有預賽：多一列「預賽成績」，成績列叫「決賽成績」 */
+  withHeatMark: boolean;
+  lanes: TrackLane[];
+  event: EventInfo | null;
+  /** 提醒（決賽名單還沒產生等） */
+  note: string | null;
+}
+
 export interface RecordSheet {
   unitId: string;
-  /** 六男 60M 預賽 成績記錄表 */
+  /**
+   * 紙本標題：田賽「107週年校慶運動會壘球擲遠競賽記錄表＿女童六年級組」；
+   * 徑賽是整張的標題「107週年校慶運動會60公尺決賽記錄表」（同一張的區塊共用）
+   */
   title: string;
   label: string;
+  grade: number;
   item: string;
   kind: RecordSheetKind;
   /** 接力、大隊接力 */
   team: boolean;
   event: EventInfo | null;
+  /** 田賽、跳高：規則＋場地（熱身試擲1次，正式比賽擲3次，取6名。＋全形空白＋甲場地）；徑賽空字串 */
+  rules: string;
   count: number;
   /** 提醒（決賽名單還沒產生等） */
   note: string | null;
   groups: RecordSheetGroup[];
+  /** 徑賽：一組（或一個決賽）一個區塊；其他空陣列（還不能印時也是空的） */
+  blocks: TrackBlock[];
+  /** 還不能印（有預賽的徑賽決賽：預賽還沒公布或決賽還沒排道次）；可以印 = null */
+  blocked: RecordBlocked | null;
 }
 
+/** 還不能印的決賽：區塊標題（六年級男生組60公尺 決賽）＋原因（預賽成績還沒公布） */
+export interface RecordBlocked {
+  title: string;
+  reason: string;
+}
+
+/** 有預賽的決賽還不能印時，單一項目的提醒 */
+export const FINAL_NOT_READY = '決賽名單要等預賽成績公布、排好道次後才能印。';
+
 const laneOnly = (r: ResultRow) => (r.lane === null ? '' : String(r.lane));
+
+const ITEM_FULL: Record<string, string> = {
+  '60M': '60公尺',
+  '100M': '100公尺',
+  [RELAY_ITEM]: '4×100公尺接力',
+};
+/** 紙本上的項目名稱：60M → 60公尺 */
+export const itemFullName = (item: string) => ITEM_FULL[item] ?? item;
+const gradeLabel = (grade: number) => GRADES[grade - 1]?.label ?? `${grade}年級`;
+
+/** 空的道（這一道沒有人） */
+const emptyLane = (lane: number | null, i: number): TrackLane => ({
+  lane,
+  key: `empty-${lane ?? 'x'}-${i}`,
+  classCode: '',
+  name: null,
+  members: [],
+  heatMark: '',
+  mark: '',
+  place: '',
+  note: '',
+});
+
+/**
+ * 區塊的欄：第 1 道～第 max(最大道次, 每組道數) 道（沒人的道空白），沒有道次的接在後面（道次現場寫）。
+ * 全部都沒有道次時（例如大隊接力還沒抽籤）依順序排、道次空白；整個區塊都是空的時印第 1～N 道。
+ */
+function laneColumns(rows: TrackLane[], minLanes: number): TrackLane[] {
+  if (!rows.some((r) => r.lane !== null)) {
+    const n = Math.max(rows.length, minLanes);
+    if (rows.every((r) => !r.classCode)) return Array.from({ length: n }, (_, i) => emptyLane(i + 1, i));
+    return [...rows, ...Array.from({ length: n - rows.length }, (_, i) => emptyLane(null, i))];
+  }
+  const byLane = new Map<number, TrackLane>();
+  const extra: TrackLane[] = [];
+  for (const r of rows) {
+    if (r.lane !== null && !byLane.has(r.lane)) byLane.set(r.lane, r);
+    else extra.push({ ...r, lane: null });
+  }
+  const max = Math.max(minLanes, ...byLane.keys());
+  return [...Array.from({ length: max }, (_, i) => byLane.get(i + 1) ?? emptyLane(i + 1, i)), ...extra];
+}
 
 /**
  * 一個比賽單位的成績記錄表：
  *   起始內容同編輯畫面（存過的 → 決賽依預賽晉級者 → 名單）；徑賽依組分段、組內依道次；田賽依編號。
- *   決賽名單還不能產生時，印 qualifyN 列空白讓現場手寫。filled = 填入已登錄的成績和名次。
+ *   filled = 填入已登錄的成績和名次。
+ *   有預賽的徑賽決賽：預賽公布、決賽存好道次後才能印（blocked 寫原因，blocks 是空的）；能印時帶出預賽成績。
+ *   groups 照樣列出名單（檢錄名單也用）。
  */
 export function recordSheet(def: UnitDef, input: SheetInput, filled = false): RecordSheet {
   const classes = input.classesByGrade[def.grade] ?? [];
@@ -211,7 +338,12 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
   const kind: RecordSheetKind = itemKind(def.item) === 'track' ? 'track' : def.item === '跳高' ? 'high' : 'field';
   const people = peopleOf(def, input.entries);
   const ranks = rankRows(def.item, base.rows);
-  const fromHeat = finalHasHeat(def, input.defs) && !(input.units[def.id]?.rows.length);
+  const withHeat = finalHasHeat(def, input.defs);
+  const savedFinal = withHeat ? input.units[def.id] : undefined;
+  const fromHeat = withHeat && !savedFinal?.rows.length;
+  const heatRows = new Map((withHeat ? (input.units[heatIdOf(def)]?.rows ?? []) : []).map((r) => [r.key, r]));
+  const meetName = (input.meetName ?? '').trim();
+  const event = eventOfUnit(def, input);
 
   const toRow = (r: ResultRow): RecordSheetRow => {
     const p = people(r);
@@ -230,41 +362,90 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
     };
   };
 
-  let groups: RecordSheetGroup[];
-  let note = base.note;
-  if (base.rows.length === 0 && fromHeat) {
-    // 預賽還沒有成績：印空白列（晉級人數）讓現場手寫
-    const blank = (i: number): RecordSheetRow => ({ key: `blank-${i}`, no: '', classCode: '', name: null, members: [], mark: '', place: '', note: '' });
-    groups = [{ heat: null, rows: Array.from({ length: base.qualifyN }, (_, i) => blank(i)) }];
-    note = `預賽成績還沒登錄，決賽名單請現場填寫（取前 ${base.qualifyN} 名）。`;
-  } else {
-    const sorted = [...base.rows].sort((a, b) => {
-      if (fromHeat) return 0; // 預賽名次的順序
-      const n = (x: number | null) => x ?? Infinity;
-      return n(a.heat) - n(b.heat) || n(a.lane) - n(b.lane) || a.classCode.localeCompare(b.classCode) || a.key.localeCompare(b.key);
+  const note = base.note;
+  const sorted = [...base.rows].sort((a, b) => {
+    if (fromHeat) return 0; // 預賽名次的順序（檢錄名單用；記錄表要等決賽排好道次）
+    const n = (x: number | null) => x ?? Infinity;
+    return (
+      n(a.heat) - n(b.heat) ||
+      n(a.lane) - n(b.lane) ||
+      a.classCode.localeCompare(b.classCode) ||
+      a.key.localeCompare(b.key)
+    );
+  });
+  const raw: { heat: number | null; rows: ResultRow[] }[] = [];
+  for (const r of sorted) {
+    const heat = kind === 'track' ? r.heat : null;
+    const last = raw[raw.length - 1];
+    if (last && last.heat === heat) last.rows.push(r);
+    else raw.push({ heat, rows: [r] });
+  }
+  const groups: RecordSheetGroup[] = raw.map((g) => ({ heat: g.heat, rows: g.rows.map(toRow) }));
+
+  const head = `${gradeLabel(def.grade)}${def.gender === '全' ? '' : `${def.gender}生組`}${itemFullName(def.item)}`;
+  const round = def.round === 'heat' ? ' 預賽' : withHeat ? ' 決賽' : '';
+  const reason = !withHeat
+    ? null
+    : input.units[heatIdOf(def)]?.status !== 'published'
+      ? '預賽成績還沒公布'
+      : !savedFinal?.rows.length || savedFinal.rows.some((r) => r.lane === null)
+        ? '決賽道次還沒排'
+        : null;
+  const blocked: RecordBlocked | null = reason ? { title: `${head}${round}`, reason } : null;
+
+  // 徑賽：一組一個區塊（沒有任何列時印一個空白區塊）；還不能印時沒有區塊
+  const blocks: TrackBlock[] = [];
+  if (kind === 'track' && !blocked) {
+    const parts = raw.length ? raw : [{ heat: null, rows: [] as ResultRow[] }];
+    parts.forEach((g, i) => {
+      const lanes = g.rows.map((r) => {
+        const h = heatRows.get(r.key);
+        return { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '' };
+      });
+      blocks.push({
+        unitId: def.id,
+        title: `${head}${round}${g.heat !== null ? ` 第${g.heat}組` : ''}`,
+        gender: def.gender,
+        heat: g.heat,
+        withHeatMark: withHeat,
+        lanes: laneColumns(lanes, input.lanes ?? DEFAULT_LANES),
+        event,
+        note: i === 0 ? note : null,
+      });
     });
-    groups = [];
-    for (const r of sorted) {
-      const heat = kind === 'track' ? r.heat : null;
-      const last = groups[groups.length - 1];
-      if (last && last.heat === heat) last.rows.push(toRow(r));
-      else groups.push({ heat, rows: [toRow(r)] });
-    }
-    if (fromHeat && !note && sorted.every((r) => r.lane === null)) note = '依預賽名次排列；決賽道次由大會排定後填寫。';
   }
 
+  const places = ruleFor(def, input.units[def.id] ?? null, input.rules).points.length;
+  const stage = def.round === 'heat' ? '預賽' : withHeat ? '決賽' : '競賽';
+  const genderGroup = def.gender === '女' ? '女童' : def.gender === '男' ? '男童' : '';
   return {
     unitId: def.id,
-    title: `${def.label} 成績記錄表`,
+    title:
+      kind === 'track'
+        ? `${meetName}${itemFullName(def.item)}${stage}記錄表`
+        : `${meetName}${def.item}競賽記錄表＿${genderGroup}${gradeLabel(def.grade)}組`,
     label: def.label,
+    grade: def.grade,
     item: def.item,
     kind,
     team: isTeamItem(def.item),
-    event: eventOfUnit(def, input),
+    event,
+    rules:
+      kind === 'track'
+        ? ''
+        : [fieldRuleText(def.item, places, input.fieldRuleTexts), event?.venue].filter(Boolean).join('　'),
     count: groups.reduce((n, g) => n + g.rows.filter((r) => r.classCode).length, 0),
     note,
     groups,
+    blocks,
+    blocked,
   };
+}
+
+/** 還不能印的決賽 → 一行提醒「還不能印：六年級男生組60公尺 決賽（預賽成績還沒公布）、…」；都能印時 null */
+export function blockedNotice(sheets: Pick<RecordSheet, 'blocked'>[]): string | null {
+  const list = sheets.flatMap((s) => (s.blocked ? [`${s.blocked.title}（${s.blocked.reason}）`] : []));
+  return list.length ? `還不能印：${list.join('、')}` : null;
 }
 
 /** 一個年級（或全部）的成績記錄表 */
@@ -272,12 +453,64 @@ export function recordSheets(input: SheetInput, grade: number | null, filled = f
   return input.defs.filter((d) => grade === null || d.grade === grade).map((d) => recordSheet(d, input, filled));
 }
 
-/** 成績記錄表的欄位（畫面、Excel 共用） */
-export function recordColumns(sheet: Pick<RecordSheet, 'kind' | 'team' | 'item'>): string[] {
-  if (sheet.kind === 'high') return ['編號', '班級', '姓名', '成績（最高高度）', '名次', '備註'];
-  if (sheet.kind === 'field') return ['編號', '班級', '姓名', '第1次', '第2次', '第3次', '最佳成績', '名次'];
-  if (sheet.item === BIG_RELAY) return ['道次', '班級', '成績', '名次', '備註'];
-  return ['道次', '班級', sheet.team ? '隊員' : '姓名', '成績', '名次', '備註'];
+/** 田賽試跳／試擲欄的表頭（裁判只畫成功○、失敗×，不寫距離） */
+export const TRIAL_HEAD = '○成 ×敗';
+
+/** 田賽、跳高記錄表的欄位；徑賽區塊的列見 trackRowLabels */
+export function recordColumns(sheet: Pick<RecordSheet, 'kind'>): string[] {
+  if (sheet.kind === 'high') return ['編號', '班級', '參賽者姓名', '成績（最高高度）', '名次', '備註'];
+  return ['編號', '班級', '參賽者姓名', TRIAL_HEAD, TRIAL_HEAD, TRIAL_HEAD, '成績', '名次', '備註'];
+}
+
+/** 徑賽區塊的列名（第一列「組別／道次」另外印） */
+export function trackRowLabels(block: Pick<TrackBlock, 'withHeatMark'>): string[] {
+  return ['姓名', ...(block.withHeatMark ? ['預賽成績', '決賽成績'] : ['成績']), '名次', '備註'];
+}
+
+/** 列印的一張紙：徑賽一張最多兩個區塊（橫式）；田賽、跳高一個項目一張（直式） */
+export type RecordPage =
+  | { kind: 'track'; key: string; title: string; blocks: TrackBlock[] }
+  | { kind: 'sheet'; key: string; sheet: RecordSheet };
+
+const BLOCK_GENDER: Record<ResultGender, number> = { 女: 0, 男: 1, 全: 2 };
+
+/**
+ * 成績記錄表 → 一張一張的紙：
+ *   徑賽依「年級＋標題」（同項目、同一輪）放在一起，女生組在前、男生組在後，兩個區塊一張，
+ *   放在這一輪第一次出現的位置。田賽、跳高一個項目一張。還不能印的決賽（blocked）跳過。
+ */
+export function recordPages(sheets: RecordSheet[]): RecordPage[] {
+  const slots: (RecordSheet | string)[] = [];
+  const tracks = new Map<string, { title: string; blocks: TrackBlock[] }>();
+  for (const s of sheets) {
+    if (s.blocked) continue;
+    if (s.kind !== 'track') {
+      slots.push(s);
+      continue;
+    }
+    const k = `${s.grade}|${s.title}`;
+    const g = tracks.get(k);
+    if (g) g.blocks.push(...s.blocks);
+    else {
+      tracks.set(k, { title: s.title, blocks: [...s.blocks] });
+      slots.push(k);
+    }
+  }
+  const out: RecordPage[] = [];
+  for (const slot of slots) {
+    if (typeof slot !== 'string') {
+      out.push({ kind: 'sheet', key: slot.unitId, sheet: slot });
+      continue;
+    }
+    const g = tracks.get(slot)!;
+    const blocks = g.blocks
+      .map((b, i) => ({ b, i }))
+      .sort((x, y) => BLOCK_GENDER[x.b.gender] - BLOCK_GENDER[y.b.gender] || x.i - y.i)
+      .map((x) => x.b);
+    for (let i = 0; i < blocks.length; i += 2)
+      out.push({ kind: 'track', key: `${slot}|${i}`, title: g.title, blocks: blocks.slice(i, i + 2) });
+  }
+  return out;
 }
 
 const personText = (r: { name: string | null; members: string[] }) => r.name ?? r.members.join('、');
@@ -285,6 +518,7 @@ const personText = (r: { name: string | null; members: string[] }) => r.name ?? 
 export function recordTable(sheets: RecordSheet[]): FlatTable {
   const rows: string[][] = [];
   for (const s of sheets) {
+    if (s.blocked) continue;
     for (const g of s.groups) {
       for (const r of g.rows) {
         rows.push([s.label, g.heat === null ? '' : `第${g.heat}組`, r.no, r.classCode, personText(r), r.mark, r.place, r.note]);
@@ -369,6 +603,8 @@ export interface CheckInSheet extends EventInfo {
   /** 紙本：一個年級＋性別一個區塊，一班一格 */
   blocks: CheckInBlock[];
   count: number;
+  /** 包含哪些年級（後台挑選要印的檢錄名單用） */
+  grades: number[];
 }
 
 /** 班級格一排幾格：排成 2 排（超過 12 班 3 排），例：10 班 → 一排 5 格 */
@@ -455,7 +691,13 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
         count: blockCount,
       });
     }
-    out.push({ ...eventInfo(ev, input.days, input.venues), groups, blocks, count: groups.reduce((n, g) => n + g.count, 0) });
+    out.push({
+      ...eventInfo(ev, input.days, input.venues),
+      groups,
+      blocks,
+      count: groups.reduce((n, g) => n + g.count, 0),
+      grades: [...new Set(defs.map((d) => d.grade))].sort((a, b) => a - b),
+    });
   }
   return out;
 }

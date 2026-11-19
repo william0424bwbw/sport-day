@@ -108,7 +108,7 @@ export function AnnouncementManager() {
   return (
     <div className="space-y-4" data-testid="announcement-manager">
       <p className="text-sm text-slate-600">
-        成績、複賽名單出來時發一則公告，電腦版會在上方顯示紅色跑馬燈，手機版顯示黃色公告條，時間到自動消失。
+        成績、複賽名單出來時發一則公告，電腦版在上方顯示黃色跑馬燈，手機版顯示黃色公告條，時間到自動消失。
       </p>
 
       {/* 新增／修改 */}

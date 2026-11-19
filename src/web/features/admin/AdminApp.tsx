@@ -19,6 +19,7 @@ import { useEffect } from 'react';
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from 'react-router';
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
+import { useMeetName } from '../../hooks/useMeetName';
 import { useRecordSession } from '../../stores/results';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -27,6 +28,7 @@ import { toast } from '../../ui/Toast';
 import { ClassSettings } from '../competition/ClassSettings';
 import { DrawEditor } from '../competition/DrawEditor';
 import { RecordPasswordCard } from '../competition/RecordPasswordCard';
+import { FieldRuleSettings, MeetNameSettings } from '../competition/RecordSheetSettings';
 import { ResultsAdmin } from '../competition/ResultsAdmin';
 import { RosterImport } from '../competition/RosterImport';
 import { ScoringSettings } from '../competition/ScoringSettings';
@@ -67,9 +69,10 @@ export function AdminApp() {
     void useRecordSession.getState().restore();
   }, [projectId]);
 
+  const meetName = useMeetName();
   useEffect(() => {
-    document.title = '後台｜運動會';
-  }, []);
+    document.title = `後台｜${meetName || '運動會'}`;
+  }, [meetName]);
 
   // 後台的修改要存到雲端：管理者密碼確認後一律用管理者視角
   useEffect(() => {
@@ -121,7 +124,18 @@ export function AdminApp() {
           <div className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-violet-600 text-white shadow-sm">
             <LayoutDashboard className="size-4.5" aria-hidden />
           </div>
-          <h1 className="shrink-0 text-base font-bold text-slate-900">後台</h1>
+          <div className="flex min-w-0 shrink flex-col leading-tight">
+            <h1 className="text-base font-bold text-slate-900">後台</h1>
+            {meetName && (
+              <span
+                className="max-w-[40vw] truncate text-xs font-semibold text-slate-500 sm:max-w-[22rem]"
+                title={meetName}
+                data-testid="admin-meet-name"
+              >
+                {meetName}
+              </span>
+            )}
+          </div>
           {signedIn && (
             <span
               data-testid="admin-identity"
@@ -247,9 +261,26 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
     case 'settings':
       return (
         <div className="space-y-6">
-          <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4" aria-label="積分規則">
+          <section
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+            aria-label="活動名稱"
+          >
+            <h3 className="text-base font-bold text-slate-900">活動名稱</h3>
+            <MeetNameSettings />
+          </section>
+          <section
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+            aria-label="積分規則"
+          >
             <h3 className="text-base font-bold text-slate-900">積分規則</h3>
             <ScoringSettings />
+          </section>
+          <section
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+            aria-label="田賽記錄表規則"
+          >
+            <h3 className="text-base font-bold text-slate-900">田賽記錄表規則</h3>
+            <FieldRuleSettings />
           </section>
           {token && <RecordPasswordCard token={token} />}
         </div>

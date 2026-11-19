@@ -9,6 +9,7 @@ import type { GradeDay } from '@shared/gradeSchedule';
 import { checkInStart } from '@shared/schedule';
 import { formatRange, minToTime } from '@shared/time';
 import { venueNames } from '../../components/common/labels';
+import { useMeetName } from '../../hooks/useMeetName';
 import { useVisibility } from '../../hooks/useVisibility';
 import { useProject } from '../../stores/project';
 import { Button } from '../../ui/Button';
@@ -38,14 +39,16 @@ export function SimpleScheduleDialog({
   classCode?: string | null;
   rosterEntries?: RosterEntry[];
 }) {
-  const defaultTitle = `${audienceLabel} 運動會賽程表`;
+  // 預設標題：活動名稱＋年級／班級（沒填活動名稱時「五年級 運動會賽程表」）
+  const meetName = useMeetName();
+  const defaultTitle = meetName ? meetName + '　' + `${audienceLabel} 賽程表` : `${audienceLabel} 運動會賽程表`;
   const defaultSubtitle = range === '全部' ? '' : range;
   const [title, setTitle] = useState(defaultTitle);
   const [subtitle, setSubtitle] = useState(defaultSubtitle);
   // 換了年級或範圍就用新的預設標題
-  const [key, setKey] = useState(`${audienceLabel}|${range}`);
-  if (key !== `${audienceLabel}|${range}`) {
-    setKey(`${audienceLabel}|${range}`);
+  const [key, setKey] = useState(`${audienceLabel}|${range}|${meetName}`);
+  if (key !== `${audienceLabel}|${range}|${meetName}`) {
+    setKey(`${audienceLabel}|${range}|${meetName}`);
     setTitle(defaultTitle);
     setSubtitle(defaultSubtitle);
   }

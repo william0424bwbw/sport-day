@@ -2,6 +2,7 @@
 // 管理者密碼和前台「設定」是同一個：存在這台裝置，由同步服務確認對不對。
 import { ClipboardList, KeyRound } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { useMeetName } from '../../hooks/useMeetName';
 import { useRecordSession } from '../../stores/results';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -150,6 +151,7 @@ export function AdminChecking() {
 export function AdminLogin({ needAdmin, checking, action }: { needAdmin?: boolean; checking?: boolean; action?: ReactNode }) {
   const [tried, setTried] = useState(false);
   const onSubmit = () => setTried(true);
+  const meetName = useMeetName();
   if (checking && !tried) return <AdminChecking />;
   if (needAdmin) {
     return (
@@ -165,6 +167,11 @@ export function AdminLogin({ needAdmin, checking, action }: { needAdmin?: boolea
   }
   return (
     <div className="mx-auto mt-4 max-w-3xl space-y-3" data-testid="admin-login-card">
+      {meetName && (
+        <h2 className="text-lg font-black text-slate-900" data-testid="admin-login-meet">
+          {meetName}
+        </h2>
+      )}
       <p className="text-sm text-slate-600">後台給大會工作人員使用。請選一種身分登入：</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <AdminForm onSubmit={onSubmit} />

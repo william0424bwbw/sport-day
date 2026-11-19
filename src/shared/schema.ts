@@ -110,6 +110,13 @@ export const projectSettingsSchema = z.looseObject({
     )
     .max(20)
     .optional(),
+  /** 大會名稱：成績記錄表的標題開頭（見 shared/competition.ts 的 meetNameOf） */
+  meetName: z.string().max(40).optional(),
+  /** 田賽記錄表規則：項目 → 規則文字（{N} = 取幾名；沒填用預設；見 fieldRuleTextsOf） */
+  fieldRuleTexts: z
+    .record(z.string().min(1).max(20), z.string().max(60))
+    .refine((r) => Object.keys(r).length <= 20, { message: '田賽記錄表規則最多 20 個項目' })
+    .optional(),
   /** 頒獎梯次手動指定：比賽單位 id → 頒獎賽程 id 或 'other'（沒指定 = 自動對；見 shared/sheets.ts） */
   awardSlots: z
     .record(z.string().min(1).max(64), z.string().min(1).max(64))

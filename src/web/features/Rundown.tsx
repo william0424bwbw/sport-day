@@ -3,6 +3,7 @@
 import { Printer, Table } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { meetNameOf } from '@shared/competition';
 import { eventsOfDay } from '@shared/schedule';
 import { formatRange } from '@shared/time';
 import type { Day, GeneralStaff, ProjectData } from '@shared/types';
@@ -106,6 +107,7 @@ interface DocumentProps {
 
 /** 細流表文件本體（畫面預覽與列印共用） */
 export function RundownDocument({ data, days, onStaffChange, print }: DocumentProps) {
+  const meetName = meetNameOf(data.settings);
   if (days.length === 0) {
     return <p className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-400">尚未建立比賽日</p>;
   }
@@ -122,8 +124,13 @@ export function RundownDocument({ data, days, onStaffChange, print }: DocumentPr
           >
             <div className="mb-4 flex flex-wrap items-end justify-between gap-2 border-b-2 border-slate-900 pb-3">
               <div className="min-w-0">
-                {d.category && <span className="text-xs font-extrabold tracking-wider text-blue-600">{d.category}</span>}
-                <h2 className="mt-0.5 text-xl font-black tracking-tight text-slate-900 break-words">{d.label} — 賽務工作細流表</h2>
+                {meetName && <p className="text-xs font-bold text-slate-600">{meetName}</p>}
+                {d.category && (
+                  <span className="text-xs font-extrabold tracking-wider text-blue-600">{d.category}</span>
+                )}
+                <h2 className="mt-0.5 text-xl font-black tracking-tight text-slate-900 break-words">
+                  {d.label} — 賽務工作細流表
+                </h2>
               </div>
               <span className="text-xs font-semibold text-slate-500">共計 {dayEvents.length} 項賽程</span>
             </div>

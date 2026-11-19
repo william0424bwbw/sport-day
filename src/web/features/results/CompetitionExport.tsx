@@ -1,10 +1,12 @@
 // 自訂匯出的「競賽表格」（管理者，全名）：各班參賽名單、檢錄名單、成績記錄表、頒獎名單。
-// 打開時讀名單、抽籤、成績；選年級（檢錄名單另可選比賽日），再匯出 Excel（.csv）、列印／PDF 或存成圖片。
+// 打開時讀名單、抽籤、成績；各班參賽名單、頒獎名單選年級；檢錄名單、成績記錄表用挑選清單（PrintPicker）勾要印的項目，
+// 再匯出 Excel（.csv）、列印／PDF 或存成圖片（只含勾選的項目，順序照原本的順序）。
 import { useMemo, useState, type ReactNode } from 'react';
 import { GRADES } from '@shared/competition';
 import {
   awardBatches,
   awardTable,
+  blockedNotice,
   checkInSheets,
   checkInTable,
   classRosters,
@@ -15,13 +17,15 @@ import {
 } from '@shared/sheets';
 import type { Day } from '@shared/types';
 import { Segmented } from '../../components/settings/Segmented';
-import { Chip } from '../../ui/Chip';
 import { A4Preview } from '../A4Preview';
 import { ExportOutput } from '../customExport/ExportOutput';
 import { COMPETITION_TABLES, type CompetitionTableId } from './competitionTables';
 import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from './sheetData';
+import { PrintPicker } from './PrintPicker';
+import { isPicked, useExcluded, type PickItem } from './printPick';
 import { PrintPages } from './SheetPrint';
-import { AwardSheets, CheckInSheetPage, ClassRosterSheets, RecordSheetPage } from './SheetViews';
+import { recordPageNodes } from './recordPageNodes';
+import { AwardSheets, CheckInSheetPage, ClassRosterSheets } from './SheetViews';
 
 /** 比賽日按鈕上的短名稱，例如「12/14 (一) 立定跳遠」→「12/14」 */
 const shortDay = (label: string) => label.split(/\s/)[0] || label;
@@ -31,16 +35,29 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const loading = useCompetitionLoading();
   const input = useSheetInput();
   const [grade, setGrade] = useState<number | null>(null);
-  const [dayId, setDayId] = useState<string | null>(null);
   const [filled, setFilled] = useState<'blank' | 'filled'>('blank');
   const label = COMPETITION_TABLES.find((t) => t.id === kind)!.label;
+
+  const picking = kind === 'checkIn' || kind === 'recordSheet';
+  const [excluded, setExcluded] = useExcluded(kind);
+  const dayText = (dateId: string, time: string) =>
+    `${shortDay(dates.find((d) => d.id === dateId)?.label ?? '')} ${time}`.trim();
 
   const grades = useMemo(
     () => GRADES.filter((g) => input.entries.some((e) => e.grade === g.n) || input.defs.some((d) => d.grade === g.n)),
     [input.entries, input.defs],
   );
 
-  const out = useMemo((): { table: FlatTable; count: string; preview: ReactNode | ReactNode[]; sheet: ReactNode; empty: boolean; landscape?: boolean } => {
+  const out = useMemo((): {
+    table: FlatTable;
+    count: string;
+    preview: ReactNode | ReactNode[];
+    sheet: ReactNode;
+    empty: boolean;
+    landscape?: boolean | boolean[];
+    items?: PickItem[];
+    notice?: string | null;
+  } => {
     switch (kind) {
       case 'classRoster': {
         const rosters = classRosters(input, grade);
@@ -48,7 +65,16 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         return { table: classRosterTable(rosters), count: `${rosters.length} 班，共 ${rosters.reduce((n, c) => n + c.rows.length, 0)} 人次`, preview: node, sheet: node, empty: rosters.length === 0 };
       }
       case 'checkIn': {
-        const sheets = checkInSheets(input, { grade, dayIds: dayId ? [dayId] : null });
+        const all = checkInSheets(input);
+        const items: PickItem[] = all.map((s) => ({
+          id: s.eventId,
+          label: s.title,
+          grades: s.grades,
+          dayId: s.dateId || null,
+          when: dayText(s.dateId, s.time),
+          disabled: null,
+        }));
+        const sheets = all.filter((s) => !excluded.has(s.eventId));
         const pages = sheets.map((s) => <CheckInSheetPage key={s.eventId} sheet={s} />);
         return {
           table: checkInTable(sheets),
@@ -57,12 +83,34 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           sheet: <PrintPages pages={pages} />,
           empty: sheets.length === 0,
           landscape: true,
+          items,
         };
       }
       case 'recordSheet': {
-        const sheets = recordSheets(input, grade, filled === 'filled');
-        const pages = sheets.map((s) => <RecordSheetPage key={s.unitId} sheet={s} />);
-        return { table: recordTable(sheets), count: `${sheets.length} 張（一個項目一張 A4）`, preview: pages, sheet: <PrintPages pages={pages} />, empty: sheets.length === 0 };
+        const all = recordSheets(input, null, filled === 'filled');
+        const items: PickItem[] = all.map((s) => ({
+          id: s.unitId,
+          label: s.label,
+          grades: [s.grade],
+          dayId: s.event?.dateId || null,
+          when: s.event ? dayText(s.event.dateId, s.event.time) : '沒有賽程',
+          disabled: s.blocked?.reason ?? null,
+        }));
+        const sheets = all.filter((s) =>
+          isPicked({ id: s.unitId, disabled: s.blocked?.reason ?? null }, excluded),
+        );
+        const { pages, landscape } = recordPageNodes(sheets);
+        const wide = landscape.filter(Boolean).length;
+        return {
+          table: recordTable(sheets),
+          count: `${pages.length} 張 A4（徑賽橫式 ${wide} 張、田賽直式 ${pages.length - wide} 張）`,
+          preview: pages,
+          sheet: <PrintPages pages={pages} />,
+          empty: sheets.length === 0,
+          landscape,
+          items,
+          notice: blockedNotice(all),
+        };
       }
       case 'awards': {
         const batches = awardBatches(input, { grade });
@@ -72,75 +120,96 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         return { table: awardTable(batches), count: `${units} 個決賽項目，已公布 ${published} 個`, preview: node, sheet: node, empty: units === 0 };
       }
     }
-  }, [kind, input, grade, dayId, filled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- dayText 只依 dates
+  }, [kind, input, grade, filled, excluded, dates]);
 
-  const gradeLabel = grade === null ? '' : GRADES[grade - 1].label;
-  const dayLabel = kind === 'checkIn' && dayId ? shortDay(dates.find((d) => d.id === dayId)?.label ?? '') : '';
-  const fileBase = [label, gradeLabel, dayLabel].filter(Boolean).join('_').replace(/[\\/:*?"<>|\s]/g, '');
+  const gradeLabel = grade === null || picking ? '' : GRADES[grade - 1].label;
+  const fileBase = [label, gradeLabel]
+    .filter(Boolean)
+    .join('_')
+    .replace(/[\\/:*?"<>|\s]/g, '');
 
+  const output = (
+    <ExportOutput
+      countText={loading ? '讀取名單與成績中…' : out.count}
+      table={out.table}
+      fileBase={fileBase}
+      emptyText={
+        loading
+          ? '讀取名單與成績中…'
+          : out.empty
+            ? picking && out.items?.length
+              ? '沒有勾選要印的項目。'
+              : emptyHint(kind)
+            : null
+      }
+      preview={
+        Array.isArray(out.preview) ? (
+          <A4Preview pages={out.preview} landscape={out.landscape} testId="export-preview" />
+        ) : (
+          <A4Preview testId="export-preview">{out.preview}</A4Preview>
+        )
+      }
+      sheet={out.sheet}
+      landscape={Array.isArray(out.landscape) ? out.landscape.some(Boolean) : out.landscape}
+    />
+  );
   return (
     <div className="space-y-4" data-testid="competition-export">
-      <div className="grid gap-4 sm:grid-cols-[auto_1fr]">
-        <div>
-          <h3 className="mb-1.5 text-sm font-semibold text-slate-700">年級</h3>
-          <select
-            aria-label="年級"
-            value={grade ?? ''}
-            onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : null)}
-            className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm sm:w-40"
-          >
-            <option value="">全部年級</option>
-            {grades.map((g) => (
-              <option key={g.n} value={g.n}>
-                {g.label}
-              </option>
-            ))}
-          </select>
-        </div>
-        {kind === 'checkIn' && (
-          <div className="min-w-0">
-            <h3 className="mb-1.5 text-sm font-semibold text-slate-700">比賽日</h3>
-            <div role="group" aria-label="比賽日" className="flex flex-wrap gap-1.5">
-              <Chip active={dayId === null} onClick={() => setDayId(null)}>
-                全部
-              </Chip>
-              {dates.map((d) => (
-                <Chip key={d.id} active={dayId === d.id} onClick={() => setDayId(d.id)} title={d.label}>
-                  {shortDay(d.label)}
-                </Chip>
+      <div className={picking ? 'space-y-3' : 'grid gap-4 sm:grid-cols-[auto_1fr]'}>
+        {!picking && (
+          <div>
+            <h3 className="mb-1.5 text-sm font-semibold text-slate-700">年級</h3>
+            <select
+              aria-label="年級"
+              value={grade ?? ''}
+              onChange={(e) => setGrade(e.target.value ? Number(e.target.value) : null)}
+              className="min-h-10 w-full rounded-xl border border-slate-300 bg-white px-3 text-sm sm:w-40"
+            >
+              <option value="">全部年級</option>
+              {grades.map((g) => (
+                <option key={g.n} value={g.n}>
+                  {g.label}
+                </option>
               ))}
-            </div>
+            </select>
           </div>
         )}
         {kind === 'recordSheet' && (
-          <Segmented
-            label="內容"
-            value={filled}
-            options={[
-              { id: 'blank', label: '空白（現場手寫）' },
-              { id: 'filled', label: '填入已登錄的成績' },
-            ]}
-            onChange={setFilled}
-          />
+          <div className="max-w-xl" data-testid="record-fill-mode">
+            <h3 className="mb-1.5 text-sm font-semibold text-slate-700">內容</h3>
+            <Segmented
+              label="內容"
+              value={filled}
+              options={[
+                { id: 'blank', label: '空白（現場手寫）' },
+                { id: 'filled', label: '填入已登錄的成績' },
+              ]}
+              onChange={setFilled}
+            />
+          </div>
         )}
       </div>
       <p className="text-xs text-slate-500">這些表格有學生全名，只給大會工作人員使用，請不要公開張貼。</p>
 
-      <ExportOutput
-        countText={loading ? '讀取名單與成績中…' : out.count}
-        table={out.table}
-        fileBase={fileBase}
-        emptyText={loading ? '讀取名單與成績中…' : out.empty ? emptyHint(kind) : null}
-        preview={
-          Array.isArray(out.preview) ? (
-            <A4Preview pages={out.preview} landscape={out.landscape} testId="export-preview" />
-          ) : (
-            <A4Preview testId="export-preview">{out.preview}</A4Preview>
-          )
-        }
-        sheet={out.sheet}
-        landscape={out.landscape}
-      />
+      {picking && out.items ? (
+        <div className="space-y-3 lg:grid lg:grid-cols-[18rem_minmax(0,1fr)] lg:items-start lg:gap-4 lg:space-y-0">
+          <PrintPicker items={out.items} excluded={excluded} onChange={setExcluded} days={dates} />
+          <div className="min-w-0 space-y-3">
+            {out.notice && (
+              <p
+                className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
+                data-testid="sheet-notice"
+              >
+                {out.notice}
+              </p>
+            )}
+            {output}
+          </div>
+        </div>
+      ) : (
+        output
+      )}
     </div>
   );
 }
