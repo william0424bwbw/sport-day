@@ -31,6 +31,7 @@ import {
   writeUnit,
 } from './results.ts';
 import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
+import { CLEAR_CONFIRM_TEXT, clearAllResults, readClearStatus, undoLastClear } from './resultClear.ts';
 import { isPracticeId, practiceIdOf } from '../shared/practice.ts';
 import { copyToPractice, readPracticeInfo } from './practice.ts';
 import {
@@ -175,6 +176,30 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (ei) {
     if (!ID_RE.test(ei[1])) return json({ error: 'not_found' }, 404);
     return handleImage(request, env, ei[1], 'event', ei[2], ei[3]);
+  }
+
+  // 清除全部成績（docs/results.md；限管理者，紀錄組密碼不行）：
+  //  GET  /api/projects/:id/results/clear       目前的筆數、上一次清除
+  //  POST /api/projects/:id/results/clear       { confirm: '清除全部成績' } → 封存後刪除全部成績與成績單照片
+  //  POST /api/projects/:id/results/clear/undo  復原上一次清除
+  const rc = url.pathname.match(/^\/api\/projects\/([^/]+)\/results\/clear(?:\/(undo))?$/);
+  if (rc) {
+    if (!ID_RE.test(rc[1])) return json({ error: 'not_found' }, 404);
+    const undo = rc[2] === 'undo';
+    if (request.method !== 'POST' && (undo || request.method !== 'GET')) return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    if (request.method === 'GET') return json(await readClearStatus(env.DB, rc[1]));
+    if (undo) {
+      const restored = await undoLastClear(env.DB, rc[1]);
+      if (!restored) return json({ error: 'not_found', message: '沒有可以復原的清除紀錄' }, 404);
+      return json({ ok: true, ...restored });
+    }
+    const body = await readJson(request);
+    if (!body.ok) return json({ error: 'bad_json' }, 400);
+    if ((body.body as { confirm?: unknown } | null)?.confirm !== CLEAR_CONFIRM_TEXT) {
+      return json({ error: 'confirm_required', message: `請輸入「${CLEAR_CONFIRM_TEXT}」確認` }, 400);
+    }
+    return json({ ok: true, ...(await clearAllResults(env.DB, rc[1])) });
   }
 
   // 成績登錄（docs/results.md）：

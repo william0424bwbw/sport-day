@@ -526,6 +526,116 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('校園地圖：賽程的圈不受影響', (await get(P)).venues[0].mapMarker?.mapId === 'map-fixture');
   }
 
+  // ---- 清除全部成績：限管理者、要輸入確認文字、清除前封存、可以復原；名單、抽籤不動（姓名都是假的） ----
+  {
+    const P = 't-clear';
+    const PP = `${P}-practice`;
+    const RPW = '清除pw12';
+    const auth = { Authorization: `Bearer ${token}` };
+    const json = { 'Content-Type': 'application/json', ...auth };
+    const asRec = { 'Content-Type': 'application/json', 'X-Record-Password': encodeURIComponent(RPW) };
+    const row = (key, classCode, mark) => ({ key, classCode, heat: 1, lane: 3, mark, status: '', place: null });
+    const A = encodeURIComponent('6-60M-男-heat');
+    const B = encodeURIComponent('6-60M-男-final');
+    const C = encodeURIComponent('5-60M-女-final');
+    const putUnit = (id, u, rows, headers = json) => api(`/api/projects/${id}/results/${u}`, { method: 'PUT', headers, body: JSON.stringify({ rows }) });
+    const results = async (id = P, headers = auth) => (await (await api(`/api/projects/${id}/results`, { headers })).json()).units ?? [];
+    const status = async (id = P) => (await api(`/api/projects/${id}/results/clear`, { headers: auth })).json();
+    const clear = (id = P, body = { confirm: '清除全部成績' }, headers = json) =>
+      api(`/api/projects/${id}/results/clear`, { method: 'POST', headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+    const undo = (id = P, headers = auth) => api(`/api/projects/${id}/results/clear/undo`, { method: 'POST', headers });
+    const markOf = (units, u) => units.find((x) => x.id === decodeURIComponent(u))?.rows?.[0]?.mark;
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 7, 7, 7, 0xff, 0xd9]);
+
+    await put(P, fixture);
+    await api(`/api/projects/${P}/roster`, { method: 'PUT', headers: json, body: JSON.stringify({ classes: ['601'],
+      entries: [{ id: '601-60M-男-1', classCode: '601', grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: '3', name: '林清除' }] }) });
+    await api(`/api/projects/${P}/draws`, { method: 'PUT', headers: json, body: JSON.stringify({ grade: 6, codes: { '601-60M-男-1': '1-5' } }) });
+    await api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: json, body: JSON.stringify({ password: RPW }) });
+    await putUnit(P, A, [row('601-60M-男-1', '601', '8.53')], asRec);
+    await putUnit(P, B, [row('601-60M-男-1', '601', '8.21')]);
+    await api(`/api/projects/${P}/results/${B}/publish`, { method: 'POST', headers: json, body: JSON.stringify({ published: true }) });
+    const up = await (await api(`/api/projects/${P}/results/${B}/photos`, { method: 'POST', headers: { ...auth, 'Content-Type': 'image/jpeg' }, body: jpeg })).json();
+    const before = await results();
+
+    // 權限
+    t.check('清除成績：沒帶密碼查詢 → 401', (await api(`/api/projects/${P}/results/clear`)).status === 401);
+    t.check('清除成績：紀錄組查詢 → 401', (await api(`/api/projects/${P}/results/clear`, { headers: asRec })).status === 401);
+    t.check('清除成績：沒帶密碼清除 → 401', (await clear(P, { confirm: '清除全部成績' }, { 'Content-Type': 'application/json' })).status === 401);
+    t.check('清除成績：紀錄組清除 → 401', (await clear(P, { confirm: '清除全部成績' }, asRec)).status === 401);
+    t.check('清除成績：紀錄組復原 → 401', (await undo(P, asRec)).status === 401);
+    t.check('清除成績：只能 GET、POST', (await api(`/api/projects/${P}/results/clear`, { method: 'DELETE', headers: auth })).status === 405
+      && (await api(`/api/projects/${P}/results/clear/undo`, { headers: auth })).status === 405);
+
+    const s0 = await status();
+    t.check('清除成績：目前筆數', s0.units === 2 && s0.published === 1 && s0.withMarks === 2 && s0.photos === 1 && s0.lastClear === null, JSON.stringify(s0));
+    t.check('清除成績：還沒清除過，復原 → 404', (await undo()).status === 404);
+
+    // 確認文字
+    t.check('清除成績：確認文字不對 → 400', (await clear(P, { confirm: '清除成績' })).status === 400);
+    t.check('清除成績：沒帶確認文字 → 400', (await clear(P, {})).status === 400);
+    t.check('清除成績：不是 JSON → 400', (await api(`/api/projects/${P}/results/clear`, { method: 'POST', headers: json, body: '{x' })).status === 400);
+    t.check('清除成績：確認文字不對時沒有清掉', (await results()).length === 2);
+
+    // 清除
+    const c1 = await clear();
+    const c1Body = await c1.json();
+    t.check('清除成績：清除 → 200、回傳筆數', c1.ok && typeof c1Body.clearId === 'number' && c1Body.units === 2 && c1Body.photos === 1, JSON.stringify(c1Body));
+    t.check('清除成績：成績清空（管理者也看不到）', (await results()).length === 0 && (await results(P, {})).length === 0);
+    t.check('清除成績：照片也清掉', (await api(`/api/projects/${P}/photos/${up.id}`, { headers: auth })).status === 404);
+    const s1 = await status();
+    t.check('清除成績：清除後筆數歸零、記下上一次清除',
+      s1.units === 0 && s1.photos === 0 && s1.lastClear?.id === c1Body.clearId && s1.lastClear.unitCount === 2
+      && s1.lastClear.photoCount === 1 && s1.lastClear.restoredAt === null && s1.lastClear.kind === 'clear', JSON.stringify(s1));
+    t.check('清除成績：名單不動',
+      (await (await api(`/api/projects/${P}/roster`, { headers: auth })).json()).entries?.[0]?.name === '林清除');
+    t.check('清除成績：抽籤不動', (await (await api(`/api/projects/${P}/draws`)).json()).codes?.['601-60M-男-1'] === '1-5');
+    t.check('清除成績：賽程不動', (await get(P)).events.length === fixture.events.length);
+    const c0 = await (await clear()).json();
+    t.check('清除成績：沒有東西可以清 → 0 筆、不新增封存', c0.clearId === null && c0.units === 0 && c0.photos === 0
+      && (await status()).lastClear?.id === c1Body.clearId, JSON.stringify(c0));
+
+    // 復原
+    const u1 = await undo();
+    const u1Body = await u1.json();
+    t.check('清除成績：復原 → 200', u1.ok && u1Body.restoredId === c1Body.clearId && u1Body.units === 2 && u1Body.photos === 1 && u1Body.setAside === null,
+      JSON.stringify(u1Body));
+    t.check('清除成績：復原後成績、公布狀態、照片都回來', JSON.stringify(await results()) === JSON.stringify(before));
+    t.check('清除成績：復原後公布的照片大家看得到', (await api(`/api/projects/${P}/photos/${up.id}`)).status === 200);
+    const s2 = await status();
+    t.check('清除成績：復原後標記已復原', typeof s2.lastClear?.restoredAt === 'number' && s2.units === 2, JSON.stringify(s2));
+    t.check('清除成績：已經復原過，再復原 → 404', (await undo()).status === 404);
+
+    // 清除後又輸入了新成績，再復原：新成績先另外封存，再按一次復原可以拿回來
+    const c2 = await (await clear()).json();
+    await putUnit(P, A, [row('601-60M-男-1', '601', '9.99')], asRec);
+    await putUnit(P, C, [row('501-60M-女-1', '501', '10.1')], asRec);
+    const u2 = await (await undo()).json();
+    t.check('清除成績：復原時清除後才輸入的同一個項目先另外封存', u2.restoredId === c2.clearId && u2.setAside?.units === 1 && u2.units === 2,
+      JSON.stringify(u2));
+    const r2 = await results();
+    t.check('清除成績：復原後是清除前的成績、其他新項目留著', markOf(r2, A) === '8.53' && markOf(r2, B) === '8.21' && markOf(r2, C) === '10.1',
+      JSON.stringify(r2.map((u) => [u.id, u.rows[0]?.mark])));
+    const s3 = await status();
+    t.check('清除成績：另外封存的可以再復原', s3.lastClear?.id === u2.setAside?.id && s3.lastClear?.kind === 'undo' && s3.lastClear?.restoredAt === null,
+      JSON.stringify(s3.lastClear));
+    const u3 = await (await undo()).json();
+    t.check('清除成績：再按一次復原拿回清除後輸入的成績', u3.restoredId === u2.setAside?.id && markOf(await results(), A) === '9.99', JSON.stringify(u3));
+
+    // 練習場：清除只影響練習場
+    await api(`/api/projects/${P}/practice`, { method: 'POST', headers: auth });
+    await putUnit(PP, A, [row('601-60M-男-1', '601', '7.00')]);
+    const officialBefore = await results();
+    const cp = await (await clear(PP)).json();
+    t.check('清除成績：練習場可以清除', cp.units === 1 && (await results(PP)).length === 0, JSON.stringify(cp));
+    t.check('清除成績：清除練習場不影響正式版', JSON.stringify(await results()) === JSON.stringify(officialBefore));
+    t.check('清除成績：練習場的清除紀錄和正式版分開', (await status(PP)).lastClear?.id === cp.clearId && (await status()).lastClear?.id !== cp.clearId);
+    t.check('清除成績：練習場可以復原', (await undo(PP)).ok && markOf(await results(PP), A) === '7.00');
+    await clear(PP);
+    await api(`/api/projects/${P}/practice`, { method: 'POST', headers: auth });
+    t.check('清除成績：重設練習場會清掉練習場的封存', (await status(PP)).lastClear === null && (await undo(PP)).status === 404);
+  }
+
   // ---- 練習場：把正式專案複製到 <id>-practice（取代練習場原本的資料；成績不複製；正式專案完全不變） ----
   {
     const P = 't-official';

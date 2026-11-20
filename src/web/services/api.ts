@@ -296,6 +296,50 @@ export async function fetchPhotoBlob(id: string, photoId: string, auth?: Auth): 
   return res.blob();
 }
 
+// ---- 清除全部成績（管理者；見 worker/resultClear.ts） ----
+
+export interface ResultClearRecord {
+  id: number;
+  /** clear = 清除全部成績；undo = 復原時先收起來的成績 */
+  kind: 'clear' | 'undo';
+  createdAt: number;
+  unitCount: number;
+  photoCount: number;
+  restoredAt: number | null;
+}
+
+export interface ResultClearStatus {
+  units: number;
+  published: number;
+  withMarks: number;
+  photos: number;
+  lastClear: ResultClearRecord | null;
+}
+
+/** 清除時要輸入的確認文字（和 worker 相同） */
+export const CLEAR_RESULTS_CONFIRM = '清除全部成績';
+
+export function fetchResultClearStatus(id: string, token: string): Promise<ResultClearStatus> {
+  return request(`${projectPath(id)}/results/clear`, { headers: authHeader(token) });
+}
+
+/** 封存後清除全部成績與成績單照片 */
+export function clearAllResults(id: string, confirm: string, token: string): Promise<{ clearId: number | null; units: number; photos: number }> {
+  return request(`${projectPath(id)}/results/clear`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify({ confirm }),
+  });
+}
+
+/** 復原上一次清除 */
+export function undoClearResults(
+  id: string,
+  token: string,
+): Promise<{ restoredId: number; units: number; photos: number; setAside: { id: number; units: number; photos: number } | null }> {
+  return request(`${projectPath(id)}/results/clear/undo`, { method: 'POST', headers: authHeader(token) });
+}
+
 /** 紀錄組密碼是否已設定（管理者） */
 export async function getRecordPasswordMeta(id: string, token: string): Promise<{ set: boolean; updatedAt: number | null }> {
   return request(`${projectPath(id)}/record-password`, { headers: authHeader(token) });

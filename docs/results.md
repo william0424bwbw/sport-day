@@ -67,3 +67,27 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 - 後台「成績登錄」（`/admin/record`）：紀錄組輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
 - 後台「成績公布・頒獎」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；紀錄組密碼在後台「設定」。
 - 之後（③b、④）：成績記錄表列印、頒獎名單、成績公告、總錦標。
+
+## 清除全部成績（migration 0011_result_clears.sql、worker/resultClear.ts）
+
+預演結束、正式運動會前，管理者在後台「設定」最下面的「清除全部成績」把成績清空（練習場裡也可以用，只影響練習場）。
+
+- 只清 `result_units`、`result_photos`；選手名單、抽籤、賽程、設定、地圖都不動；`result_log`（修改紀錄）保留。
+- 要在頁面上輸入「清除全部成績」才能按最後的紅色按鈕；API 也要帶同樣的確認文字。紀錄組密碼不能用。
+- 清除前整份搬到封存表（同一個 `db.batch` 交易，封存和刪除不會只做一半）：
+
+```sql
+result_clears       (id AUTOINCREMENT, project_id, kind 'clear'|'undo', created_at, unit_count, photo_count, restored_at NULL)
+result_clear_units  (clear_id, project_id, 和 result_units 相同的欄位, PK(clear_id, unit_id))
+result_clear_photos (clear_id, project_id, 和 result_photos 相同的欄位, PK(clear_id, id))
+```
+
+- **復原**：放回最近一次還沒復原的封存（公布狀態、公布時間照舊），標記 `restored_at`；封存內容留著當紀錄。
+  清除後才登錄、而且和封存裡**同一個項目**的成績（含那些項目的照片）會被蓋掉，所以先另外封存成一筆 `kind = undo`，再按一次「復原」就能拿回來；其他項目的新成績不動。
+- 重設練習場時，練習場的封存也一起清掉（和練習場的成績一樣）。
+
+| 方法 | 路徑 | 權限 | 說明 |
+|---|---|---|---|
+| GET | `/api/projects/:id/results/clear` | 管理者 | `{ units, published, withMarks, photos, lastClear: { id, kind, createdAt, unitCount, photoCount, restoredAt } \| null }`；lastClear = 可以復原的那一筆，都復原過了就是最近一筆 |
+| POST | `/api/projects/:id/results/clear` | 管理者 | `{ confirm: '清除全部成績' }`（不對 → 400）→ `{ clearId, units, photos }`；沒有東西可以清 → `clearId: null`、不新增封存 |
+| POST | `/api/projects/:id/results/clear/undo` | 管理者 | → `{ restoredId, units, photos, setAside: { id, units, photos } \| null }`；沒有可以復原的 → 404 |

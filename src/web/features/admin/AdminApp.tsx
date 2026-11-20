@@ -34,6 +34,7 @@ import { RosterImport } from '../competition/RosterImport';
 import { ScoringSettings } from '../competition/ScoringSettings';
 import { RecordWorkspace } from '../results/RecordWorkspace';
 import { AdminChecking, AdminLogin } from './AdminLogin';
+import { ClearResultsCard } from './ClearResultsCard';
 import { CompetitionTables } from './CompetitionTables';
 import { ADMIN_SECTIONS, adminPath, isAdminSection, type AdminSectionId } from './sections';
 import { isPracticeId } from '@shared/practice';
@@ -297,6 +298,7 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
           </section>
           {token && <RecordPasswordCard token={token} />}
           {token && <PracticeCard token={token} />}
+          {token && <ClearResultsCard token={token} />}
         </div>
       );
   }

@@ -12,6 +12,7 @@
 | 部署前備份 | SQL + 每個專案 JSON | `backups/`，並複製到 `BACKUP_MIRROR_DIR`（OneDrive） | 永久（手動清理） |
 | 部署前預演 | 資料庫改版先在正式資料的副本上跑過，筆數減少就停止部署 | `scripts/deploy.sh` | — |
 | 部署後比對 | 部署前後每個專案的資料完全相同 | `scripts/deploy.sh` | — |
+| 清除成績的封存 | 後台「設定 → 清除全部成績」清掉的成績與成績單照片，可以「復原上一次清除」（見 `docs/results.md`） | D1 `result_clears`、`result_clear_units`、`result_clear_photos` | 永久（重設練習場時清掉練習場的） |
 
 ### 防覆蓋怎麼運作
 1. 裝置存檔時帶上「我最後看到的雲端版本」。
