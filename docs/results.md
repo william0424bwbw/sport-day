@@ -44,13 +44,39 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 | PUT | `/api/projects/:id/record-password` | 管理者 | `{ password: string(4–64) \| null }`，null = 停用 |
 | GET | `/api/projects/:id/record-check` | — | 帶 `X-Record-Password`，對 → 200 `{ ok: true }`，錯 → 401 |
 | GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[] }`；一般人只拿到 published；紀錄組、管理者拿到全部 |
-| PUT | `/api/projects/:id/results/:unitId` | 紀錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；已公布且不是管理者 → 403 `published` |
+| PUT | `/api/projects/:id/results/:unitId` | 紀錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；標頭 `X-Base-Version`（見下面「存檔版本檢查」）；版本不同 → 409 `{ error: 'conflict', unit: ResultUnit \| null }`（不寫入）；已公布且不是管理者 → 403 `published`；版本格式不對 → 400 |
 | POST | `/api/projects/:id/results/:unitId/publish` | 管理者 | `{ published: boolean }` |
-| POST | `/api/projects/:id/results/:unitId/photos` | 紀錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id }` |
+| POST | `/api/projects/:id/results/:unitId/photos` | 紀錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id, unitUpdatedAt }`（還沒有這個單位時會建立空的單位；unitUpdatedAt 是它的版本，存成績時帶這個） |
 | GET | `/api/projects/:id/photos/:photoId` | 公布後所有人；之前紀錄組／管理者 | 圖片 |
 | DELETE | `/api/projects/:id/photos/:photoId` | 紀錄組（未公布）／管理者 | |
 
 `ResultUnit`：`{ id, status, ruleId, qualifyN, rows, photos: { id, size, createdAt }[], updatedAt, updatedBy, publishedAt }`
+
+### 存檔版本檢查（N3，worker/results.ts 的 writeUnit）
+
+兩位紀錄組同時打開同一個單位（例 `6-60M-男-heat` 含全部預賽組）時，後存的人不能無聲蓋掉先存的人。
+
+- PUT 帶 `X-Base-Version`：這台裝置開始輸入時看到的單位 `updatedAt`；雲端還沒有這個單位時帶 `none`。
+- 雲端版本不同（或帶了數字但雲端沒有這個單位、帶 `none` 但雲端已經有）→ 409 `{ error: 'conflict', unit }`，`unit` 是雲端目前的內容（沒有 = null），**不寫入、不寫 log**。
+- 不帶標頭（舊版前端、腳本）→ 不檢查版本，維持原本行為。
+- 版本檢查與「已公布只有管理者能改」都寫在同一個 upsert 的條件裡（`ON CONFLICT DO UPDATE ... WHERE updated_at = ? AND (status = 'draft' OR by = 'admin')`），再看 `meta.changes`；不會發生「剛檢查完、別人就存檔／公布」的空檔。result_log 也用同樣的條件，沒寫進去就不留 log。
+- 新的 `updatedAt` 一定比舊的大（`MAX(現在, 舊版本 + 1)`），同一毫秒存兩次也分得出版本。公布／取消公布、照片增刪不改 `updatedAt`。
+- 前端（UnitEditor）收到 409 時顯示「其他人剛存過這個項目，請按「重新載入」看最新內容，再把你的修改補上」，可以選：
+  - **重新載入**：放棄這台的輸入，換成雲端的內容。
+  - **保留我的輸入，合併**（shared/results.ts 的 `mergeResultRows`）：雲端那份為底；這台有輸入（成績、狀態、名次）而雲端是空的列用這台的；兩邊都有而且不同時用這台的、標黃色讓人確認。沒有不同的列就直接再存一次（帶新版本），有的話確認後再按「儲存」。
+
+### 草稿（這台裝置）
+
+輸入中的成績每次變更就存到 localStorage（`sport-day:v1:resultDraft:{專案}:{單位}`，含開始輸入時的版本與時間）。重新打開這個單位時，如果有和雲端不一樣的未存草稿，顯示「上次有未儲存的輸入（時間），要接續嗎？」→ 接續／捨棄。接續後存檔仍帶草稿當時的版本（雲端已經被改過就走上面的衝突流程）。存檔成功、或改回和雲端一樣時清掉草稿。
+
+### 預賽更正後的決賽名單（N4）
+
+決賽單位存過之後，預賽成績更正（晉級者換人）不會自動改決賽名單。shared/results.ts：
+
+- `finalRosterDiff(item, 預賽單位, 決賽列)` → `{ added, removable, keptWithResults }`（一致 = null）：新晉級者、不再晉級且沒有決賽成績的人、不再晉級但已經有決賽成績的人。預賽最後一個名額同分、還沒決定的人不算。
+- `updateFinalRoster`：保留原本的列（已排組道、已輸入成績都不動），移除 `removable`，新晉級者加在最後（組道空白）；`keptWithResults` 不刪，表格標「不再晉級」由管理者決定。
+- 決賽編輯畫面不一致時顯示紅色提醒與「更新決賽名單（保留已排道次與已輸入成績）」按鈕（更新後要再按「儲存」）。
+- 成績記錄表列印（單一項目、整個年級、競賽表格匯出）前用 `staleFinalNotice` 顯示提醒。
 
 ## 計算（shared/results.ts，純函式）
 

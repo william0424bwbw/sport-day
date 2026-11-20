@@ -1,11 +1,13 @@
 // 顯示設定：管理者勾選導師、工作人員在畫面上看得到哪些欄位（存在 settings.visibility，同步到雲端）
 // 只是讓畫面精簡，不是保密：資料仍可透過 API 讀取。管理者一律看得到全部。
 import { RotateCcw } from 'lucide-react';
+import { HOME_VIEWS, homeViewOf, type HomeView } from '@shared/meetDate';
 import { DEFAULT_VISIBILITY, VISIBILITY_FIELDS, visibilityOf, withVisibility, type ViewerRole, type VisibilityField } from '@shared/visibility';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
 import { confirmDialog } from '../../ui/ConfirmDialog';
+import { SelectField } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
 
 const ROLES: { id: ViewerRole; label: string }[] = [
@@ -28,6 +30,31 @@ function CheckCell({ label, checked, disabled, onChange }: { label: string; chec
         />
       </label>
     </td>
+  );
+}
+
+/** 打開網站先顯示哪一頁（導師、工作人員；管理者維持原本） */
+function HomeViewSetting() {
+  const settings = useProject((s) => s.settings);
+  const value = homeViewOf(settings);
+  return (
+    <div className="space-y-1">
+      <SelectField
+        label="打開網站先顯示"
+        value={value}
+        onChange={(e) => useProject.getState().updateSettings({ homeView: e.target.value as HomeView })}
+        data-testid="home-view-setting"
+      >
+        {HOME_VIEWS.map((v) => (
+          <option key={v.id} value={v.id}>
+            {v.label}
+          </option>
+        ))}
+      </SelectField>
+      <p className="text-sm text-slate-600">
+        {HOME_VIEWS.find((v) => v.id === value)?.hint}。比賽日看比賽日名稱裡的日期（例如 12/14）；管理者維持原本。
+      </p>
+    </div>
   );
 }
 
@@ -60,6 +87,7 @@ export function VisibilitySettings() {
 
   return (
     <div className="space-y-3">
+      <HomeViewSetting />
       <p className="text-sm text-slate-600">勾選導師、工作人員在畫面上看得到哪些欄位。管理者一律看得到全部。這只是讓畫面精簡，不是保密。</p>
       <table className="w-full table-fixed border-collapse text-sm">
         <thead>

@@ -16,7 +16,7 @@ const REFEREES: Referee[] = [
 const EQUIPMENT = ['起跑架 + 發令槍(起+終)', '計時碼表 + 名次牌 + 紀錄夾', '自訂：大聲公'];
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   const data = fixture();
   const ev = (data.events as Ev[]).find((e) => e.id === 'ev-1');
   if (!ev) throw new Error('測試資料缺少 ev-1');

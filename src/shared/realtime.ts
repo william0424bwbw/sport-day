@@ -1,11 +1,20 @@
 // WebSocket 訊息格式（Durable Object ProjectRoom ⇄ 前端）
 
+/** 和賽程分開存的資料：名單、抽籤、成績寫入後也會廣播（N5） */
+export type DataKind = 'roster' | 'draws' | 'results';
+
+export const DATA_KINDS: readonly DataKind[] = ['roster', 'draws', 'results'];
+
 /** 伺服器 → 前端 */
 export type ServerMessage =
   /** 連線成功，附上目前版本號與線上人數 */
   | { type: 'hello'; updatedAt: number | null; online: number }
-  /** 賽程已更新，前端應重新下載（若 updatedAt 與本機不同） */
-  | { type: 'updated'; updatedAt: number }
+  /**
+   * 賽程已更新，前端應重新下載（若 updatedAt 與本機不同）。
+   * 帶 kind = 名單、抽籤或成績更新了（賽程沒變；updatedAt 是目前的賽程版本號，舊版前端比對後不會重新下載）。
+   * draft = 只動到還沒公布的成績（一般人看不到，不必重新讀取）。
+   */
+  | { type: 'updated'; updatedAt: number | null; kind?: DataKind; draft?: boolean }
   /** 線上人數變動 */
   | { type: 'presence'; online: number };
 

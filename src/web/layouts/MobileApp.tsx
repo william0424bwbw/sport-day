@@ -9,6 +9,7 @@ import { useGradeView } from '../features/gradeSchedule/useGradeView';
 import { useCanEdit } from '../hooks/useCanEdit';
 import { useCurrentDay } from '../hooks/useCurrentDay';
 import { useNowMin } from '../hooks/useNowMin';
+import { useStartPage } from '../hooks/useStartPage';
 import { useProject } from '../stores/project';
 import { useSession } from '../stores/session';
 import { cn } from '../ui/cn';
@@ -43,6 +44,10 @@ export function MobileApp() {
   // 年級賽程跨好幾天，不需要選比賽日
   const onGrade = pathname === '/grade';
   const deepView = ['results', 'champion'].includes(new URLSearchParams(search).get('view') ?? '');
+  // 打開網站時先顯示哪一頁（只在首頁、沒有分享網址的 ?view= 時）
+  useStartPage((grade) => {
+    if (grade) navigate({ pathname: '/grade', search }, { replace: true });
+  }, pathname === '/' && !deepView);
   // 管理者的「新增賽程」浮動按鈕（設定頁不需要）
   const showFab = canEdit && hasDays && !onSettings && !onGrade;
 

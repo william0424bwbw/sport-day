@@ -4,7 +4,7 @@ import { Printer, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { awardBatches, blockedNotice, FINAL_NOT_READY, recordSheet } from '@shared/sheets';
-import type { UnitDef } from '@shared/results';
+import { staleFinalNotice, type UnitDef } from '@shared/results';
 import { Segmented } from '../../components/settings/Segmented';
 import { Button, IconButton } from '../../ui/Button';
 import { A4Preview } from '../A4Preview';
@@ -35,6 +35,7 @@ function PrintPanel({
   landscape,
   flow,
   notice,
+  alert,
   testId,
 }: {
   title: string;
@@ -47,6 +48,8 @@ function PrintPanel({
   flow?: ReactNode;
   /** 預覽上面的提醒（例：還不能印的決賽） */
   notice?: string | null;
+  /** 紅色提醒（例：預賽更正後決賽名單還沒更新） */
+  alert?: string | null;
   testId: string;
 }) {
   // 一張都不能印（例：只選了一個還不能印的決賽）：只顯示提醒
@@ -72,6 +75,11 @@ function PrintPanel({
         </Button>
         <span className="text-xs text-slate-500">{hint}</span>
       </div>
+      {alert && (
+        <p className="rounded-lg border-2 border-red-300 bg-red-50 px-3 py-2 text-sm font-bold text-red-800" role="alert" data-testid="sheet-alert">
+          {alert}
+        </p>
+      )}
       {notice && (
         <p
           className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"
@@ -127,6 +135,7 @@ export function RecordSheetPrint({ defs, title, onClose }: { defs: UnitDef[]; ti
       pages={pages}
       landscape={landscape}
       notice={notice}
+      alert={staleFinalNotice(input.defs, input.units, defs.map((d) => d.id))}
     />
   );
 }

@@ -7,6 +7,8 @@ import { onLocalChange, projectSnapshot, useProject } from '../stores/project';
 import { useSession } from '../stores/session';
 import { toast } from '../ui/Toast';
 import { ApiError, checkAdmin, fetchProject, fetchVersion, putProject } from './api';
+import { DATA_KINDS } from '@shared/realtime';
+import { emitDataChanged } from './dataEvents';
 import { startRealtime, type RealtimeHandle, type TransportState } from './realtime';
 import { loadCache, saveCache } from './storage';
 
@@ -53,6 +55,8 @@ class ProjectSync {
   private transport: TransportState = 'connecting';
   private realtime: RealtimeHandle | null = null;
   private checking: Promise<void> | null = null;
+  /** WebSocket 連上過幾次（重新連線時名單、抽籤、成績的推送可能漏接） */
+  private opens = 0;
 
   constructor(readonly projectId: string) {}
 
@@ -74,7 +78,11 @@ class ProjectSync {
     });
     this.realtime = startRealtime({
       projectId: this.projectId,
-      onOpen: () => void this.checkVersion(),
+      onOpen: () => {
+        // 重新連線：斷線期間可能漏接名單、抽籤、成績的推送，請各畫面重新讀取（第一次連線不用，畫面打開時才會讀）
+        if (this.opens++ > 0) for (const kind of DATA_KINDS) emitDataChanged({ kind });
+        void this.checkVersion();
+      },
       onPoll: () => void this.checkVersion(),
       onMessage: (msg) => {
         if (msg.type === 'presence') {
@@ -82,6 +90,8 @@ class ProjectSync {
           return;
         }
         if (msg.type === 'hello') setSync({ online: msg.online });
+        // 名單、抽籤、成績更新了：通知對應的 store 重新讀取；updatedAt 仍是賽程版本號，照樣比對
+        if (msg.type === 'updated' && msg.kind) emitDataChanged({ kind: msg.kind, draft: msg.draft });
         if (msg.updatedAt !== null) this.onRemoteVersion(msg.updatedAt);
       },
       onStateChange: (state) => {
@@ -295,6 +305,11 @@ class ProjectSync {
         this.dirty = false;
         setSync({ adminVerified: false });
         toast(MSG.tokenExpired, 'error');
+      } else if (err instanceof ApiError && err.status === 429) {
+        // 密碼錯太多次被暫停：保留待上傳標記，暫停結束後查版本時自動補傳
+        this.dirty = true;
+        setSync({ error: err.message });
+        warnOnce('locked', err.message, READ_ONLY_WARN_MS);
       } else if (err instanceof ApiError && err.status >= 400 && err.status < 500) {
         // 資料格式錯誤等：重試也不會成功，停止重試
         this.dirty = false;
@@ -336,6 +351,11 @@ let verifySeq = 0;
 let verifyPromise: Promise<void> = Promise.resolve();
 /** 最近一次驗證有連上伺服器（false = 網路錯誤，恢復連線後要再驗證） */
 let verifyReached = true;
+/** 最近一次驗證因為密碼錯太多次被暫停（429）的提示；沒有 = null */
+let adminLockMessage: string | null = null;
+
+/** 管理者密碼驗證被暫停（密碼錯太多次）時的提示，給登入畫面顯示 */
+export const lastAdminLockMessage = () => adminLockMessage;
 
 /** 等候進行中的驗證；上次因網路錯誤沒驗證成功時重新驗證 */
 async function ensureVerified(): Promise<void> {
@@ -356,15 +376,20 @@ function verifyAdmin(announce: boolean): Promise<void> {
     setSync({ adminChecking: true });
     let ok = false;
     let reached = true;
+    let locked: string | null = null;
     try {
       ok = await checkAdmin(token);
-    } catch {
+    } catch (err) {
+      // 連不上，或密碼錯太多次被暫停（429）：之後再驗證
       reached = false;
+      if (err instanceof ApiError && err.status === 429) locked = err.message;
     }
     if (seq !== verifySeq) return; // 期間密碼又改了
     verifyReached = reached;
+    adminLockMessage = locked;
     setSync({ adminVerified: ok, adminChecking: false });
     if (announce && reached) toast(ok ? MSG.tokenOk : MSG.tokenWrong, ok ? 'success' : 'error');
+    if (announce && locked) toast(locked, 'error');
     if (ok) current?.onAdminVerified();
   })();
   return verifyPromise;

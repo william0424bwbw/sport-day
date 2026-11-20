@@ -5,6 +5,7 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMeetName } from '../../hooks/useMeetName';
 import { useRecordSession } from '../../stores/results';
 import { useSession } from '../../stores/session';
+import { lastAdminLockMessage } from '../../services/sync';
 import { Button } from '../../ui/Button';
 
 const inputCls =
@@ -68,7 +69,7 @@ function AdminForm({ onSubmit }: { onSubmit: () => void }) {
     s.setAdminToken(pw);
     const ok = await adminCheckResult();
     setBusy(false);
-    if (!ok) setError('管理者密碼不對，或目前連不上雲端');
+    if (!ok) setError(lastAdminLockMessage() ?? '管理者密碼不對，或目前連不上雲端');
   };
 
   return (

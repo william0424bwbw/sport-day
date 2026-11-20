@@ -58,7 +58,8 @@ export function resultPutSchema(grade: number) {
 
 export type ResultPutBody = z.infer<ReturnType<typeof resultPutSchema>>;
 
-export const recordPasswordPutSchema = z.object({ password: z.string().min(4).max(64).nullable() });
+// 新設定的密碼至少 6 個字（N6）；之前設定的較短密碼照樣能用（檢查時不看長度）
+export const recordPasswordPutSchema = z.object({ password: z.string().min(6).max(64).nullable() });
 
 // ---- 成績 ----
 
@@ -152,30 +153,93 @@ const logStatement = (db: D1Database, projectId: string, unitId: string, by: Res
     .bind(projectId, unitId, now, by, logJson(prev));
 
 /**
- * 寫入一個單位的成績（整份取代 rows）；舊內容先存進 result_log。
- * 公布狀態不變；body 沒帶 qualifyN／ruleId 時保留原值。權限（已公布只有管理者能改）由呼叫端檢查。
+ * 存檔時裝置看到的版本（X-Base-Version 標頭）：
+ *   undefined = 沒帶（舊版前端，不檢查）；'none' = 裝置看到的是「還沒有這個單位」；數字 = 單位的 updatedAt。
  */
-export async function writeUnit(db: D1Database, projectId: string, unitId: string, body: ResultPutBody, by: ResultWriter): Promise<ResultUnit> {
+export type UnitBaseVersion = number | 'none' | undefined;
+
+/** 解析 X-Base-Version；格式不對 = 'invalid' */
+export function parseUnitBaseVersion(raw: string | null): UnitBaseVersion | 'invalid' {
+  if (raw === null || raw.trim() === '') return undefined;
+  const s = raw.trim();
+  if (s === 'none') return 'none';
+  return /^\d{1,16}$/.test(s) ? Number(s) : 'invalid';
+}
+
+export type WriteUnitResult =
+  | { ok: true; unit: ResultUnit }
+  /** 版本不同（別人剛存過）；unit = 雲端目前的單位（null = 雲端沒有這個單位） */
+  | { ok: false; error: 'conflict'; unit: ResultUnit | null }
+  /** 已公布，只有管理者能改 */
+  | { ok: false; error: 'published' };
+
+/**
+ * 寫入一個單位的成績（整份取代 rows）；舊內容先存進 result_log。
+ * 公布狀態不變；body 沒帶 qualifyN／ruleId 時保留原值。
+ * 版本檢查（base）與「已公布只有管理者能改」都寫在同一個 SQL 的條件裡（原子），
+ * 不會發生「剛檢查完、別人就存檔／公布」的空檔；條件不符時 changes = 0，什麼都不寫（log 也不寫）。
+ * 新的 updatedAt 一定比舊的大（同一毫秒存兩次也分得出版本）。
+ */
+export async function writeUnit(
+  db: D1Database,
+  projectId: string,
+  unitId: string,
+  body: ResultPutBody,
+  by: ResultWriter,
+  base?: UnitBaseVersion,
+): Promise<WriteUnitResult> {
   const now = Date.now();
   const prev = await readUnitRow(db, projectId, unitId);
+  const current = async (): Promise<ResultUnit | null> => {
+    const row = await readUnitRow(db, projectId, unitId);
+    return row ? toUnit(row, await readUnitPhotos(db, projectId, unitId)) : null;
+  };
+  // 先用剛讀到的內容快速判斷（省一次寫入）；真正的保證在下面 SQL 的條件
+  if (base !== undefined && (base === 'none' ? prev !== null : prev?.updated_at !== base)) {
+    return { ok: false, error: 'conflict', unit: await current() };
+  }
+  if (prev && prev.status === 'published' && by !== 'admin') return { ok: false, error: 'published' };
+
   const qualifyN = body.qualifyN !== undefined ? body.qualifyN : (prev?.qualify_n ?? null);
   const ruleId = body.ruleId !== undefined ? body.ruleId : (prev?.rule_id ?? null);
+  // ?8 = 版本（數字；沒帶或 'none' = NULL）；?9 = 1 表示裝置看到的是「還沒有這個單位」
+  const baseNum = typeof base === 'number' ? base : null;
+  const expectAbsent = base === 'none' ? 1 : 0;
+  // 已存在的單位可以寫入的條件：版本相同（有帶的話）、未公布或管理者
+  const canUpdate = `?9 = 0 AND (?8 IS NULL OR u.updated_at = ?8) AND (u.status = 'draft' OR ?7 = 'admin')`;
   const stmts: D1PreparedStatement[] = [];
-  if (prev) stmts.push(logStatement(db, projectId, unitId, by, prev, now));
+  if (prev) {
+    stmts.push(
+      db
+        .prepare(
+          `INSERT INTO result_log (project_id, unit_id, at, "by", previous)
+           SELECT ?1, ?2, ?6, ?7, ?5 FROM result_units u
+           WHERE u.project_id = ?1 AND u.unit_id = ?2 AND ${canUpdate}`,
+        )
+        .bind(projectId, unitId, null, null, logJson(prev), now, by, baseNum, expectAbsent),
+    );
+  }
   stmts.push(
     db
       .prepare(
+        // 帶了數字版本、但雲端沒有這個單位（例如被清除了）→ SELECT 沒有列 → 不新增（衝突）
         `INSERT INTO result_units (project_id, unit_id, status, rule_id, qualify_n, "rows", updated_at, updated_by, published_at)
-         VALUES (?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, NULL)
+         SELECT ?1, ?2, 'draft', ?3, ?4, ?5, ?6, ?7, NULL
+         WHERE ?8 IS NULL OR EXISTS (SELECT 1 FROM result_units WHERE project_id = ?1 AND unit_id = ?2)
          ON CONFLICT (project_id, unit_id) DO UPDATE SET
            rule_id = excluded.rule_id, qualify_n = excluded.qualify_n, "rows" = excluded."rows",
-           updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+           updated_at = MAX(excluded.updated_at, result_units.updated_at + 1), updated_by = excluded.updated_by
+         WHERE ${canUpdate.replace(/u\./g, 'result_units.')}`,
       )
-      .bind(projectId, unitId, ruleId, qualifyN, JSON.stringify(body.rows), now, by),
+      .bind(projectId, unitId, ruleId, qualifyN, JSON.stringify(body.rows), now, by, baseNum, expectAbsent),
   );
-  await db.batch(stmts);
-  const row = await readUnitRow(db, projectId, unitId);
-  return toUnit(row!, await readUnitPhotos(db, projectId, unitId));
+  const res = await db.batch(stmts);
+  const changes = res[res.length - 1].meta.changes ?? 0;
+  const unit = await current();
+  if (changes > 0) return { ok: true, unit: unit! };
+  // 沒寫進去：看是被公布了，還是版本不同
+  if (unit && unit.status === 'published' && by !== 'admin') return { ok: false, error: 'published' };
+  return { ok: false, error: 'conflict', unit };
 }
 
 /** 公布／取消公布（管理者）；還沒有這個單位時建立空的單位，舊內容存進 result_log */
@@ -219,7 +283,7 @@ export async function addPhoto(
   mime: string,
   data: ArrayBuffer,
   by: ResultWriter,
-): Promise<{ id: string } | { error: 'too_many' }> {
+): Promise<{ id: string; unitUpdatedAt: number } | { error: 'too_many' }> {
   const count = await db
     .prepare('SELECT COUNT(*) AS n FROM result_photos WHERE project_id = ?1 AND unit_id = ?2')
     .bind(projectId, unitId)
@@ -238,7 +302,12 @@ export async function addPhoto(
       .prepare('INSERT INTO result_photos (project_id, id, unit_id, mime, data, size, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)')
       .bind(projectId, id, unitId, mime, data, data.byteLength, now),
   ]);
-  return { id };
+  // 單位的版本（剛建立的空單位也有版本；前端存成績時要帶這個版本）
+  const row = await db
+    .prepare('SELECT updated_at FROM result_units WHERE project_id = ?1 AND unit_id = ?2')
+    .bind(projectId, unitId)
+    .first<{ updated_at: number }>();
+  return { id, unitUpdatedAt: row?.updated_at ?? now };
 }
 
 export interface PhotoInfo {

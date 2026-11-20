@@ -6,7 +6,7 @@ import { minToTime } from '@shared/time';
 import type { Day } from '@shared/types';
 import { CommandDeck } from '../../components/manage/CommandDeck';
 import { useCanEdit } from '../../hooks/useCanEdit';
-import { useNowMin } from '../../hooks/useNowMin';
+import { useDayNowMin } from '../../hooks/useDayNowMin';
 import { useProject } from '../../stores/project';
 import { canSimulateClock, useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
@@ -30,7 +30,7 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
   const selectEvent = useSession((s) => s.selectEvent);
   const canSimulate = useSession(canSimulateClock);
   const canEdit = useCanEdit();
-  const nowMin = useNowMin();
+  const nowMin = useDayNowMin(day.id);
   const scrollRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
 

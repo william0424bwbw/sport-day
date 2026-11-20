@@ -7,7 +7,7 @@ import { fixture, seedProject } from './helpers';
 type Ev = { id: string; title: string; audienceIds?: string[] };
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   const data = fixture();
   const set = (id: string, audienceIds: string[]) => ((data.events as Ev[]).find((e) => e.id === id)!.audienceIds = audienceIds);
   set('ev-1', ['五年級', '六年級']); // 12/19 運動會正式賽
@@ -50,6 +50,8 @@ test('選五年級 → 依日期列出（含全校賽程）；改範圍只剩運
 
   // 選擇會記在這台裝置上
   await page.reload();
+  // 電腦版：比賽日當天打開先到時間表（打開網站先顯示：自動），再切回年級賽程
+  if (!mobile) await page.getByTestId('view-grade').click();
   if (!mobile) await expect(page.getByTestId('desktop-grade')).toBeVisible();
   await expect(page.getByTestId('grade-day')).toHaveCount(1);
 

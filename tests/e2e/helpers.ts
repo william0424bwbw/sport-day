@@ -12,7 +12,8 @@ export function fixture() {
 
 /** 透過 API 寫入專案資料（經由 Vite 的 /api 轉送到測試用 Worker） */
 // 預設帶空的 settings：沒帶 settings 時伺服器會保留原值，測試之間會互相影響
-export async function seedProject(page: Page, data: unknown = { ...fixture(), settings: {} }, projectId = PROJECT_ID) {
+// homeView 'today'：維持「打開先到今日」，舊測試不受「比賽日還沒到先到年級」影響（新行為在 meet-date.spec.ts 測）
+export async function seedProject(page: Page, data: unknown = { ...fixture(), settings: { homeView: 'today' } }, projectId = PROJECT_ID) {
   const res = await page.request.put(`/api/projects/${projectId}`, {
     headers: { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' },
     data,

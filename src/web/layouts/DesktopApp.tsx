@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { EventEditorModal } from '../components/event/EventEditorModal';
 import { AnnouncementBar } from '../features/announcements/AnnouncementBar';
 import { useCurrentDay } from '../hooks/useCurrentDay';
+import { useStartPage } from '../hooks/useStartPage';
 import { useProject } from '../stores/project';
 import { useSession } from '../stores/session';
 import { GradeScheduleView } from '../features/gradeSchedule/GradeScheduleView';
@@ -33,6 +34,16 @@ export function DesktopApp() {
   const [editingId, setEditingId] = useState<string | null>(null);
   const view = useGradeView((s) => s.desktopView);
   const setCurrentDay = useSession((s) => s.setCurrentDay);
+
+  // 打開網站時先顯示哪一頁（網址帶 ?view= 時以網址為準）
+  const urlView = typeof location === 'undefined' ? null : new URLSearchParams(location.search).get('view');
+  // 資料載入前使用者已經自己切換畫面時，以使用者的選擇為準
+  const [initialView] = useState(() => useGradeView.getState().desktopView);
+  useStartPage((grade) => {
+    const g = useGradeView.getState();
+    if (g.desktopView !== initialView) return;
+    g.setDesktopView(grade ? 'grade' : 'grid');
+  }, !urlView);
 
   // 切換比賽日時，關閉不屬於這一天的細節面板（與舊版 selectDate 相同）
   useEffect(() => {

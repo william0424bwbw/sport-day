@@ -1,15 +1,29 @@
 // 一個項目（例：六男 60M 預賽）的成績輸入：照紙本一格一格打成績 → 自動排名、預賽晉級 → 拍照上傳蓋章成績單 → 儲存。
 // Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。已公布的項目紀錄組只能看（管理者可以改）。
 // 「列印成績記錄表」印這個項目的紙本（現場手寫＋蓋章用）。
-import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Lock, Printer, Save, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Lock, Printer, RefreshCw, Save, Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { isTeamItem, itemKind, parseMark, qualifiers, rankRows, sortByRank, type UnitDef } from '@shared/results';
-import { STATUS_LABELS, type ResultRow, type ResultStatus } from '@shared/resultTypes';
+import {
+  finalRosterDiff,
+  heatIdOf,
+  isTeamItem,
+  itemKind,
+  mergeResultRows,
+  parseMark,
+  qualifiers,
+  rankRows,
+  sortByRank,
+  updateFinalRoster,
+  type UnitDef,
+} from '@shared/results';
+import { STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
 import { formatDrawCode, parseDrawCode } from '@shared/draw';
-import { ApiError, type Auth } from '../../services/api';
+import { ApiError, ResultConflictError, type Auth } from '../../services/api';
 import { useDraws } from '../../stores/draws';
 import { useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
+import { useSession } from '../../stores/session';
+import { clearResultDraft, draftTimeText, readResultDraft, writeResultDraft } from './resultDraft';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
@@ -65,14 +79,29 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     [def.id, results.version, drawsVersion, rosterLoaded, entries],
   );
 
-  // 草稿：換項目、讀到雲端內容（含儲存後）時換成雲端的內容
+  // 畫面上的內容：換項目、讀到雲端內容（含儲存後）時換成雲端的內容
+  //   baseVersion = 這份內容是依哪個雲端版本開始改的（存檔時帶給伺服器，別人剛存過會回 409）
+  //   edited = 使用者動過（動過才存草稿）；differ = 合併時兩邊都有、不同的列（標黃色）
+  const projectId = useSession((s) => s.projectId);
   const token = `${def.id}-${results.version}-${drawsVersion}-${rosterLoaded}`;
-  const [state, setState] = useState({ token, rows: base.rows, qualifyN: base.qualifyN });
-  if (state.token !== token) setState({ token, rows: base.rows, qualifyN: base.qualifyN });
-  const rows = state.token === token ? state.rows : base.rows;
-  const qualifyN = state.token === token ? state.qualifyN : base.qualifyN;
-  const setRows = (update: (rows: ResultRow[]) => ResultRow[]) => setState((s) => ({ ...s, rows: update(s.rows) }));
+  const fresh = () => ({
+    token,
+    rows: base.rows,
+    qualifyN: base.qualifyN,
+    baseVersion: (saved?.updatedAt ?? null) as number | null,
+    edited: false,
+    differ: [] as string[],
+  });
+  const [state, setState] = useState(fresh);
+  if (state.token !== token) setState(fresh());
+  const current = state.token === token ? state : fresh();
+  const rows = current.rows;
+  const qualifyN = current.qualifyN;
+  const differ = useMemo(() => new Set(current.differ), [current.differ]);
+  const setRows = (update: (rows: ResultRow[]) => ResultRow[]) => setState((s) => ({ ...s, rows: update(s.rows), edited: true }));
   const patchRow = (key: string, patch: Partial<ResultRow>) => setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
+  // 存檔時別人剛存過：雲端目前的單位（null = 雲端沒有這個單位）
+  const [conflict, setConflict] = useState<{ unit: ResultUnit | null } | null>(null);
 
   const [byRank, setByRank] = useState(false);
   const [manualPlace, setManualPlace] = useState(() => rows.some((r) => r.place !== null));
@@ -112,8 +141,54 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     if (dirty) {
       const ok = await confirmDialog({ title: '還沒儲存', message: `${def.label} 輸入的成績還沒儲存，離開會放棄。`, confirmText: '放棄並離開', danger: true });
       if (!ok) return;
+      // 自己選了放棄：草稿也清掉（不小心關掉頁面才需要草稿）
+      clearResultDraft(projectId, def.id);
     }
     onBack();
+  };
+
+  // ---- 草稿：動過就每次變更存在這台裝置；改回和雲端一樣就清掉 ----
+  useEffect(() => {
+    if (!current.edited || readOnly) return;
+    if (dirty) writeResultDraft(projectId, def.id, { rows, qualifyN, baseVersion: current.baseVersion, savedAt: Date.now() });
+    else clearResultDraft(projectId, def.id);
+  }, [current.edited, current.baseVersion, rows, qualifyN, dirty, readOnly, projectId, def.id]);
+
+  // 打開項目（或換成雲端內容）時，有和雲端不一樣的未存草稿 → 問要不要接續
+  const [draftSeen, setDraftSeen] = useState(0);
+  const draft = useMemo(
+    () => readResultDraft(projectId, def.id),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 換成雲端內容（token）、按了捨棄（draftSeen）時重讀
+    [projectId, def.id, token, draftSeen],
+  );
+  const showDraft =
+    !readOnly && !current.edited && draft !== null && (!sameRows(draft.rows, base.rows) || (isHeat && draft.qualifyN !== base.qualifyN));
+  const resumeDraft = () => {
+    if (!draft) return;
+    setState((s) => ({ ...s, rows: draft.rows, qualifyN: draft.qualifyN, baseVersion: draft.baseVersion, edited: true, differ: [] }));
+  };
+  const discardDraft = () => {
+    clearResultDraft(projectId, def.id);
+    setDraftSeen((n) => n + 1);
+  };
+
+  /** 存檔時帶的版本；雲端只有照片、還沒有成績的單位沒有內容會被蓋掉，用它目前的版本 */
+  const baseFor = (v: number | null) => v ?? (saved && !saved.rows.length ? saved.updatedAt : null);
+
+  const doSave = async (saveRows: ResultRow[], saveQualifyN: number, baseVersion: number | null) => {
+    setBusy(true);
+    try {
+      await results.save(def.id, { rows: normRows(saveRows), ...(isHeat ? { qualifyN: saveQualifyN } : {}) }, auth, baseFor(baseVersion));
+      clearResultDraft(projectId, def.id);
+      setConflict(null);
+      toast(`已儲存 ${def.label}`, 'success');
+    } catch (err) {
+      if (err instanceof ResultConflictError) setConflict({ unit: err.unit });
+      else if (err instanceof ApiError && err.status === 403) toast('已公布，要修改請找管理者', 'error');
+      else toast(err instanceof Error ? err.message : '儲存失敗', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const save = async () => {
@@ -125,16 +200,51 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
       });
       if (!ok) return;
     }
-    setBusy(true);
-    try {
-      await results.save(def.id, { rows: normRows(rows), ...(isHeat ? { qualifyN } : {}) }, auth);
-      toast(`已儲存 ${def.label}`, 'success');
-    } catch (err) {
-      if (err instanceof ApiError && err.status === 403) toast('已公布，要修改請找管理者', 'error');
-      else toast(err instanceof Error ? err.message : '儲存失敗', 'error');
-    } finally {
-      setBusy(false);
+    await doSave(rows, qualifyN, current.baseVersion);
+  };
+
+  // ---- 存檔衝突（別人剛存過）----
+  /** 重新載入：放棄這台的輸入，換成雲端的內容 */
+  const reloadRemote = () => {
+    if (!conflict) return;
+    clearResultDraft(projectId, def.id);
+    results.acceptRemote(def.id, conflict.unit);
+    setConflict(null);
+  };
+  /** 保留我的輸入，合併：雲端為底補上這台的輸入；兩邊不同的列標黃色。沒有不同的列就直接再存一次 */
+  const mergeRemote = async () => {
+    if (!conflict) return;
+    const cloud = conflict.unit;
+    const merged = mergeResultRows(cloud?.rows ?? [], rows);
+    const version = cloud?.updatedAt ?? null;
+    results.acceptRemote(def.id, cloud);
+    const nextToken = `${def.id}-${useResults.getState().version}-${drawsVersion}-${rosterLoaded}`;
+    setState({ token: nextToken, rows: merged.rows, qualifyN, baseVersion: version, edited: true, differ: merged.differ });
+    setConflict(null);
+    if (merged.differ.length) {
+      toast(`已合併。黃色的 ${merged.differ.length} 列兩邊不一樣，先用了你的輸入，請對照紙本確認後再按「儲存」`, 'info');
+      return;
     }
+    await doSave(merged.rows, qualifyN, version);
+  };
+
+  // ---- 預賽更正後的決賽名單（有預賽的決賽）----
+  const heatUnit = results.units[heatIdOf(def)];
+  const rosterDiff = useMemo(
+    () => (finalHasHeat(def, defs) && saved?.rows.length ? finalRosterDiff(def.item, heatUnit, rows) : null),
+    [def, defs, saved, heatUnit, rows],
+  );
+  const notQualified = useMemo(() => new Set(rosterDiff?.keptWithResults ?? []), [rosterDiff]);
+  const heatRowOf = (key: string) => heatUnit?.rows.find((r) => r.key === key);
+  const whoText = (r: ResultRow | undefined, key: string) => {
+    if (!r) return key;
+    const p = people(r);
+    return `${r.classCode}${p.name ? ` ${p.name}` : ''}`;
+  };
+  const updateRoster = () => {
+    if (!heatUnit) return;
+    setRows((rs) => updateFinalRoster(def.item, heatUnit, rs));
+    toast('已更新決賽名單（還沒儲存）：新晉級的人道次是空白，請排好道次後按「儲存」', 'info');
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -192,6 +302,63 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
           已公布，要修改請找管理者
         </p>
       )}
+      {conflict && (
+        <div className="space-y-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2.5" role="alert" data-testid="save-conflict">
+          <p className="flex items-start gap-2 text-sm font-bold text-red-800">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
+            其他人剛存過這個項目，請按「重新載入」看最新內容，再把你的修改補上。這次沒有存進去，你的輸入還在畫面上。
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button icon={<RefreshCw className="size-4" />} onClick={reloadRemote} disabled={busy} data-testid="conflict-reload">
+              重新載入（用雲端的內容）
+            </Button>
+            <Button variant="primary" onClick={() => void mergeRemote()} disabled={busy} data-testid="conflict-merge">
+              保留我的輸入，合併
+            </Button>
+          </div>
+          <p className="text-xs leading-relaxed text-red-900/80">
+            合併：以雲端的內容為底，你有輸入、雲端是空的格子用你的；兩邊都有但不一樣的，先用你的並標成黃色，請對照紙本確認。
+          </p>
+        </div>
+      )}
+      {showDraft && draft && (
+        <div className="space-y-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-2.5" data-testid="draft-notice">
+          <p className="text-sm font-semibold text-blue-900">上次有未儲存的輸入（{draftTimeText(draft.savedAt)}），要接續嗎？</p>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="primary" size="sm" onClick={resumeDraft} data-testid="draft-resume">
+              接續
+            </Button>
+            <Button size="sm" onClick={discardDraft} data-testid="draft-discard">
+              捨棄
+            </Button>
+          </div>
+        </div>
+      )}
+      {rosterDiff && (
+        <div className="space-y-2 rounded-xl border-2 border-red-300 bg-red-50 px-3 py-2.5 text-sm text-red-900" role="alert" data-testid="final-roster-stale">
+          <p className="flex items-start gap-2 font-bold text-red-800">
+            <Users className="mt-0.5 size-4 shrink-0" aria-hidden />
+            預賽成績改過，決賽名單和預賽晉級的人不一樣
+          </p>
+          <ul className="list-disc space-y-0.5 pl-6">
+            {rosterDiff.added.length > 0 && <li>新晉級（決賽名單還沒有）：{rosterDiff.added.map((k) => whoText(heatRowOf(k), k)).join('、')}</li>}
+            {rosterDiff.removable.length > 0 && (
+              <li>已經沒有晉級（還沒有決賽成績，會移除）：{rosterDiff.removable.map((k) => whoText(rows.find((r) => r.key === k), k)).join('、')}</li>
+            )}
+            {rosterDiff.keptWithResults.length > 0 && (
+              <li className="font-semibold">
+                已經沒有晉級、但已經有決賽成績（不會自動刪除，表格中標「不再晉級」，請管理者決定）：
+                {rosterDiff.keptWithResults.map((k) => whoText(rows.find((r) => r.key === k), k)).join('、')}
+              </li>
+            )}
+          </ul>
+          {!readOnly && (rosterDiff.added.length > 0 || rosterDiff.removable.length > 0) && (
+            <Button variant="primary" size="sm" icon={<Users className="size-4" />} onClick={updateRoster} data-testid="update-final-roster">
+              更新決賽名單（保留已排道次與已輸入成績）
+            </Button>
+          )}
+        </div>
+      )}
       {base.note && !saved?.rows.length && (
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="unit-note">
           {base.note}
@@ -238,7 +405,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                   max={50}
                   value={qualifyN}
                   disabled={readOnly}
-                  onChange={(e) => setState((s) => ({ ...s, qualifyN: Math.max(1, Math.min(50, Number(e.target.value) || 1)) }))}
+                  onChange={(e) => setState((s) => ({ ...s, qualifyN: Math.max(1, Math.min(50, Number(e.target.value) || 1)), edited: true }))}
                   aria-label="晉級人數"
                   className="h-10 w-14 rounded-lg border border-slate-300 text-center text-base font-bold tabular-nums"
                 />
@@ -292,7 +459,14 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                       key={r.key}
                       data-testid="result-row"
                       data-row-key={r.key}
-                      className={cn(isQ && 'bg-emerald-50/70', isCut && 'bg-amber-50', r.status && 'text-slate-400')}
+                      data-differ={differ.has(r.key) || undefined}
+                      className={cn(
+                        isQ && 'bg-emerald-50/70',
+                        isCut && 'bg-amber-50',
+                        notQualified.has(r.key) && 'bg-red-50',
+                        differ.has(r.key) && 'bg-yellow-200/80',
+                        r.status && 'text-slate-400',
+                      )}
                     >
                       <td className="px-2 py-1.5 text-center font-mono font-bold text-slate-600 tabular-nums">
                         {laneEditable ? (
@@ -378,6 +552,8 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                           {rank?.tie && !isCut && <Badge tone="amber" testId="tie-badge">同分</Badge>}
                           {isQ && <Badge tone="green" testId="qualified-badge">晉級</Badge>}
                           {isCut && <Badge tone="amber" testId="cutoff-badge">同分待決定</Badge>}
+                          {differ.has(r.key) && <Badge tone="amber" testId="differ-badge">兩邊不同，用你的</Badge>}
+                          {notQualified.has(r.key) && <Badge tone="red" testId="not-qualified-badge">不再晉級</Badge>}
                         </div>
                       </td>
                     </tr>
@@ -399,13 +575,13 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   );
 }
 
-function Badge({ tone, testId, children }: { tone: 'amber' | 'green'; testId: string; children: string }) {
+function Badge({ tone, testId, children }: { tone: 'amber' | 'green' | 'red'; testId: string; children: string }) {
   return (
     <span
       data-testid={testId}
       className={cn(
         'whitespace-nowrap rounded-full px-1.5 text-[11px] font-bold leading-4',
-        tone === 'amber' ? 'bg-amber-200 text-amber-900' : 'bg-emerald-600 text-white',
+        tone === 'amber' ? 'bg-amber-200 text-amber-900' : tone === 'red' ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white',
       )}
     >
       {children}

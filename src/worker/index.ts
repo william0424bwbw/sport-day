@@ -2,6 +2,8 @@ import { describeIssues, projectDataSchema } from '../shared/schema.ts';
 import {
   ensureInitialSnapshot,
   listSnapshots,
+  MAX_SNAPSHOT_NAME,
+  nameSnapshot,
   readProject,
   readSnapshot,
   readVersion,
@@ -18,6 +20,7 @@ import {
   checkRecordPassword,
   deletePhoto,
   getRecordPasswordMeta,
+  parseUnitBaseVersion,
   publishUnit,
   readPhoto,
   readPhotoInfo,
@@ -34,6 +37,8 @@ import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
 import { CLEAR_CONFIRM_TEXT, clearAllResults, readClearStatus, undoLastClear } from './resultClear.ts';
 import { isPracticeId, practiceIdOf } from '../shared/practice.ts';
 import { copyToPractice, readPracticeInfo } from './practice.ts';
+import { clientIp, guardCheck, guardFail, tooManyAttempts, type GuardScope } from './login-guard.ts';
+import type { DataKind } from '../shared/realtime.ts';
 import {
   deleteBaseMap,
   deleteImage,
@@ -80,11 +85,52 @@ function recordPasswordOf(request: Request): string {
   }
 }
 
+/** 同一個請求的紀錄組密碼只查一次 D1（密碼猜測限制和各路由都會用到） */
+const recordCheckCache = new WeakMap<Request, Promise<boolean>>();
+
+/** 帶的紀錄組密碼是否正確（沒帶 = false） */
+function recordPasswordOk(request: Request, env: Env, projectId: string): Promise<boolean> {
+  let cached = recordCheckCache.get(request);
+  if (!cached) {
+    const given = recordPasswordOf(request);
+    cached = given ? checkRecordPassword(env.DB, projectId, given) : Promise.resolve(false);
+    recordCheckCache.set(request, cached);
+  }
+  return cached;
+}
+
 /** 紀錄組：管理者，或帶了正確的紀錄組密碼 */
 async function isRecorder(request: Request, env: Env, projectId: string): Promise<boolean> {
   if (isAdmin(request, env)) return true;
-  const given = recordPasswordOf(request);
-  return given ? checkRecordPassword(env.DB, projectId, given) : false;
+  return recordPasswordOk(request, env, projectId);
+}
+
+/**
+ * N6 密碼猜測限制：請求帶了管理者密碼（Authorization）或紀錄組密碼（X-Record-Password）時，
+ *   密碼錯 → 記一次失敗（IP＋範圍；10 分鐘內錯 20 次鎖 10 分鐘）；
+ *   鎖定中 → 不論密碼對錯一律 429（不然猜對時回應會不同，等於沒鎖）。
+ * 範圍：管理者密碼全站一組 → admin（含 /api/auth；換專案代碼也不能多猜）；紀錄組密碼每個專案一組 → p:<專案代碼>。
+ * 沒帶密碼的請求不會呼叫 Durable Object；只有密碼錯誤才會寫入（不寫 D1）。
+ * 回傳 429 回應，或 null = 繼續處理。
+ */
+async function guardCredentials(request: Request, env: Env, url: URL): Promise<Response | null> {
+  const auth = request.headers.get('Authorization') ?? '';
+  const bearer = auth.startsWith('Bearer ') ? auth.slice(7) : auth;
+  let scope: GuardScope;
+  let ok: boolean;
+  if (bearer) {
+    scope = 'admin';
+    ok = isAdmin(request, env);
+  } else {
+    if (!recordPasswordOf(request)) return null;
+    const pm = url.pathname.match(/^\/api\/projects\/([^/]+)\//);
+    if (!pm || !ID_RE.test(pm[1])) return null;
+    scope = `p:${pm[1]}`;
+    ok = await recordPasswordOk(request, env, pm[1]);
+  }
+  const ip = clientIp(request);
+  const lockMs = ok ? await guardCheck(env, scope, ip) : await guardFail(env, scope, ip);
+  return lockMs > 0 ? tooManyAttempts(lockMs) : null;
 }
 
 /**
@@ -112,9 +158,31 @@ async function notifyRoom(env: Env, id: string, updatedAt: number): Promise<void
   }
 }
 
+/**
+ * 名單、抽籤、成績寫入成功後廣播（N5）：前端收到後重新讀取對應的資料。
+ * 帶上目前的賽程版本號，舊版前端（只認得 updated）比對相同就不會重新下載賽程。
+ * draft = 只動到還沒公布的成績（一般人不必重新讀取）。任何錯誤只記錄，不往外拋。
+ */
+function notifyData(env: Env, ctx: ExecutionContext, id: string, kind: DataKind, draft = false): void {
+  ctx.waitUntil(
+    (async () => {
+      try {
+        const updatedAt = await readVersion(env.DB, id);
+        await roomFor(env, id).notifyData(updatedAt, kind, draft);
+      } catch (err) {
+        console.error('廣播更新失敗', err);
+      }
+    })(),
+  );
+}
+
 async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url: URL): Promise<Response> {
   // /api/health
   if (url.pathname === '/api/health') return json({ ok: true });
+
+  // N6 密碼猜測限制：帶了密碼的請求先檢查（鎖定中 → 429）
+  const limited = await guardCredentials(request, env, url);
+  if (limited) return limited;
 
   // /api/auth：檢查 Authorization 標頭裡的管理者密碼是否正確（不寫入任何資料）
   if (url.pathname === '/api/auth' && request.method === 'GET') {
@@ -140,14 +208,14 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   const r = url.pathname.match(/^\/api\/projects\/([^/]+)\/roster(\/undo)?$/);
   if (r) {
     if (!ID_RE.test(r[1])) return json({ error: 'not_found' }, 404);
-    return handleRoster(request, env, r[1], Boolean(r[2]));
+    return handleRoster(request, env, ctx, r[1], Boolean(r[2]));
   }
 
   // /api/projects/:id/draws（抽籤分組）、/api/projects/:id/draws/undo（復原上一次儲存）
   const d = url.pathname.match(/^\/api\/projects\/([^/]+)\/draws(\/undo)?$/);
   if (d) {
     if (!ID_RE.test(d[1])) return json({ error: 'not_found' }, 404);
-    return handleDraws(request, env, d[1], Boolean(d[2]));
+    return handleDraws(request, env, ctx, d[1], Boolean(d[2]));
   }
 
   // 場地地圖：/api/projects/:id/venue-images（清單，含賽程的圖片）、/api/projects/:id/venue-images/:venueId/(venue|checkin)
@@ -192,6 +260,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (undo) {
       const restored = await undoLastClear(env.DB, rc[1]);
       if (!restored) return json({ error: 'not_found', message: '沒有可以復原的清除紀錄' }, 404);
+      notifyData(env, ctx, rc[1], 'results');
       return json({ ok: true, ...restored });
     }
     const body = await readJson(request);
@@ -199,7 +268,9 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if ((body.body as { confirm?: unknown } | null)?.confirm !== CLEAR_CONFIRM_TEXT) {
       return json({ error: 'confirm_required', message: `請輸入「${CLEAR_CONFIRM_TEXT}」確認` }, 400);
     }
-    return json({ ok: true, ...(await clearAllResults(env.DB, rc[1])) });
+    const cleared = await clearAllResults(env.DB, rc[1]);
+    notifyData(env, ctx, rc[1], 'results');
+    return json({ ok: true, ...cleared });
   }
 
   // 成績登錄（docs/results.md）：
@@ -209,7 +280,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   const rs = url.pathname.match(/^\/api\/projects\/([^/]+)\/(record-password|record-check|results|photos)(?:\/([^/]+)(?:\/(publish|photos))?)?$/);
   if (rs) {
     if (!ID_RE.test(rs[1])) return json({ error: 'not_found' }, 404);
-    return handleResults(request, env, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as 'publish' | 'photos' | undefined);
+    return handleResults(request, env, ctx, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as 'publish' | 'photos' | undefined);
   }
 
   // /api/projects/:id/practice：把正式專案複製到練習場（<id>-practice），取代練習場原本的資料；限管理者。
@@ -240,8 +311,22 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
 
   // 版本紀錄：只有管理者可以看（內容是完整資料）
   if (sub === 'snapshots') {
-    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    // 命名版本：PUT /api/projects/:id/snapshots/:snapshotId { name: string | null }
+    if (request.method === 'PUT' && m[3] !== undefined) {
+      let body: { name?: unknown };
+      try {
+        body = (await request.json()) as { name?: unknown };
+      } catch {
+        return json({ error: 'bad_json' }, 400);
+      }
+      const name = typeof body.name === 'string' ? body.name.trim() : body.name === null ? null : undefined;
+      if (name === undefined || name === '' || (name !== null && name.length > MAX_SNAPSHOT_NAME)) {
+        return json({ error: 'invalid_payload', message: `版本名稱要 1～${MAX_SNAPSHOT_NAME} 個字` }, 400);
+      }
+      return (await nameSnapshot(env.DB, id, Number(m[3]), name)) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+    }
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     if (m[3] === undefined) return json({ snapshots: await listSnapshots(env.DB, id) });
     const snap = await readSnapshot(env.DB, id, Number(m[3]));
     return snap ? json(snap) : json({ error: 'not_found' }, 404);
@@ -291,9 +376,10 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (baseVersion !== undefined && baseVersion !== currentVersion) return conflict();
 
     let updatedAt: number;
+    let rowsWritten: number;
     try {
       if (currentVersion !== null) await ensureInitialSnapshot(env.DB, id);
-      updatedAt = await writeProject(env.DB, id, parsed.data, { baseVersion, currentVersion });
+      ({ updatedAt, rowsWritten } = await writeProject(env.DB, id, parsed.data, { baseVersion, currentVersion }));
     } catch (err) {
       // 檢查之後、寫入之前剛好有其他裝置存檔：交易內的檢查會擋下來
       if (err instanceof VersionConflictError) return conflict();
@@ -301,19 +387,20 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     }
     // 通知所有連線中的裝置；廣播失敗不影響這次儲存（資料已寫入 D1）
     ctx.waitUntil(notifyRoom(env, id, updatedAt));
-    return json({ ok: true, updatedAt });
+    return json({ ok: true, updatedAt, rowsWritten });
   }
 
   return json({ error: 'method_not_allowed' }, 405);
 }
 
 /** 選手名單：GET 所有人（依設定遮名）；PUT 依班級取代、POST /undo 復原，限管理者 */
-async function handleRoster(request: Request, env: Env, id: string, undo: boolean): Promise<Response> {
+async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, id: string, undo: boolean): Promise<Response> {
   const admin = isAdmin(request, env);
   if (undo) {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastImport(env.DB, id);
+    if (result) notifyData(env, ctx, id, 'roster');
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的匯入' }, 404);
   }
   if (request.method === 'GET') {
@@ -333,18 +420,20 @@ async function handleRoster(request: Request, env: Env, id: string, undo: boolea
     const parsed = rosterPutSchema.safeParse(body);
     if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
     const result = await replaceRoster(env.DB, id, parsed.data.classes, parsed.data.entries as RosterEntry[]);
+    notifyData(env, ctx, id, 'roster');
     return json({ ok: true, ...result });
   }
   return json({ error: 'method_not_allowed' }, 405);
 }
 
 /** 抽籤分組：GET 所有人（只有組別道次，沒有姓名）；PUT 依年級取代、POST /undo 復原，限管理者 */
-async function handleDraws(request: Request, env: Env, id: string, undo: boolean): Promise<Response> {
+async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id: string, undo: boolean): Promise<Response> {
   const admin = isAdmin(request, env);
   if (undo) {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastDrawSave(env.DB, id);
+    if (result) notifyData(env, ctx, id, 'draws');
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的儲存' }, 404);
   }
   if (request.method === 'GET') return json(await readDraws(env.DB, id, admin));
@@ -358,7 +447,9 @@ async function handleDraws(request: Request, env: Env, id: string, undo: boolean
     }
     const parsed = drawsPutSchema.safeParse(body);
     if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
-    return json({ ok: true, ...(await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes)) });
+    const saved = await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes);
+    notifyData(env, ctx, id, 'draws');
+    return json({ ok: true, ...saved });
   }
   return json({ error: 'method_not_allowed' }, 405);
 }
@@ -499,6 +590,7 @@ async function readJson(request: Request): Promise<{ ok: true; body: unknown } |
 async function handleResults(
   request: Request,
   env: Env,
+  ctx: ExecutionContext,
   id: string,
   route: ResultsRoute,
   param: string | undefined,
@@ -516,7 +608,7 @@ async function handleResults(
     const body = await readJson(request);
     if (!body.ok) return json({ error: 'bad_json' }, 400);
     const parsed = recordPasswordPutSchema.safeParse(body.body);
-    if (!parsed.success) return json({ error: 'invalid_payload', message: '密碼需要 4～64 個字' }, 400);
+    if (!parsed.success) return json({ error: 'invalid_payload', message: '密碼需要 6～64 個字' }, 400);
     await setRecordPassword(env.DB, id, parsed.data.password);
     return json({ ok: true, ...(await getRecordPasswordMeta(env.DB, id)) });
   }
@@ -525,8 +617,7 @@ async function handleResults(
   if (route === 'record-check') {
     if (param !== undefined) return json({ error: 'not_found' }, 404);
     if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-    const given = recordPasswordOf(request);
-    if (!given || !(await checkRecordPassword(env.DB, id, given))) {
+    if (!(await recordPasswordOk(request, env, id))) {
       return json({ error: 'unauthorized', message: '紀錄組密碼不對，或管理者還沒有設定' }, 401);
     }
     return json({ ok: true });
@@ -554,6 +645,7 @@ async function handleResults(
       if (!info) return json({ error: 'not_found' }, 404);
       if (info.status === 'published' && !admin) return json(PUBLISHED, 403);
       await deletePhoto(env.DB, id, param);
+      notifyData(env, ctx, id, 'results', info.status !== 'published');
       return json({ ok: true });
     }
     return json({ error: 'method_not_allowed' }, 405);
@@ -576,7 +668,9 @@ async function handleResults(
     if (!body.ok) return json({ error: 'bad_json' }, 400);
     const published = (body.body as { published?: unknown } | null)?.published;
     if (typeof published !== 'boolean') return json({ error: 'invalid_payload', message: 'published 要是 true 或 false' }, 400);
-    return json({ ok: true, unit: await publishUnit(env.DB, id, unit.unitId, published) });
+    const publishedUnit = await publishUnit(env.DB, id, unit.unitId, published);
+    notifyData(env, ctx, id, 'results');
+    return json({ ok: true, unit: publishedUnit });
   }
 
   // 寫成績、上傳照片：紀錄組；已公布只有管理者
@@ -598,14 +692,25 @@ async function handleResults(
     if (data.byteLength === 0) return json({ error: 'empty', message: '沒有照片內容' }, 400);
     const result = await addPhoto(env.DB, id, unit.unitId, type, data, by);
     if ('error' in result) return json({ error: 'too_many_photos', message: '這個單位的照片太多了，請先刪掉不要的' }, 400);
-    return json({ ok: true, id: result.id });
+    // 紀錄組只能傳到未公布的單位；管理者可能傳到已公布的，當作一般人也要更新
+    notifyData(env, ctx, id, 'results', !admin);
+    return json({ ok: true, id: result.id, unitUpdatedAt: result.unitUpdatedAt });
   }
 
   const body = await readJson(request);
   if (!body.ok) return json({ error: 'bad_json' }, 400);
   const parsed = resultPutSchema(unit.grade).safeParse(body.body);
   if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
-  return json({ ok: true, unit: await writeUnit(env.DB, id, unit.unitId, parsed.data, by) });
+  // X-Base-Version：裝置看到的單位版本（updatedAt；沒有這個單位 = none）。沒帶 = 舊版前端，不檢查
+  const base = parseUnitBaseVersion(request.headers.get(BASE_VERSION_HEADER));
+  if (base === 'invalid') return json({ error: 'bad_base_version', message: 'X-Base-Version 格式不對' }, 400);
+  const written = await writeUnit(env.DB, id, unit.unitId, parsed.data, by, base);
+  if (written.ok) {
+    notifyData(env, ctx, id, 'results', written.unit.status !== 'published');
+    return json({ ok: true, unit: written.unit });
+  }
+  if (written.error === 'published') return json(PUBLISHED, 403);
+  return json({ error: 'conflict', message: '其他人剛存過這個項目，這次沒有存進去', unit: written.unit }, 409);
 }
 
 export default {
@@ -626,3 +731,5 @@ export default {
 
 // Durable Object：每場運動會一個，管理 WebSocket 連線與廣播（§J）
 export { ProjectRoom } from './project-room.ts';
+// Durable Object：密碼猜測限制（N6），每個 IP＋範圍一個
+export { LoginGuard } from './login-guard.ts';

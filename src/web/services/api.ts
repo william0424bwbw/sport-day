@@ -28,27 +28,66 @@ export function wsUrl(id: string): string {
   return `${proto}//${loc.host}${projectPath(id)}/ws`;
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
-  let res: Response;
+/** 逾時：讀取 15 秒；上傳（有內容的請求，例如存檔、照片）30 秒 */
+export const READ_TIMEOUT_MS = 15_000;
+export const UPLOAD_TIMEOUT_MS = 30_000;
+
+const NETWORK_ERROR = '無法連線雲端，請檢查網路';
+const TIMEOUT_ERROR = '雲端回應逾時，請檢查網路後再試';
+
+/** 逾時用的 signal；舊瀏覽器沒有 AbortSignal.timeout 就不設逾時 */
+function timeoutSignal(ms: number): AbortSignal | undefined {
   try {
-    res = await fetch(url, { cache: 'no-store', ...init });
+    return typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ms) : undefined;
   } catch {
-    throw new ApiError(0, '無法連線雲端，請檢查網路');
+    return undefined;
   }
-  if (!res.ok) {
-    let message = `雲端回應錯誤（HTTP ${res.status}）`;
-    try {
-      const body = (await res.json()) as { message?: string; error?: string };
-      if (body?.message) message = body.message;
-    } catch {
-      // 回應不是 JSON
-    }
-    throw new ApiError(res.status, message);
+}
+
+const isTimeout = (err: unknown) => err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError');
+
+/** 讀回應內容時逾時或斷線：當作網路錯誤 */
+export function bodyError(err: unknown, status: number, fallback: string): ApiError {
+  return isTimeout(err) ? new ApiError(0, TIMEOUT_ERROR) : new ApiError(status, fallback);
+}
+
+/**
+ * fetch 加上逾時與網路錯誤處理：連不上或逾時 → ApiError(0)（和斷線一樣處理）。
+ * 有 body 的請求用上傳逾時；呼叫端自己帶 signal 時不另外設逾時。
+ */
+export async function apiFetch(url: string, init?: RequestInit): Promise<Response> {
+  const signal = init?.signal ?? timeoutSignal(init?.body != null ? UPLOAD_TIMEOUT_MS : READ_TIMEOUT_MS);
+  try {
+    return await fetch(url, { cache: 'no-store', ...init, ...(signal ? { signal } : {}) });
+  } catch (err) {
+    throw new ApiError(0, isTimeout(err) ? TIMEOUT_ERROR : NETWORK_ERROR);
   }
+}
+
+/** 密碼錯太多次（429）的提示 */
+export const tooManyAttemptsMessage = (retryAfterSec: number) => `密碼錯太多次，請 ${Math.max(1, Math.ceil(retryAfterSec / 60))} 分鐘後再試`;
+
+/** 錯誤回應 → ApiError（429 顯示要等幾分鐘） */
+export async function responseError(res: Response, fallback = `雲端回應錯誤（HTTP ${res.status}）`): Promise<ApiError> {
+  let message = fallback;
+  try {
+    const body = (await res.json()) as { message?: string; error?: string; retryAfter?: number };
+    if (res.status === 429 && typeof body?.retryAfter === 'number') message = tooManyAttemptsMessage(body.retryAfter);
+    else if (body?.message) message = body.message;
+  } catch (err) {
+    if (isTimeout(err)) return new ApiError(0, TIMEOUT_ERROR);
+    if (res.status === 429) message = tooManyAttemptsMessage(Number(res.headers.get('Retry-After')) || 900);
+  }
+  return new ApiError(res.status, message);
+}
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await apiFetch(url, init);
+  if (!res.ok) throw await responseError(res);
   try {
     return (await res.json()) as T;
-  } catch {
-    throw new ApiError(res.status, '雲端回應格式錯誤');
+  } catch (err) {
+    throw bodyError(err, res.status, '雲端回應格式錯誤');
   }
 }
 
@@ -107,6 +146,9 @@ export interface SnapshotMeta {
   venues: number;
   dates: number;
   events: number;
+  /** 版本名稱（命名版本，永久保留）；null = 自動存檔 */
+  name?: string | null;
+  namedAt?: number | null;
 }
 
 const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
@@ -131,6 +173,15 @@ export function authHeaders(auth?: Auth): Record<string, string> {
 export async function fetchSnapshots(id: string, token: string): Promise<SnapshotMeta[]> {
   const res = await request<{ snapshots: SnapshotMeta[] }>(`${projectPath(id)}/snapshots`, { headers: authHeader(token) });
   return Array.isArray(res?.snapshots) ? res.snapshots : [];
+}
+
+/** 替版本取名（name = null 取消命名） */
+export async function nameSnapshot(id: string, snapshotId: number, name: string | null, token: string): Promise<void> {
+  await request(`${projectPath(id)}/snapshots/${snapshotId}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify({ name }),
+  });
 }
 
 /** 單一版本的完整資料 */
@@ -216,17 +267,13 @@ export async function undoDrawSave(id: string, token: string): Promise<{ grade: 
 
 /** 透過伺服器讀 Google 試算表的 CSV（管理者） */
 export async function fetchSheetCsv(url: string, token: string): Promise<string> {
-  let res: Response;
+  const res = await apiFetch(`/api/sheet?url=${encodeURIComponent(url)}`, { headers: authHeader(token) });
+  if (!res.ok) throw await responseError(res, `讀取失敗（HTTP ${res.status}）`);
   try {
-    res = await fetch(`/api/sheet?url=${encodeURIComponent(url)}`, { cache: 'no-store', headers: authHeader(token) });
-  } catch {
-    throw new ApiError(0, '無法連線雲端，請檢查網路');
+    return await res.text();
+  } catch (err) {
+    throw bodyError(err, res.status, '讀取失敗');
   }
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { message?: string } | null;
-    throw new ApiError(res.status, body?.message ?? `讀取失敗（HTTP ${res.status}）`);
-  }
-  return res.text();
 }
 
 // ---- 成績登錄（見 docs/results.md、worker/results.ts） ----
@@ -242,19 +289,61 @@ export async function fetchResults(id: string, auth?: Auth): Promise<ResultsResp
   return request(`${projectPath(id)}/results`, { headers: authHeaders(auth) });
 }
 
-/** 寫入一個單位的成績（整份取代 rows）；qualifyN、ruleId 沒帶 = 保留原值。已公布且不是管理者 → ApiError(403) */
+/** 存成績時別人剛存過（409）：unit = 雲端目前的單位（null = 雲端沒有這個單位） */
+export class ResultConflictError extends ApiError {
+  readonly unit: ResultUnit | null;
+  constructor(unit: ResultUnit | null) {
+    super(409, '其他人剛存過這個項目，這次沒有存進去');
+    this.name = 'ResultConflictError';
+    this.unit = unit;
+  }
+}
+
+/**
+ * 寫入一個單位的成績（整份取代 rows）；qualifyN、ruleId 沒帶 = 保留原值。
+ * baseVersion = 這台看到的單位版本（updatedAt；null = 還沒有這個單位；undefined = 不檢查）。
+ * 雲端版本不同 → ResultConflictError（沒有寫入）；已公布且不是管理者 → ApiError(403)
+ */
 export async function putResultUnit(
   id: string,
   unitId: string,
   body: { rows: ResultRow[]; qualifyN?: number | null; ruleId?: string | null },
   auth: Auth,
+  baseVersion?: number | null,
 ): Promise<ResultUnit> {
-  const res = await request<{ unit: ResultUnit }>(unitPath(id, unitId), {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeaders(auth) },
-    body: JSON.stringify(body),
-  });
-  return res.unit;
+  const headers: Record<string, string> = { 'Content-Type': 'application/json', ...authHeaders(auth) };
+  if (baseVersion !== undefined) headers[BASE_VERSION_HEADER] = baseVersion === null ? 'none' : String(baseVersion);
+  const init: RequestInit = { method: 'PUT', headers, body: JSON.stringify(body) };
+  let res: Response;
+  try {
+    res = await fetch(unitPath(id, unitId), { cache: 'no-store', ...init });
+  } catch {
+    throw new ApiError(0, '無法連線雲端，請檢查網路');
+  }
+  if (res.status === 409) {
+    let unit: ResultUnit | null = null;
+    try {
+      unit = ((await res.json()) as { unit?: ResultUnit | null }).unit ?? null;
+    } catch {
+      // 回應不是 JSON：當作雲端沒有內容
+    }
+    throw new ResultConflictError(unit);
+  }
+  if (!res.ok) {
+    let message = `雲端回應錯誤（HTTP ${res.status}）`;
+    try {
+      const b = (await res.json()) as { message?: string };
+      if (b?.message) message = b.message;
+    } catch {
+      // 回應不是 JSON
+    }
+    throw new ApiError(res.status, message);
+  }
+  try {
+    return ((await res.json()) as { unit: ResultUnit }).unit;
+  } catch {
+    throw new ApiError(res.status, '雲端回應格式錯誤');
+  }
 }
 
 /** 公布／取消公布（管理者） */
@@ -267,14 +356,14 @@ export async function publishResultUnit(id: string, unitId: string, published: b
   return res.unit;
 }
 
-/** 上傳照片（JPEG、PNG、WebP，≤ 1.5 MB；請先縮小），回傳照片 id */
-export async function uploadResultPhoto(id: string, unitId: string, blob: Blob, auth: Auth): Promise<string> {
-  const res = await request<{ id: string }>(`${unitPath(id, unitId)}/photos`, {
+/** 上傳照片（JPEG、PNG、WebP，≤ 1.5 MB；請先縮小），回傳照片 id 與單位的版本（舊版伺服器沒有版本 = null） */
+export async function uploadResultPhoto(id: string, unitId: string, blob: Blob, auth: Auth): Promise<{ id: string; unitUpdatedAt: number | null }> {
+  const res = await request<{ id: string; unitUpdatedAt?: number }>(`${unitPath(id, unitId)}/photos`, {
     method: 'POST',
     headers: { 'Content-Type': blob.type || 'image/jpeg', ...authHeaders(auth) },
     body: blob,
   });
-  return res.id;
+  return { id: res.id, unitUpdatedAt: typeof res.unitUpdatedAt === 'number' ? res.unitUpdatedAt : null };
 }
 
 export async function deleteResultPhoto(id: string, photoId: string, auth: Auth): Promise<void> {
@@ -286,14 +375,14 @@ export const photoUrl = (id: string, photoId: string) => `${projectPath(id)}/pho
 
 /** 讀照片內容（未公布的照片要帶紀錄組或管理者密碼） */
 export async function fetchPhotoBlob(id: string, photoId: string, auth?: Auth): Promise<Blob> {
-  let res: Response;
-  try {
-    res = await fetch(photoUrl(id, photoId), { cache: 'no-store', headers: authHeaders(auth) });
-  } catch {
-    throw new ApiError(0, '無法連線雲端，請檢查網路');
-  }
+  const res = await apiFetch(photoUrl(id, photoId), { headers: authHeaders(auth) });
+  if (res.status === 429) throw await responseError(res);
   if (!res.ok) throw new ApiError(res.status, res.status === 404 ? '找不到這張照片' : `讀取照片失敗（HTTP ${res.status}）`);
-  return res.blob();
+  try {
+    return await res.blob();
+  } catch (err) {
+    throw bodyError(err, res.status, '讀取照片失敗');
+  }
 }
 
 // ---- 清除全部成績（管理者；見 worker/resultClear.ts） ----
@@ -345,7 +434,7 @@ export async function getRecordPasswordMeta(id: string, token: string): Promise<
   return request(`${projectPath(id)}/record-password`, { headers: authHeader(token) });
 }
 
-/** 設定紀錄組密碼（4～64 字）；null = 停用（管理者） */
+/** 設定紀錄組密碼（6～64 字）；null = 停用（管理者） */
 export async function setRecordPassword(id: string, password: string | null, token: string): Promise<{ set: boolean; updatedAt: number | null }> {
   return request(`${projectPath(id)}/record-password`, {
     method: 'PUT',

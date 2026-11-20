@@ -5,7 +5,7 @@ import { openAsAdmin, seedProject } from './helpers';
 // 自訂匯出（管理者）：範本只列有資料的項目、自己勾欄位、範圍、匯出 CSV；導師與工作人員看不到入口。
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   await seedProject(page);
 });
 

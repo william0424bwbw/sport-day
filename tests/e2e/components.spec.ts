@@ -8,7 +8,7 @@ type Ev = { id: string; title: string; startMin: number; endMin: number; actualS
 
 test.beforeEach(async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== 'mobile', '元件流程用手機排版測試');
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   await seedProject(page);
 });
 

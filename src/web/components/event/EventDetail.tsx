@@ -8,7 +8,7 @@ import { checkInOverlaps, checkInStart, eventStatus } from '@shared/schedule';
 import { formatRange, minToTime } from '@shared/time';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
-import { useNowMin } from '../../hooks/useNowMin';
+import { useDayNowMin } from '../../hooks/useDayNowMin';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -56,7 +56,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const events = useProject((s) => s.events);
   const canEdit = useCanEdit();
   const isDesktop = useIsDesktop();
-  const nowMin = useNowMin();
+  const nowMin = useDayNowMin(ev?.dateId);
   const audience = useAudienceLabel(ev);
   const visibility = useVisibility();
   const checkIn = useCheckIn(ev ?? PLACEHOLDER_EVENT);

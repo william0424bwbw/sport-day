@@ -87,7 +87,7 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   await page.getByTestId('grade-audiences').selectOption('六年級');
   await page.getByTestId('grade-classes').selectOption('601');
   const row = (title: RegExp) => page.getByTestId('grade-row').filter({ hasText: title });
-  await expect(row(/60M 預賽/).getByTestId('event-roster')).toContainText('王跑一');
+  await expect(row(/60M 預賽/).getByTestId('event-roster')).toContainText('王○一'); // 名單預設遮名
   await expect(row(/60M 預賽/).getByTestId('draw-badge')).toHaveText('第1組第5道');
   await expect(row(/4×100接力/).getByTestId('draw-badge')).toHaveText(['第1組第2道']); // 整隊一個
   await expect(row(/大隊接力/).getByTestId('event-roster')).toContainText('本班');

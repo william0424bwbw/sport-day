@@ -504,3 +504,35 @@ describe('切換與停止', () => {
     stop();
   });
 });
+
+describe('名單、抽籤、成績的推送（N5）', () => {
+  it('帶 kind 的 updated 通知對應的資料重新讀取，不重新下載賽程；重新連線時全部重新讀取', async () => {
+    server.project = project(1, [ev('a')]);
+    const t = await setup();
+    const { onDataChanged } = await import('./dataEvents');
+    const changes: unknown[] = [];
+    const unsub = onDataChanged((c) => changes.push(c));
+    const stop = t.startSync();
+    await flush();
+    FakeWebSocket.last.open();
+    await flush();
+    expect(changes).toEqual([]);
+    const fullGets = server.count('GET', GET_P);
+
+    FakeWebSocket.last.message({ type: 'updated', updatedAt: 1, kind: 'roster' });
+    FakeWebSocket.last.message({ type: 'updated', updatedAt: 1, kind: 'results', draft: true });
+    await flush();
+    expect(changes).toEqual([{ kind: 'roster', draft: undefined }, { kind: 'results', draft: true }]);
+    expect(server.count('GET', GET_P)).toBe(fullGets);
+
+    // 斷線後重連：可能漏接推送
+    changes.length = 0;
+    FakeWebSocket.last.fail();
+    await vi.advanceTimersByTimeAsync(2_000);
+    FakeWebSocket.last.open();
+    await flush();
+    expect(changes.map((c) => (c as { kind: string }).kind)).toEqual(['roster', 'draws', 'results']);
+    unsub();
+    stop();
+  });
+});

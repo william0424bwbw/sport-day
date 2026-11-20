@@ -318,6 +318,103 @@ export function baseRowsOf(
   return { rows: defaultRows(def, entries, drawCodes, classes), qualifyN, note: null };
 }
 
+// ---- 預賽更正後的決賽名單（N4） ----
+
+export interface FinalRosterDiff {
+  /** 預賽晉級、但決賽名單裡沒有的（key） */
+  added: string[];
+  /** 決賽名單裡有、已經不晉級、而且還沒有決賽成績的（可以直接移除） */
+  removable: string[];
+  /** 決賽名單裡有、已經不晉級、但已經有決賽成績的（不自動刪，請管理者決定） */
+  keptWithResults: string[];
+}
+
+/**
+ * 比對「目前預賽的晉級者」與「決賽名單」。
+ *   預賽最後一個名額同分（tieAtCutoff）的人還沒決定，不算新增也不算移除。
+ *   預賽還沒有任何成績、或決賽名單是空的（還沒產生）→ null（不用比對）。
+ *   一致 → null。
+ */
+export function finalRosterDiff(item: string, heatUnit: ResultUnit | undefined, finalRows: ResultRow[]): FinalRosterDiff | null {
+  if (!heatUnit || !heatUnit.rows.some(rowFilled) || finalRows.length === 0) return null;
+  const { qualified, tieAtCutoff } = qualifiers(item, heatUnit.rows, heatUnit.qualifyN ?? DEFAULT_QUALIFY_N);
+  const inFinal = new Set(finalRows.map((r) => r.key));
+  const keep = new Set([...qualified, ...tieAtCutoff]);
+  const added = qualified.filter((k) => !inFinal.has(k));
+  const gone = finalRows.filter((r) => !keep.has(r.key));
+  const removable = gone.filter((r) => !rowFilled(r)).map((r) => r.key);
+  const keptWithResults = gone.filter(rowFilled).map((r) => r.key);
+  return added.length || removable.length || keptWithResults.length ? { added, removable, keptWithResults } : null;
+}
+
+/**
+ * 依預賽晉級者更新決賽名單：保留原本的列（已排的組道、已輸入的成績都不動），
+ * 移除不再晉級而且沒有成績的人，新晉級的人加在最後（組道空白）。
+ * 不再晉級但已經有成績的人留著（finalRosterDiff 的 keptWithResults），由管理者決定。
+ */
+export function updateFinalRoster(item: string, heatUnit: ResultUnit, finalRows: ResultRow[]): ResultRow[] {
+  const diff = finalRosterDiff(item, heatUnit, finalRows);
+  if (!diff) return finalRows;
+  const remove = new Set(diff.removable);
+  const heatByKey = new Map(heatUnit.rows.map((r) => [r.key, r]));
+  return [
+    ...finalRows.filter((r) => !remove.has(r.key)),
+    ...diff.added.map((key): ResultRow => ({ key, classCode: heatByKey.get(key)!.classCode, heat: null, lane: null, mark: '', status: '', place: null })),
+  ];
+}
+
+/** 已存的決賽名單和預賽晉級者不一致的決賽（成績記錄表列印前提醒用） */
+export function staleFinals(defs: UnitDef[], units: Record<string, ResultUnit>): { def: UnitDef; diff: FinalRosterDiff }[] {
+  const out: { def: UnitDef; diff: FinalRosterDiff }[] = [];
+  for (const def of defs) {
+    if (!finalHasHeat(def, defs)) continue;
+    const saved = units[def.id];
+    if (!saved?.rows.length) continue;
+    const diff = finalRosterDiff(def.item, units[heatIdOf(def)], saved.rows);
+    if (diff) out.push({ def, diff });
+  }
+  return out;
+}
+
+/** 列印前的紅色提醒文字；都一致 = null。onlyIds = 只看這些單位（defs 仍要給全部，才知道哪些決賽有預賽） */
+export function staleFinalNotice(defs: UnitDef[], units: Record<string, ResultUnit>, onlyIds?: string[]): string | null {
+  const list = staleFinals(defs, units).filter((s) => !onlyIds || onlyIds.includes(s.def.id));
+  if (!list.length) return null;
+  return `預賽成績改過，這些決賽名單和預賽晉級者不一致：${list.map((s) => s.def.label).join('、')}。請到「成績登錄」打開決賽，按「更新決賽名單」後再印。`;
+}
+
+// ---- 存檔衝突時合併（N3） ----
+
+/** 兩列的輸入（成績、狀態、名次）是否相同 */
+const sameInput = (a: ResultRow, b: ResultRow) => a.mark.trim() === b.mark.trim() && a.status === b.status && a.place === b.place;
+
+/**
+ * 存檔時發現別人剛存過（409）：以雲端那份為底，把這台的輸入補上。
+ *   這台有輸入、雲端是空的 → 用這台的。
+ *   兩邊都有而且不同 → 用這台的，key 放進 differ（畫面標黃色讓人確認）。
+ *   雲端沒排組道、這台有排 → 用這台的組道。
+ *   這台有、雲端沒有的列：有輸入的才加在最後（雲端整份是空的時全部用這台的）。
+ */
+export function mergeResultRows(cloud: ResultRow[], mine: ResultRow[]): { rows: ResultRow[]; differ: string[] } {
+  if (!cloud.length) return { rows: mine, differ: [] };
+  const mineByKey = new Map(mine.map((r) => [r.key, r]));
+  const differ: string[] = [];
+  const rows = cloud.map((c) => {
+    const m = mineByKey.get(c.key);
+    if (!m) return c;
+    let r = c;
+    if (rowFilled(m) && !sameInput(c, m)) {
+      if (rowFilled(c)) differ.push(c.key);
+      r = { ...r, mark: m.mark, status: m.status, place: m.place };
+    }
+    if (c.lane === null && m.lane !== null) r = { ...r, heat: m.heat, lane: m.lane };
+    return r;
+  });
+  const cloudKeys = new Set(cloud.map((r) => r.key));
+  for (const m of mine) if (!cloudKeys.has(m.key) && rowFilled(m)) rows.push(m);
+  return { rows, differ };
+}
+
 // ---- 計分與頒獎 ----
 
 /** 單位用的計分規則：單位指定的 → 團體 team4、個人 individual6 → 第一條規則 */

@@ -66,7 +66,7 @@ export function RecordPasswordCard({ token }: { token: string }) {
     }
   };
 
-  const valid = password.trim().length >= 4 && password.trim().length <= 64;
+  const valid = password.trim().length >= 6 && password.trim().length <= 64;
 
   return (
     <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-3" data-testid="record-password-card" aria-label="紀錄組密碼設定">
@@ -90,7 +90,7 @@ export function RecordPasswordCard({ token }: { token: string }) {
         <input
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          placeholder={meta?.set ? '輸入新密碼（4 個字以上）' : '設定密碼（4 個字以上）'}
+          placeholder={meta?.set ? '輸入新密碼（6 個字以上）' : '設定密碼（6 個字以上）'}
           aria-label="紀錄組密碼"
           autoComplete="off"
           maxLength={64}
@@ -106,7 +106,7 @@ export function RecordPasswordCard({ token }: { token: string }) {
         )}
       </form>
       <div className="space-y-2 rounded-lg bg-slate-50 p-2.5 text-sm text-slate-600">
-        <p>把「紀錄組密碼」和下面的網址給紀錄組老師，用手機或電腦打開就能登錄成績、拍照上傳蓋章成績單。紀錄組用這個密碼登入後台時，只會看到「成績登錄」。成績要按「公布」後大家才看得到。</p>
+        <p>把「紀錄組密碼」和下面的網址給紀錄組老師，用手機或電腦打開就能登錄成績、拍照上傳蓋章成績單。紀錄組用這個密碼登入後台時，只會看到「成績登錄」。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
         <div className="flex flex-wrap items-center gap-2">
           <code className="min-w-0 flex-1 basis-56 truncate rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700" data-testid="record-url">
             {url}

@@ -39,15 +39,16 @@ const WRITE_SQL = [
      contact = CASE WHEN json_type(?2, '$.settings') = 'object' THEN excluded.contact ELSE projects.contact END,
      settings_extra = CASE WHEN json_type(?2, '$.settings') = 'object' THEN excluded.settings_extra ELSE projects.settings_extra END`,
 
-  // 先清掉這個專案的舊資料（子表先刪，不依賴外鍵 CASCADE）
-  `DELETE FROM event_venues      WHERE project_id = ?1`,
-  `DELETE FROM event_referees    WHERE project_id = ?1`,
-  `DELETE FROM event_equipment   WHERE project_id = ?1`,
-  `DELETE FROM event_attachments WHERE project_id = ?1`,
-  `DELETE FROM events            WHERE project_id = ?1`,
-  `DELETE FROM command_slots     WHERE project_id = ?1`,
-  `DELETE FROM days              WHERE project_id = ?1`,
-  `DELETE FROM venues            WHERE project_id = ?1`,
+  // 先清掉要重寫的舊資料（子表先刪，不依賴外鍵 CASCADE）。
+  // ?6／?7／?8 = 有變動（或已刪除）的賽程／場地／比賽日 id 陣列；?9 = 1 時整份重寫
+  `DELETE FROM event_venues      WHERE project_id = ?1 AND (?9 = 1 OR event_id IN (SELECT value FROM json_each(?6)))`,
+  `DELETE FROM event_referees    WHERE project_id = ?1 AND (?9 = 1 OR event_id IN (SELECT value FROM json_each(?6)))`,
+  `DELETE FROM event_equipment   WHERE project_id = ?1 AND (?9 = 1 OR event_id IN (SELECT value FROM json_each(?6)))`,
+  `DELETE FROM event_attachments WHERE project_id = ?1 AND (?9 = 1 OR event_id IN (SELECT value FROM json_each(?6)))`,
+  `DELETE FROM events            WHERE project_id = ?1 AND (?9 = 1 OR id IN (SELECT value FROM json_each(?6)))`,
+  `DELETE FROM command_slots     WHERE project_id = ?1 AND (?9 = 1 OR day_id IN (SELECT value FROM json_each(?8)))`,
+  `DELETE FROM days              WHERE project_id = ?1 AND (?9 = 1 OR id IN (SELECT value FROM json_each(?8)))`,
+  `DELETE FROM venues            WHERE project_id = ?1 AND (?9 = 1 OR id IN (SELECT value FROM json_each(?7)))`,
 
   // mapMarker、checkInMarker 是物件：json_extract 取出 JSON 文字，讀取時再 JSON.parse
   `INSERT INTO venues (project_id, id, sort_order, name, subtitle, check_in_place, map_marker, check_in_marker, extra)
@@ -56,7 +57,8 @@ const WRITE_SQL = [
           json_extract(v.value, '$.checkInPlace'),
           json_extract(v.value, '$.mapMarker'), json_extract(v.value, '$.checkInMarker'),
           NULLIF(json_remove(v.value, '$.id', '$.name', '$.subtitle', '$.checkInPlace', '$.mapMarker', '$.checkInMarker'), '{}')
-     FROM json_each(?2, '$.venues') v WHERE v.type = 'object'`,
+     FROM json_each(?2, '$.venues') v WHERE v.type = 'object'
+      AND (?9 = 1 OR json_extract(v.value, '$.id') IN (SELECT value FROM json_each(?7)))`,
 
   `INSERT INTO days (project_id, id, sort_order, label, category, command_deck_enabled,
                      staff_hosts, staff_recorders, staff_stage_control, extra)
@@ -68,7 +70,8 @@ const WRITE_SQL = [
           json_extract(d.value, '$.generalStaff.stageControl'),
           NULLIF(json_remove(d.value, '$.id', '$.label', '$.category', '$.commandDeckEnabled',
                              '$.generalStaff', '$.commandSlots'), '{}')
-     FROM json_each(?2, '$.dates') d WHERE d.type = 'object'`,
+     FROM json_each(?2, '$.dates') d WHERE d.type = 'object'
+      AND (?9 = 1 OR json_extract(d.value, '$.id') IN (SELECT value FROM json_each(?8)))`,
 
   `INSERT INTO command_slots (project_id, id, day_id, sort_order, type, start_min, end_min, staff, content, extra)
    SELECT ?1, json_extract(s.value, '$.id'), json_extract(d.value, '$.id'), s.key,
@@ -77,7 +80,8 @@ const WRITE_SQL = [
           json_extract(s.value, '$.content'),
           NULLIF(json_remove(s.value, '$.id', '$.type', '$.startMin', '$.endMin', '$.staff', '$.content'), '{}')
      FROM json_each(?2, '$.dates') d, json_each(d.value, '$.commandSlots') s
-    WHERE d.type = 'object' AND s.type = 'object'`,
+    WHERE d.type = 'object' AND s.type = 'object'
+      AND (?9 = 1 OR json_extract(d.value, '$.id') IN (SELECT value FROM json_each(?8)))`,
 
   `INSERT INTO events (project_id, id, sort_order, day_id, title, color, start_min, end_min,
                        check_in_offset_min, link_prev, volunteer_count, volunteer_task,
@@ -96,24 +100,27 @@ const WRITE_SQL = [
                              '$.checkInOffsetMin', '$.linkPrev', '$.volunteerCount', '$.volunteerTask',
                              '$.studentCount', '$.studentTask', '$.laneNote', '$.actualStartMin',
                              '$.actualEndMin', '$.checkInPlace', '$.checkInMarker', '$.venueIds', '$.referees', '$.equipment', '$.attachments'), '{}')
-     FROM json_each(?2, '$.events') e WHERE e.type = 'object'`,
+     FROM json_each(?2, '$.events') e WHERE e.type = 'object' AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
 
   `INSERT INTO event_venues (project_id, event_id, sort_order, venue_id)
    SELECT ?1, json_extract(e.value, '$.id'), v.key, v.value
      FROM json_each(?2, '$.events') e, json_each(e.value, '$.venueIds') v
-    WHERE e.type = 'object'`,
+    WHERE e.type = 'object'
+      AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
 
   `INSERT INTO event_referees (project_id, event_id, sort_order, role, name, extra)
    SELECT ?1, json_extract(e.value, '$.id'), r.key,
           json_extract(r.value, '$.role'), json_extract(r.value, '$.name'),
           NULLIF(json_remove(r.value, '$.role', '$.name'), '{}')
      FROM json_each(?2, '$.events') e, json_each(e.value, '$.referees') r
-    WHERE e.type = 'object' AND r.type = 'object'`,
+    WHERE e.type = 'object' AND r.type = 'object'
+      AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
 
   `INSERT INTO event_equipment (project_id, event_id, sort_order, item)
    SELECT ?1, json_extract(e.value, '$.id'), q.key, q.value
      FROM json_each(?2, '$.events') e, json_each(e.value, '$.equipment') q
-    WHERE e.type = 'object'`,
+    WHERE e.type = 'object'
+      AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
 
   `INSERT INTO event_attachments (project_id, event_id, sort_order, name, type, data_url, extra)
    SELECT ?1, json_extract(e.value, '$.id'), a.key,
@@ -121,7 +128,8 @@ const WRITE_SQL = [
           json_extract(a.value, '$.dataUrl'),
           NULLIF(json_remove(a.value, '$.name', '$.type', '$.dataUrl'), '{}')
      FROM json_each(?2, '$.events') e, json_each(e.value, '$.attachments') a
-    WHERE e.type = 'object' AND a.type = 'object'`,
+    WHERE e.type = 'object' AND a.type = 'object'
+      AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
 ];
 
 /** 存檔被拒絕：雲端版本和裝置看到的不一樣（其他裝置剛存過） */
@@ -193,11 +201,12 @@ const DAY = 24 * HOUR;
  *   - 一般存檔：保留最近 100 筆；14 天內每小時保留最後一筆；更早的每天保留最後一筆
  *   - 被拒絕的存檔（conflict）：保留 180 天
  *   - 啟用前的原始資料（initial）：永久保留
+ *   - 有取名的版本（name 不是 NULL）：永久保留
  * 之後清掉沒有任何版本引用的附件（BLOB_GC_SQL）。
  */
 const PRUNE_SQL = [
   `DELETE FROM project_snapshots
-    WHERE project_id = ?1 AND reason = 'write'
+    WHERE project_id = ?1 AND reason = 'write' AND name IS NULL
       AND id NOT IN (SELECT id FROM project_snapshots WHERE project_id = ?1 AND reason = 'write' ORDER BY id DESC LIMIT 100)
       AND id NOT IN (SELECT MAX(id) FROM project_snapshots
                       WHERE project_id = ?1 AND reason = 'write' AND created_at >= ?2 - ${14 * DAY}
@@ -205,7 +214,7 @@ const PRUNE_SQL = [
       AND id NOT IN (SELECT MAX(id) FROM project_snapshots
                       WHERE project_id = ?1 AND reason = 'write'
                       GROUP BY created_at / ${DAY})`,
-  `DELETE FROM project_snapshots WHERE project_id = ?1 AND reason = 'conflict' AND created_at < ?2 - ${180 * DAY}`,
+  `DELETE FROM project_snapshots WHERE project_id = ?1 AND reason = 'conflict' AND name IS NULL AND created_at < ?2 - ${180 * DAY}`,
 ];
 const BLOB_GC_SQL = [
   `DELETE FROM snapshot_blob_refs WHERE snapshot_id NOT IN (SELECT id FROM project_snapshots)`,
@@ -239,6 +248,95 @@ export async function snapshotStatements(
   ];
 }
 
+// ---------- 只寫有變動的部分 ----------
+// D1 免費方案每天最多寫入 10 萬列：整份重寫一次約 1,000 多列（裁判、器材、場地對應＋索引），
+// 改一個賽程也全部重寫，一天存 100 次就用完。所以存檔前先和雲端現況比對，只重寫有變動的賽程／場地／比賽日。
+// 比對用「寫進去再讀回來會長怎樣」的形式：讀回時沒有值的欄位不輸出、陣列一定有，
+// 只有欄位（不是 extra）的 null 才當作沒有，避免把有差異的判斷成相同。
+
+/** 依 key 排序後輸出 JSON，物件屬性順序不同也算相同 */
+function stable(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
+  if (value && typeof value === 'object') {
+    const obj = value as JsonObject;
+    return `{${Object.keys(obj).sort().filter((k) => obj[k] !== undefined).map((k) => `${JSON.stringify(k)}:${stable(obj[k])}`).join(',')}}`;
+  }
+  return JSON.stringify(value);
+}
+
+/** 去掉欄位裡的 null／undefined（讀回時不會出現），補上一定會讀回的陣列 */
+function shape(obj: unknown, columns: readonly string[], arrays: readonly string[] = []): unknown {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj;
+  const out: JsonObject = { ...(obj as JsonObject) };
+  for (const k of columns) if (out[k] === null || out[k] === undefined) delete out[k];
+  for (const k of arrays) if (!Array.isArray(out[k])) out[k] = [];
+  return out;
+}
+
+const VENUE_COLUMNS = ['id', 'name', 'subtitle', 'checkInPlace', 'mapMarker', 'checkInMarker'] as const;
+const DAY_COLUMNS = ['id', 'label', 'category', 'commandDeckEnabled', 'generalStaff'] as const;
+const STAFF_COLUMNS = ['hosts', 'recorders', 'stageControl'] as const;
+const SLOT_COLUMNS = ['id', 'type', 'startMin', 'endMin', 'staff', 'content'] as const;
+const EVENT_COLUMNS = [
+  'id', 'dateId', 'title', 'color', 'startMin', 'endMin', 'checkInOffsetMin', 'linkPrev', 'volunteerCount',
+  'volunteerTask', 'studentCount', 'studentTask', 'laneNote', 'actualStartMin', 'actualEndMin', 'checkInPlace', 'checkInMarker',
+] as const;
+const EVENT_ARRAYS = ['venueIds', 'referees', 'equipment', 'attachments'] as const;
+
+const venueKey = (v: unknown) => stable(shape(v, VENUE_COLUMNS));
+function dayKey(d: unknown): string {
+  const day = shape(d, DAY_COLUMNS, ['commandSlots']) as JsonObject;
+  if (day && typeof day === 'object') {
+    if (day.generalStaff && typeof day.generalStaff === 'object') {
+      const staff = shape(day.generalStaff, STAFF_COLUMNS) as JsonObject;
+      if (Object.keys(staff).length) day.generalStaff = staff;
+      else delete day.generalStaff;
+    }
+    if (Array.isArray(day.commandSlots)) day.commandSlots = day.commandSlots.map((s) => shape(s, SLOT_COLUMNS));
+  }
+  return stable(day);
+}
+function eventKey(e: unknown): string {
+  const ev = shape(e, EVENT_COLUMNS, EVENT_ARRAYS) as JsonObject;
+  if (ev && typeof ev === 'object') {
+    ev.referees = (ev.referees as unknown[]).map((r) => shape(r, ['role', 'name']));
+    ev.attachments = (ev.attachments as unknown[]).map((a) => shape(a, ['name', 'type', 'dataUrl']));
+  }
+  return stable(ev);
+}
+
+/** 有變動、新增或刪除的 id（位置改變也算，因為 sort_order 要更新） */
+function changedIds(next: unknown[], current: JsonObject[], key: (x: unknown) => string): string[] {
+  const before = new Map(current.map((x, i) => [String(x.id), { i, k: key(x) }]));
+  const ids = new Set<string>();
+  next.forEach((x, i) => {
+    const id = String((x as JsonObject)?.id);
+    const old = before.get(id);
+    if (!old || old.i !== i || old.k !== key(x)) ids.add(id);
+    before.delete(id);
+  });
+  for (const id of before.keys()) ids.add(id);
+  return [...ids];
+}
+
+/** 這次要重寫哪些；all = 整份重寫 */
+export interface WriteScope { all: boolean; events: string[]; venues: string[]; dates: string[] }
+const FULL_SCOPE: WriteScope = { all: true, events: [], venues: [], dates: [] };
+
+/** 和雲端現況（readProject 的結果）比對，算出要重寫的範圍 */
+export function writeScope(payload: string, current: ProjectRecord | null): WriteScope {
+  if (!current) return FULL_SCOPE;
+  const next = JSON.parse(payload) as { venues: unknown[]; dates: unknown[]; events: unknown[] };
+  return {
+    all: false,
+    events: changedIds(next.events, current.events, eventKey),
+    venues: changedIds(next.venues, current.venues, venueKey),
+    dates: changedIds(next.dates, current.dates, dayKey),
+  };
+}
+
+const scopeArgs = (s: WriteScope) => [JSON.stringify(s.events), JSON.stringify(s.venues), JSON.stringify(s.dates), s.all ? 1 : 0];
+
 export interface WriteOptions {
   /** 裝置看到的雲端版本號；undefined = 不檢查（舊版前端、匯入腳本），null = 裝置認為雲端還沒有這個專案 */
   baseVersion?: number | null;
@@ -247,15 +345,25 @@ export interface WriteOptions {
 }
 
 /**
- * 整份寫入（單一交易）＋存一份版本紀錄。
+ * 寫入（單一交易；只重寫有變動的部分）＋存一份版本紀錄。
  * 版本不符時丟出 VersionConflictError，資料完全不變。
+ * 回傳新版本號和這次寫入的列數（D1 每天寫入額度用；含索引）。
  */
-export async function writeProject(db: D1Database, projectId: string, body: ProjectDataParsed, opts: WriteOptions): Promise<number> {
+export async function writeProject(
+  db: D1Database, projectId: string, body: ProjectDataParsed, opts: WriteOptions,
+): Promise<{ updatedAt: number; rowsWritten: number }> {
   const updatedAt = Math.max(Date.now(), (opts.currentVersion ?? 0) + 1);
   const payload = toPayload(body);
   const check = opts.baseVersion === undefined ? 0 : 1;
   const base = opts.baseVersion ?? null;
-  const args: (string | number | null)[] = [projectId, payload, updatedAt, base, check];
+  // 只寫有變動的部分：要檢查版本、而且讀到的就是裝置看到的那一版時才比對。
+  // 同一個交易裡的 write_guard 保證寫入時雲端還是這一版（版本號只會變大），比對結果不會過時。
+  let scope = FULL_SCOPE;
+  if (check && base !== null && base === opts.currentVersion) {
+    const current = await readProject(db, projectId);
+    if (current && current.updatedAt === base) scope = writeScope(payload, current);
+  }
+  const args: (string | number | null)[] = [projectId, payload, updatedAt, base, check, ...scopeArgs(scope)];
   const bind = (sql: string) => db.prepare(sql).bind(...args.slice(0, maxParam(sql)));
 
   const snapshot = await snapshotStatements(db, projectId, payload, updatedAt, 'write', base);
@@ -269,15 +377,17 @@ export async function writeProject(db: D1Database, projectId: string, body: Proj
   ];
 
   // batch = 單一交易：任何一條失敗就整批回復
+  let rowsWritten = 0;
   try {
-    await db.batch(statements);
+    const results = await db.batch(statements);
+    for (const r of results) rowsWritten += r.meta?.rows_written ?? 0;
   } catch (err) {
     // 這批 SQL 裡只有 write_guard 的 CHECK 可能失敗（其他 CHECK 的值都由程式固定）
     const message = String(err instanceof Error ? err.message : err);
     if (/CHECK constraint failed/i.test(message)) throw new VersionConflictError();
     throw err;
   }
-  return updatedAt;
+  return { updatedAt, rowsWritten };
 }
 
 /**
@@ -285,7 +395,8 @@ export async function writeProject(db: D1Database, projectId: string, body: Proj
  * payload 是整份賽程的 JSON 字串（{ venues, dates, events, settings }）。
  */
 export function projectWriteStatements(db: D1Database, projectId: string, payload: string, updatedAt: number): D1PreparedStatement[] {
-  const args: (string | number)[] = [projectId, payload, updatedAt];
+  // ?4、?5 這裡用不到（沒有版本檢查），只是佔位讓 ?6～?9 的位置一致
+  const args: (string | number | null)[] = [projectId, payload, updatedAt, null, 0, ...scopeArgs(FULL_SCOPE)];
   return WRITE_SQL.map((sql) => db.prepare(sql).bind(...args.slice(0, maxParam(sql))));
 }
 
@@ -323,25 +434,42 @@ export interface SnapshotMeta {
   venues: number;
   dates: number;
   events: number;
+  /** 版本名稱（命名版本）；null = 自動存檔 */
+  name: string | null;
+  namedAt: number | null;
 }
 
 interface SnapshotRow {
   id: number; created_at: number; reason: SnapshotMeta['reason']; base_version: number | null;
-  venue_count: number; day_count: number; event_count: number;
+  venue_count: number; day_count: number; event_count: number; name: string | null; named_at: number | null;
   data?: string;
 }
 
 const toMeta = (r: SnapshotRow): SnapshotMeta => ({
   id: r.id, createdAt: r.created_at, reason: r.reason, baseVersion: r.base_version,
   venues: r.venue_count, dates: r.day_count, events: r.event_count,
+  name: r.name ?? null, namedAt: r.named_at ?? null,
 });
 
-const SNAPSHOT_COLUMNS = 'id, created_at, reason, base_version, venue_count, day_count, event_count';
+const SNAPSHOT_COLUMNS = 'id, created_at, reason, base_version, venue_count, day_count, event_count, name, named_at';
+
+export const MAX_SNAPSHOT_NAME = 60;
+
+/** 替版本取名（name = null 取消命名）；找不到這個版本回傳 false */
+export async function nameSnapshot(db: D1Database, projectId: string, id: number, name: string | null): Promise<boolean> {
+  const res = await db.prepare(
+    'UPDATE project_snapshots SET name = ?3, named_at = CASE WHEN ?3 IS NULL THEN NULL ELSE ?4 END WHERE project_id = ?1 AND id = ?2',
+  ).bind(projectId, id, name, Date.now()).run();
+  return (res.meta?.changes ?? 0) > 0;
+}
 
 /** 版本紀錄列表（新的在前；只讀摘要欄位，不讀內容） */
 export async function listSnapshots(db: D1Database, projectId: string, limit = 300): Promise<SnapshotMeta[]> {
+  // 命名版本一定列出（不受筆數限制），再加上最近的自動存檔
   const { results } = await db.prepare(
-    `SELECT ${SNAPSHOT_COLUMNS} FROM project_snapshots WHERE project_id = ?1 ORDER BY id DESC LIMIT ?2`,
+    `SELECT ${SNAPSHOT_COLUMNS} FROM project_snapshots WHERE project_id = ?1
+      AND (name IS NOT NULL OR id IN (SELECT id FROM project_snapshots WHERE project_id = ?1 ORDER BY id DESC LIMIT ?2))
+      ORDER BY id DESC`,
   ).bind(projectId, limit).all<SnapshotRow>();
   return results.map(toMeta);
 }

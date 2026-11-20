@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { PING, PONG, type ServerMessage } from '../shared/realtime.ts';
+import { PING, PONG, type DataKind, type ServerMessage } from '../shared/realtime.ts';
 import { UPDATED_AT_HEADER, type Env } from './env.ts';
 
 // 每場運動會（projectId）一個實例，負責 WebSocket 連線與「有新版本」廣播（§J）。
@@ -35,6 +35,14 @@ export class ProjectRoom extends DurableObject<Env> {
   /** RPC：管理者儲存成功後由 Worker 呼叫，通知所有裝置下載新版本 */
   async notifyUpdated(updatedAt: number): Promise<void> {
     this.broadcast({ type: 'updated', updatedAt });
+  }
+
+  /**
+   * RPC：名單、抽籤、成績寫入成功後由 Worker 呼叫（N5）。
+   * updatedAt 帶目前的賽程版本號：舊版前端只認得 updated，比對版本相同就不會重新下載賽程。
+   */
+  async notifyData(updatedAt: number | null, kind: DataKind, draft = false): Promise<void> {
+    this.broadcast({ type: 'updated', updatedAt, kind, ...(draft ? { draft: true } : {}) });
   }
 
   // 前端目前只會送心跳（已由 setWebSocketAutoResponse 處理），其他訊息一律忽略

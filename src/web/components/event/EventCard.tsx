@@ -4,7 +4,7 @@ import { checkInOverlaps, checkInStart, eventStatus } from '@shared/schedule';
 import type { ScheduleEvent } from '@shared/types';
 import { formatRange, minToTime } from '@shared/time';
 import { useCanEdit } from '../../hooks/useCanEdit';
-import { useNowMin } from '../../hooks/useNowMin';
+import { useDayNowMin } from '../../hooks/useDayNowMin';
 import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
 import { eventColor } from '../../ui/eventColors';
@@ -30,7 +30,7 @@ export interface EventCardProps {
 }
 
 export function EventCard({ event, onClick, variant = 'full', showLiveControls, selected, dimmed, className }: EventCardProps) {
-  const nowMin = useNowMin();
+  const nowMin = useDayNowMin(event.dateId);
   const venues = useProject((s) => s.venues);
   const audience = useAudienceLabel(event);
   const show = useVisibility();

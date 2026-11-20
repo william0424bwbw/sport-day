@@ -15,6 +15,7 @@ import {
   recordTable,
   type FlatTable,
 } from '@shared/sheets';
+import { staleFinalNotice } from '@shared/results';
 import type { Day } from '@shared/types';
 import { Segmented } from '../../components/settings/Segmented';
 import { A4Preview } from '../A4Preview';
@@ -109,7 +110,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           empty: sheets.length === 0,
           landscape,
           items,
-          notice: blockedNotice(all),
+          // 預賽更正後決賽名單沒跟著更新（N4）的提醒放前面
+          notice: [staleFinalNotice(input.defs, input.units), blockedNotice(all)].filter(Boolean).join(' ') || null,
         };
       }
       case 'awards': {

@@ -1,8 +1,10 @@
 // 選手名單（和賽程分開讀）：管理者看全名，其他人拿到伺服器依設定遮好的名字。
-// 名單不常變動：打開會用到名單的畫面時讀一次，管理者匯入、復原後再讀一次。
+// 名單不常變動：打開會用到名單的畫面時讀一次，管理者匯入、復原後再讀一次；
+// 其他裝置匯入、復原時由 WebSocket 推送（kind: roster），讀過的裝置會自動重新讀取（N5）。
 import { create } from 'zustand';
 import type { RosterEntry } from '@shared/roster';
 import { fetchRoster, putRoster, undoRosterImport, type Auth, type RosterImportMeta } from '../services/api';
+import { jittered, onDataChanged } from '../services/dataEvents';
 import { useSession } from './session';
 
 interface RosterStore {
@@ -20,6 +22,9 @@ interface RosterStore {
   undo: () => Promise<{ restored: number; classes: string[] }>;
 }
 
+/** 上次讀取用的身分（推送後重新讀取時沿用，例如成績登錄頁的紀錄組密碼） */
+let lastAuth: Auth | undefined;
+
 const adminToken = () => {
   const s = useSession.getState();
   return s.sync.adminVerified ? s.adminToken : '';
@@ -35,6 +40,7 @@ export const useRoster = create<RosterStore>()((set, get) => ({
 
   load: async (auth) => {
     if (get().loading) return;
+    lastAuth = auth;
     set({ loading: true, error: null });
     try {
       const token = adminToken();
@@ -67,3 +73,11 @@ export const useRoster = create<RosterStore>()((set, get) => ({
     return res;
   },
 }));
+
+// 其他裝置更新了名單：讀過名單的畫面重新讀取（錯開時間，避免所有手機同時讀）
+const refreshRoster = jittered(() => {
+  if (useRoster.getState().loaded) void useRoster.getState().load(lastAuth);
+});
+onDataChanged((change) => {
+  if (change.kind === 'roster') refreshRoster();
+});

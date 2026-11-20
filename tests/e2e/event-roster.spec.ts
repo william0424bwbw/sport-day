@@ -46,17 +46,17 @@ test('選班級後每個項目下面列出本班選手', async ({ page }, testIn
 
   const row = (title: RegExp) => page.getByTestId('grade-row').filter({ hasText: title });
   const softball = row(/壘球擲遠/).getByTestId('event-roster');
-  await expect(softball).toContainText('3號 王壘一');
-  await expect(softball).toContainText('李壘二');
-  await expect(softball).toContainText('陳壘三');
-  await expect(softball).toContainText('林壘四');
-  await expect(softball).not.toContainText('周隔壁'); // 別班不列
-  await expect(row(/跳高/).getByTestId('event-roster')).toContainText('吳跳高');
-  await expect(row(/100M \+ 60M/).getByTestId('event-roster')).toContainText('張短跑');
+  await expect(softball).toContainText('3號 王○一'); // 名單預設遮名
+  await expect(softball).toContainText('李○二');
+  await expect(softball).toContainText('陳○三');
+  await expect(softball).toContainText('林○四');
+  await expect(softball).not.toContainText('周○壁'); // 別班不列
+  await expect(row(/跳高/).getByTestId('event-roster')).toContainText('吳○高');
+  await expect(row(/100M \+ 60M/).getByTestId('event-roster')).toContainText('張○跑');
 
   // 換 502：沒報跳高的顯示提示
   await page.getByTestId('grade-classes').selectOption('502');
-  await expect(row(/壘球擲遠/).getByTestId('event-roster')).toContainText('周隔壁');
+  await expect(row(/壘球擲遠/).getByTestId('event-roster')).toContainText('周○壁');
   await expect(row(/跳高/).getByTestId('event-roster-empty')).toContainText('502 沒有報這一項');
 
   // 簡易賽程表：標題預設班級，項目下面也有選手
@@ -64,6 +64,6 @@ test('選班級後每個項目下面列出本班選手', async ({ page }, testIn
   await page.getByRole('button', { name: /簡易賽程表/ }).click();
   const preview = page.getByTestId('simple-preview');
   await expect(preview).toContainText('501 運動會賽程表');
-  await expect(preview).toContainText('王壘一');
-  await expect(preview).toContainText('吳跳高');
+  await expect(preview).toContainText('王○一');
+  await expect(preview).toContainText('吳○高');
 });

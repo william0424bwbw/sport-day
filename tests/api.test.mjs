@@ -85,6 +85,47 @@ export async function runApiTests({ base, token, snapshotFile }) {
   const authed = { headers: { Authorization: `Bearer ${token}` } };
   const snaps = async (project) => (await (await api(`/api/projects/${project}/snapshots`, authed)).json()).snapshots;
 
+  // ---- 只寫有變動的部分：帶 X-Base-Version 存檔時，每一種修改讀回來都要和送出的完全相同 ----
+  {
+    let cur = structuredClone(fixture);
+    let ver = (await (await putV('t-diff', cur, 'none')).json()).updatedAt;
+    const steps = [
+      ['改一個賽程的標題', (p) => { p.events[1].title = '只改這筆'; }],
+      ['改裁判與器材', (p) => { p.events[0].referees = [{ role: '檢錄', name: '甲' }, { role: '終點', name: '乙', note: 'extra' }]; p.events[0].equipment = ['碼錶']; }],
+      ['刪掉欄位', (p) => { delete p.events[0].laneNote; delete p.events[1].customNote; }],
+      ['欄位改成空字串', (p) => { p.events[2].studentTask = ''; }],
+      ['新增 extra 欄位', (p) => { p.events[3].audiences = ['g1', 'g2']; }],
+      ['調換順序', (p) => { p.events = [p.events[3], p.events[0], p.events[2], p.events[1]]; }],
+      ['刪掉一筆、新增一筆', (p) => { p.events.splice(1, 1); p.events.push({ id: 'ev-new', dateId: 'd1', venueIds: ['A', 'B'], startMin: 600, endMin: 630, title: '新的' }); }],
+      ['刪掉後再加回同一個 id', (p) => { p.events.push({ id: 'ev-1', dateId: 'd2', venueIds: ['S'], startMin: 700, endMin: 720, title: '加回來' }); p.events = p.events.filter((e, i, a) => a.findIndex((x) => x.id === e.id) === i); }],
+      ['改場地', (p) => { p.venues[1].name = '新場地名'; p.venues[1].mapMarker = { mapId: 'm1', x: 0.2, y: 0.3, r: 0.05 }; }],
+      ['刪場地、場地換順序', (p) => { p.venues = [p.venues[2], p.venues[0]]; }],
+      ['改司令台', (p) => { p.dates[1].commandSlots = [p.dates[1].commandSlots[1]]; p.dates[0].commandSlots = [{ id: 'slot-x', type: 'speech', startMin: 480, endMin: 490, content: '新增' }]; }],
+      ['改比賽日與工作人員', (p) => { p.dates[2].label = '改名'; p.dates[2].generalStaff = { hosts: '主持人' }; }],
+      ['只改設定', (p) => { p.settings = { contact: '聯絡人', meetName: '測試' }; }],
+      ['什麼都沒改', () => {}],
+      ['全部清空', (p) => { p.events = []; p.venues = []; p.dates = []; }],
+      ['再整份放回來', (p) => { Object.assign(p, structuredClone(fixture)); }],
+    ];
+    for (const [name, mutate] of steps) {
+      const next = structuredClone(cur);
+      mutate(next);
+      const res = await putV('t-diff', next, ver);
+      const body = await res.json();
+      const back = await get('t-diff');
+      const d = firstDiff(canonical({ ...next, updatedAt: 0 }), canonical({ ...back, updatedAt: 0 }));
+      t.check(`只寫變動：${name} → 讀回相同`, res.ok && !d, `${res.status} ${JSON.stringify(body).slice(0, 200)} ${d || ""}`);
+      cur = next;
+      ver = body.updatedAt;
+    }
+    // 不帶版本號（整份重寫）存同樣內容，結果也一樣
+    await put('t-diff-full', cur);
+    const full = await get('t-diff-full');
+    const back = await get('t-diff');
+    const d = firstDiff(canonical({ ...full, updatedAt: 0 }), canonical({ ...back, updatedAt: 0 }));
+    t.check('只寫變動的結果和整份重寫相同', !d, d || '');
+  }
+
   const v0 = await putV('t-guard', fixture, 'none');
   const v0Body = await v0.json();
   t.check('新專案帶 none → 200', v0.ok, JSON.stringify(v0Body));
@@ -139,6 +180,38 @@ export async function runApiTests({ base, token, snapshotFile }) {
   t.check('不存在的版本 → 404', (await api('/api/projects/t-guard/snapshots/999999', authed)).status === 404);
   t.check('其他專案看不到這個專案的版本', (await api(`/api/projects/t-other/snapshots/${list[0].id}`, authed)).status === 404);
 
+  // ---- 命名版本：取名後永久保留、可以改名或取消 ----
+  {
+    const nameIt = (project, sid, name, auth = token) => api(`/api/projects/${project}/snapshots/${sid}`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+      body: JSON.stringify({ name }),
+    });
+    let v = (await (await putV('t-named', fixture, 'none')).json()).updatedAt;
+    const first = (await snaps('t-named')).find((s) => s.reason === 'write');
+    t.check('命名版本：沒帶密碼 → 401', (await nameIt('t-named', first.id, '定稿', null)).status === 401);
+    t.check('命名版本：空白名稱 → 400', (await nameIt('t-named', first.id, '  ')).status === 400);
+    t.check('命名版本：名稱太長 → 400', (await nameIt('t-named', first.id, 'x'.repeat(61))).status === 400);
+    t.check('命名版本：不存在的版本 → 404', (await nameIt('t-named', 999999, '定稿')).status === 404);
+    t.check('命名版本：別的專案的版本 → 404', (await nameIt('t-other', first.id, '定稿')).status === 404);
+    t.check('命名版本：取名 → 200', (await nameIt('t-named', first.id, ' 11/20 賽程定稿 ')).ok);
+    const afterName = (await snaps('t-named')).find((s) => s.id === first.id);
+    t.check('命名版本：清單有名字（前後空白去掉）', afterName?.name === '11/20 賽程定稿' && afterName?.namedAt > 0, JSON.stringify(afterName));
+    // 存很多次：沒命名的舊版本被清掉，命名的留著
+    for (let i = 0; i < 105; i++) {
+      const next = structuredClone(fixture);
+      next.events[0].title = `第 ${i} 次`;
+      v = (await (await putV('t-named', next, v)).json()).updatedAt;
+    }
+    const many = await snaps('t-named');
+    t.check('命名版本：存 105 次後命名的版本還在', many.some((s) => s.id === first.id && s.name === '11/20 賽程定稿'));
+    t.check('命名版本：沒命名的舊版本照規則清掉', many.filter((s) => s.reason === 'write' && !s.name).length <= 100, String(many.length));
+    const restored = await (await api(`/api/projects/t-named/snapshots/${first.id}`, authed)).json();
+    t.check('命名版本：內容可以讀回', !firstDiff(canonical(fixture), canonical(restored.data)));
+    t.check('命名版本：取消命名 → 200', (await nameIt('t-named', first.id, null)).ok);
+    t.check('命名版本：取消後沒有名字', (await snaps('t-named')).find((s) => s.id === first.id)?.name === null);
+  }
+
   // 舊版前端（不帶 X-Base-Version）仍可存檔，而且會先保存啟用前的原始資料（initial）
   //   t-legacy 由 run.mjs 在啟動前直接寫進資料庫，模擬「啟用版本紀錄之前就有的資料」
   const legacyRes = await put('t-legacy', fixture);
@@ -172,7 +245,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
 
     await rosterApi('t-roster', 'PUT', { classes: ['601', '602'], entries: [entry('601', '王小明'), entry('601', '李大華', 2), entry('602', '陳美美')] });
     const r1 = await (await rosterApi('t-roster', 'GET', null, null)).json();
-    t.check('名單：寫入後讀回 3 筆（全名）', r1.entries?.length === 3 && r1.entries[0].name === '王小明', JSON.stringify(r1.entries));
+    t.check('名單：寫入後讀回 3 筆（沒設定時預設遮名）', r1.entries?.length === 3 && r1.entries[0].name === '王○明', JSON.stringify(r1.entries));
     t.check('名單：沒登入讀不到匯入紀錄', r1.lastImport === undefined);
 
     // 只重新匯入 601：601 整份取代，602 不動
@@ -347,6 +420,50 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('照片：紀錄組刪除（未公布）', (await api(`/api/projects/${P}/photos/${photoId}`, { method: 'DELETE', headers: hdr(asRec) })).ok);
     t.check('照片：刪除後讀 → 404', (await photo(asAdmin)).status === 404);
     t.check('照片：不合法的照片編號 → 404', (await api(`/api/projects/${P}/photos/not-a-photo`, { headers: hdr(asAdmin) })).status === 404);
+
+    // 存檔版本檢查（N3）：X-Base-Version = 裝置看到的單位 updatedAt（沒有這個單位 = none）；版本不同 → 409，不寫入
+    {
+      const V = '6-100M-男-final';
+      const putV = (u, body, auth, base) => api(`/api/projects/${P}/${unit(u)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', ...hdr(auth), ...(base !== undefined ? { 'X-Base-Version': String(base) } : {}) },
+        body: JSON.stringify(body),
+      });
+      const markOfV = async () => (await (await resApi('results', 'GET', undefined, asRec)).json()).units?.find((u) => u.id === V)?.rows?.[0]?.mark;
+      const v0 = await putV(V, { rows: [row('601-100M-男-1', '601', '14.1')] }, asRec);
+      const v0Body = await v0.json();
+      t.check('版本檢查：不帶 X-Base-Version 仍可存（舊版前端）', v0.status === 200 && typeof v0Body.unit?.updatedAt === 'number', JSON.stringify(v0Body));
+      const ver1 = v0Body.unit.updatedAt;
+      const v1 = await putV(V, { rows: [row('601-100M-男-1', '601', '14.2')] }, asRec, ver1);
+      const v1Body = await v1.json();
+      t.check('版本檢查：同版本存檔 → 200，版本變大', v1.status === 200 && v1Body.unit?.updatedAt > ver1 && v1Body.unit?.rows?.[0]?.mark === '14.2',
+        JSON.stringify(v1Body));
+      const ver2 = v1Body.unit.updatedAt;
+      const stale = await putV(V, { rows: [row('601-100M-男-1', '601', '99.9')] }, asRec, ver1);
+      const staleBody = await stale.json();
+      t.check('版本檢查：舊版本 → 409 並回傳雲端目前的單位', stale.status === 409 && staleBody.error === 'conflict'
+        && staleBody.unit?.updatedAt === ver2 && staleBody.unit?.rows?.[0]?.mark === '14.2', JSON.stringify(staleBody));
+      t.check('版本檢查：409 時資料沒被蓋掉', (await markOfV()) === '14.2');
+      t.check('版本檢查：已有單位但帶 none → 409', (await putV(V, { rows: [] }, asRec, 'none')).status === 409 && (await markOfV()) === '14.2');
+      t.check('版本檢查：格式不對 → 400', (await putV(V, { rows: [] }, asRec, 'abc')).status === 400 && (await markOfV()) === '14.2');
+      const absent = await putV('6-100M-女-final', { rows: [] }, asRec, 12345);
+      const absentBody = await absent.json();
+      t.check('版本檢查：帶版本但雲端沒有這個單位 → 409（unit = null）', absent.status === 409 && absentBody.unit === null, JSON.stringify(absentBody));
+      t.check('版本檢查：新單位帶 none → 200',
+        (await putV('6-100M-女-final', { rows: [row('601-100M-女-1', '601', '15.0')] }, asRec, 'none')).status === 200);
+      // 上傳照片會建立空的單位，回傳它的版本；用這個版本存成績
+      const upW = await (await upload('5-100M-男-final', jpeg, 'image/jpeg', asRec)).json();
+      t.check('版本檢查：上傳照片回傳單位版本', typeof upW.unitUpdatedAt === 'number', JSON.stringify(upW));
+      t.check('版本檢查：用照片回傳的版本存成績 → 200',
+        (await putV('5-100M-男-final', { rows: [row('501-100M-男-1', '501', '15.5')] }, asRec, upW.unitUpdatedAt)).status === 200);
+      // 公布後：紀錄組帶正確版本也不能改（權限和版本在同一個寫入條件裡）；管理者可以
+      await resApi(`${unit(V)}/publish`, 'POST', { published: true }, asAdmin);
+      const recPub = await putV(V, { rows: [row('601-100M-男-1', '601', '13.0')] }, asRec, ver2);
+      t.check('版本檢查：公布後紀錄組帶正確版本 → 403 published', recPub.status === 403 && (await recPub.json()).error === 'published'
+        && (await markOfV()) === '14.2');
+      const adminPub = await putV(V, { rows: [row('601-100M-男-1', '601', '13.9')] }, asAdmin, ver2);
+      t.check('版本檢查：公布後管理者帶正確版本 → 200', adminPub.status === 200 && (await markOfV()) === '13.9');
+    }
 
     // 名單：遮名模式下，紀錄組拿到全名但沒有匯入紀錄
     await put(P, { ...fixture, settings: { rosterNameMode: 'mask' } });
@@ -706,8 +823,8 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('練習場：重設後賽程回到正式版', p2.events.length === fixture.events.length && p2.updatedAt > p1.updatedAt);
     t.check('練習場：重設後練習的成績清掉', (await results(PP)).length === 0);
     t.check('練習場：重設時間更新', p2.settings.practiceCopiedAt === c2.copiedAt && c2.copiedAt >= c1Body.copiedAt);
-    t.check('練習場：練習場的紀錄組密碼可以另外設定', (await api(`/api/projects/${PP}/record-password`, { method: 'PUT', headers: json, body: JSON.stringify({ password: '另一組pw' }) })).ok
-      && (await api(`/api/projects/${PP}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent('另一組pw') } })).ok);
+    t.check('練習場：練習場的紀錄組密碼可以另外設定', (await api(`/api/projects/${PP}/record-password`, { method: 'PUT', headers: json, body: JSON.stringify({ password: '另一組pw1' }) })).ok
+      && (await api(`/api/projects/${PP}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent('另一組pw1') } })).ok);
     t.check('練習場：之前的正式密碼在練習場不能用了（另外設定後）', (await api(`/api/projects/${PP}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent(RPW) } })).status === 401);
 
     // 正式專案完全不變
@@ -726,6 +843,50 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const snapBack = await get('t-snapshot');
     const d = firstDiff(canonical(snap), canonical(snapBack));
     t.check(`正式資料快照來回相同（${snap.events.length} 筆賽程）`, !d, d || '');
+    // 寫入列數：整份重寫 vs 只改一個賽程
+    const full = await (await put('t-snap-rows', snap)).json();
+    const one = structuredClone(snap);
+    one.events[Math.floor(one.events.length / 2)].title += '（改）';
+    const diffRes = await (await putV('t-snap-rows', one, full.updatedAt)).json();
+    const same = await (await putV('t-snap-rows', one, diffRes.updatedAt)).json();
+    const backOne = await get('t-snap-rows');
+    const d2 = firstDiff(canonical({ ...one, updatedAt: 0 }), canonical({ ...backOne, updatedAt: 0 }));
+    t.check(`正式資料：只改一個賽程讀回相同；寫入列數 整份 ${full.rowsWritten} → 只改一筆 ${diffRes.rowsWritten} → 沒改 ${same.rowsWritten}`,
+      !d2 && diffRes.rowsWritten < full.rowsWritten / 5, d2 || '');
+  }
+
+  // N6 密碼猜測限制：IP＋專案計算紀錄組密碼錯誤次數，10 分鐘內錯 20 次鎖 10 分鐘（429）。
+  // 只鎖這個測試自己的專案代碼；管理者密碼（全站一組、範圍 admin）不在這裡連錯，避免鎖住其他測試。
+  {
+    const P = `t-guard-${Date.now()}`;
+    const PW = 'guard-pw-1';
+    const adminJson = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const setPw = (password) => api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password }) });
+    const check = (pw, project = P) => api(`/api/projects/${project}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent(pw) } });
+
+    t.check('密碼限制：紀錄組密碼 5 個字 → 400（至少 6 個字）', (await setPw('12345')).status === 400);
+    t.check('密碼限制：紀錄組密碼 6 個字 → 200', (await setPw('123456')).ok);
+    t.check('密碼限制：設定測試用密碼', (await setPw(PW)).ok);
+
+    const wrong9 = [];
+    for (let i = 0; i < 19; i++) wrong9.push((await check(`wrong-${i}`)).status);
+    t.check('密碼限制：連錯 19 次都是 401（還沒鎖）', wrong9.every((s) => s === 401), wrong9.join(','));
+    t.check('密碼限制：鎖定前正確密碼仍可用', (await check(PW)).status === 200);
+    t.check('密碼限制：成功不會清除計數（正確密碼前後都一樣）', (await check(PW)).status === 200);
+
+    const locked = await check('wrong-10');
+    const lockedBody = await locked.json().catch(() => null);
+    t.check('密碼限制：第 20 次錯 → 429 too_many_attempts', locked.status === 429 && lockedBody?.error === 'too_many_attempts', `${locked.status} ${JSON.stringify(lockedBody)}`);
+    t.check('密碼限制：429 帶 retryAfter（秒，≤ 10 分鐘）與 Retry-After 標頭',
+      typeof lockedBody?.retryAfter === 'number' && lockedBody.retryAfter > 0 && lockedBody.retryAfter <= 900 && Number(locked.headers.get('Retry-After')) === lockedBody.retryAfter);
+    t.check('密碼限制：鎖定中正確密碼也 429（不能藉回應判斷猜對）', (await check(PW)).status === 429);
+    t.check('密碼限制：鎖定中帶紀錄組密碼讀成績也 429',
+      (await api(`/api/projects/${P}/results`, { headers: { 'X-Record-Password': encodeURIComponent(PW) } })).status === 429);
+    t.check('密碼限制：沒帶密碼的一般讀取不受影響', (await api(`/api/projects/${P}/results`)).status === 200);
+    t.check('密碼限制：管理者密碼不受紀錄組鎖定影響', (await api(`/api/projects/${P}/record-password`, { headers: adminJson })).status === 200);
+    t.check('密碼限制：/api/auth 不受專案鎖定影響',
+      (await (await api('/api/auth', { headers: { Authorization: `Bearer ${token}` } })).json()).admin === true);
+    t.check('密碼限制：其他專案不受影響（錯誤 → 401 不是 429）', (await check('wrong', `${P}-other`)).status === 401);
   }
 
   return t.summary();
@@ -811,6 +972,19 @@ export async function runRealtimeTests({ base, token }) {
     await b.close();
     const presence1 = await a.next((m) => isType('presence')(m) && m.online === 1, 5000);
     t.check('第二個連線離開後，原連線收到 presence online=1', Boolean(presence1));
+
+    // N5：名單、抽籤寫入後也推送（kind），updatedAt 是目前的賽程版本號（舊版前端比對相同就不會重新下載）
+    const rosterPut = await fetch(`${base}/api/projects/${project}/roster`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ classes: ['601'], entries: [{ id: '601-60M-男-1', classCode: '601', grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: '3', name: '推送測試' }] }),
+    });
+    t.check('名單 PUT → 200', rosterPut.ok, String(rosterPut.status));
+    const rosterMsg = await a.next((m) => isType('updated')(m) && m.kind === 'roster');
+    t.check('名單 PUT 後收到 updated kind:roster（updatedAt = 賽程版本號）',
+      rosterMsg && rosterMsg.updatedAt === putRes.updatedAt, JSON.stringify(rosterMsg));
+    const rosterGet = await fetch(`${base}/api/projects/${project}/roster`);
+    t.check('一般讀取名單不會推送', rosterGet.ok && (await a.next(isType('updated'), 1000)) === null);
   } catch (err) {
     t.check(`即時同步測試執行錯誤：${err.message}`, false);
   } finally {

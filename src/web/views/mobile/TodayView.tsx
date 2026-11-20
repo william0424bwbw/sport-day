@@ -8,7 +8,8 @@ import { LiveControls } from '../../components/event/LiveControls';
 import { CommandDeck } from '../../components/manage/CommandDeck';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useCurrentDay } from '../../hooks/useCurrentDay';
-import { useNowMin } from '../../hooks/useNowMin';
+import { useDayNowMin, useDayRelation } from '../../hooks/useDayNowMin';
+import { daysUntil, isMeetDay } from '@shared/meetDate';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { PageTitle, Section } from './parts';
@@ -21,6 +22,8 @@ import { DigitalClock } from '../../components/common/DigitalClock';
 function checkInText(ev: ScheduleEvent, nowMin: number, showCheckIn = true): string {
   // 看不到檢錄時間的身分：只顯示開始時間
   const ci = showCheckIn ? checkInStart(ev) : ev.startMin;
+  // 不是今天（比賽日還沒到）：只顯示時間，不倒數
+  if (!Number.isFinite(nowMin)) return ci < ev.startMin ? `${minToTime(ci)} 檢錄・${minToTime(ev.startMin)} 開始` : `${minToTime(ev.startMin)} 開始`;
   const untilCheckIn = Math.ceil(ci - nowMin);
   if (ci < ev.startMin && untilCheckIn > 0) return `${minToTime(ci)} 檢錄（${untilCheckIn} 分鐘後）`;
   const untilStart = Math.ceil(ev.startMin - nowMin);
@@ -43,7 +46,9 @@ export function TodayView() {
   const show = useVisibility();
   const day = useCurrentDay();
   const events = useProject((s) => s.events);
-  const nowMin = useNowMin();
+  const dates = useProject((s) => s.dates);
+  const nowMin = useDayNowMin(day?.id);
+  const relation = useDayRelation(day?.id);
   const canEdit = useCanEdit();
   const selectEvent = useSession((s) => s.selectEvent);
   const { search } = useLocation();
@@ -51,6 +56,11 @@ export function TodayView() {
   if (!day) return null;
   const { live, next } = liveAndNext(events, day.id, nowMin);
   const hasEvents = events.some((e) => e.dateId === day.id);
+  const until = daysUntil(day, new Date());
+  const todayIsMeet = isMeetDay(dates, new Date());
+  // 選的這一天不是今天時，標出是哪一天（避免把 12/14 的賽程當成今天的）
+  const notToday =
+    relation === 'future' ? `這是 ${day.label} 的賽程（還有 ${until} 天）` : relation === 'past' ? `這是 ${day.label} 的賽程（已經過了）` : null;
 
   return (
     <div className="space-y-4">
@@ -58,6 +68,12 @@ export function TodayView() {
         title="今日"
         aside={<DigitalClock size="large" />}
       />
+
+      {notToday && (
+        <p className="rounded-xl border border-sky-200 bg-sky-50 px-3 py-2 text-sm font-semibold text-sky-900" data-testid="today-not-today">
+          {todayIsMeet ? '' : '今天不是比賽日。'}{notToday}
+        </p>
+      )}
 
       <Section title="進行中" tone="live" testId="today-live">
         {live.length === 0 ? (
@@ -75,7 +91,7 @@ export function TodayView() {
       <Section title="下一項" tone="next" testId="today-next">
         {next.length === 0 ? (
           <p className="text-sm text-slate-500">
-            {hasEvents ? '今天的賽程都已開始或結束' : '這一天還沒有賽程'}
+            {!hasEvents ? '這一天還沒有賽程' : relation === 'past' ? '這一天的賽程已經結束' : '今天的賽程都已開始或結束'}
           </p>
         ) : (
           next.map((ev) => (

@@ -7,7 +7,7 @@ import { fixture, seedProject } from './helpers';
 type Ev = { id: string; title: string; referees: { role?: string; name?: string }[]; checkInOffsetMin: number };
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   const data = fixture();
   const ev1 = (data.events as Ev[]).find((e) => e.id === 'ev-1')!;
   ev1.referees = [{ role: '發令', name: '王小明老師' }];

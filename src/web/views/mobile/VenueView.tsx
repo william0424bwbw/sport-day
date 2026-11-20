@@ -7,7 +7,7 @@ import { formatRange, minToTime } from '@shared/time';
 import type { ScheduleEvent } from '@shared/types';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useCurrentDay } from '../../hooks/useCurrentDay';
-import { useNowMin } from '../../hooks/useNowMin';
+import { useDayNowMin } from '../../hooks/useDayNowMin';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { Chip } from '../../ui/Chip';
@@ -106,7 +106,7 @@ function VenueTimeline({ dayId, venueId, canEdit }: { dayId: string; venueId: st
   const setEventTime = useProject((s) => s.setEventTime);
   const selectEvent = useSession((s) => s.selectEvent);
   const openEditor = useMobileUi((s) => s.openEditor);
-  const nowMin = useNowMin();
+  const nowMin = useDayNowMin(dayId);
   const containerRef = useRef<HTMLDivElement>(null);
 
   const dayEvents = eventsOfDay(allEvents, dayId);

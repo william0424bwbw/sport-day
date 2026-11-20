@@ -243,7 +243,8 @@ export const NAME_MODES: { id: NameMode; label: string; hint: string }[] = [
 
 export function nameModeOf(settings: { [key: string]: unknown } | undefined): NameMode {
   const m = settings?.rosterNameMode;
-  return m === 'mask' || m === 'hidden' ? m : 'full';
+  // 沒設定時預設遮名（學生個資：名單 API 不用登入就讀得到）
+  return m === 'full' || m === 'hidden' ? m : 'mask';
 }
 
 /** 楊品浩 → 楊○浩；陳林鈺淇 → 陳○○淇；兩個字 → 林○ */

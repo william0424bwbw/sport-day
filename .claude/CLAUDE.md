@@ -22,7 +22,8 @@
 - D1 資料表：`venues`、`days`、`command_slots`、`events`、`event_venues`、`event_referees`、`event_equipment`、`event_attachments`，以及 view `v_schedule`、`v_integrity_issues`。
 - 資料保護（詳見 `docs/data-safety.md`）：`project_snapshots` 存每次存檔的版本紀錄（設定頁可還原）；PUT 帶 `X-Base-Version`，雲端版本不同回 409 並把該份另存，不覆蓋；`write_guard` 讓版本檢查在同一個交易內。
 - API 對前端仍是同一份 JSON（`{ venues, dates, events }`）。資料表沒有對應欄位的屬性會存進 `extra`。
-- **新增欄位時**：新增 migration 加欄位，同時修改 `src/worker/db.ts` 的 `WRITE_SQL`（含 `json_remove` 清單）與 `readProject`，再執行測試。
+- **新增欄位時**：新增 migration 加欄位，同時修改 `src/worker/db.ts` 的 `WRITE_SQL`（含 `json_remove` 清單）與 `readProject`，以及「只寫變動」比對用的欄位清單（`VENUE_COLUMNS`、`DAY_COLUMNS`、`EVENT_COLUMNS` 等；漏加只會多寫，不會漏寫），再執行測試。
+- **D1 免費方案每天寫入 10 萬列**：存檔只重寫有變動的賽程／場地／比賽日（`writeScope`），PUT 回應帶 `rowsWritten`。新增會大量寫入的功能前先估算寫入列數（索引也算）。
 
 ## 常用指令
 - 本機開發：`npm run dev`

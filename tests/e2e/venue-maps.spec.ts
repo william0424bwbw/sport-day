@@ -13,7 +13,7 @@ type Venue = { id: string; checkInPlace?: string; mapMarker?: Marker; checkInMar
 const AUTH = { Authorization: `Bearer ${ADMIN_TOKEN}` };
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   const data = fixture();
   for (const v of data.venues as Venue[]) {
     delete v.checkInPlace;

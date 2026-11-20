@@ -3,6 +3,7 @@
 import { create } from 'zustand';
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import {
+  ApiError,
   checkRecordPassword,
   deleteResultPhoto,
   fetchResults,
@@ -52,9 +53,12 @@ export const useRecordSession = create<RecordSessionStore>()((set, get) => ({
       if (get().password !== saved) return;
       if (!ok) writeString(KEYS.recordPassword(projectId()), null);
       set({ verified: ok, password: ok ? saved : '', checking: false });
-    } catch {
+    } catch (err) {
+      if (get().password !== saved) return;
+      // 密碼錯太多次被暫停（429）：先不登入（記住的密碼保留，之後重新整理再試）
+      if (err instanceof ApiError && err.status === 429) set({ verified: false, checking: false });
       // 連不上：先沿用記住的密碼，儲存時伺服器會再檢查
-      if (get().password === saved) set({ verified: true, checking: false });
+      else set({ verified: true, checking: false });
     }
   },
 
@@ -99,7 +103,13 @@ interface ResultsStore {
   loading: boolean;
   error: string | null;
   load: (auth?: Auth) => Promise<void>;
-  save: (unitId: string, body: { rows: ResultRow[]; qualifyN?: number | null }, auth?: Auth) => Promise<ResultUnit>;
+  /**
+   * 存一個單位。baseVersion = 這台看到的版本（updatedAt；null = 還沒有這個單位；不給 = 不檢查）。
+   * 別人剛存過 → 丟出 ResultConflictError（帶雲端目前的單位），不會蓋掉別人的成績。
+   */
+  save: (unitId: string, body: { rows: ResultRow[]; qualifyN?: number | null }, auth?: Auth, baseVersion?: number | null) => Promise<ResultUnit>;
+  /** 換成雲端的內容（存檔衝突時「重新載入」用；null = 雲端沒有這個單位） */
+  acceptRemote: (unitId: string, unit: ResultUnit | null) => void;
   /** 公布／取消公布（管理者） */
   publish: (unitId: string, published: boolean) => Promise<ResultUnit>;
   uploadPhoto: (unitId: string, blob: Blob, auth?: Auth) => Promise<string>;
@@ -138,10 +148,19 @@ export const useResults = create<ResultsStore>()((set, get) => ({
     }
   },
 
-  save: async (unitId, body, auth) => {
-    const unit = await putResultUnit(projectId(), unitId, body, auth ?? recordAuth());
+  save: async (unitId, body, auth, baseVersion) => {
+    const unit = await putResultUnit(projectId(), unitId, body, auth ?? recordAuth(), baseVersion);
     set((s) => ({ units: { ...s.units, [unitId]: unit }, version: s.version + 1 }));
     return unit;
+  },
+
+  acceptRemote: (unitId, unit) => {
+    set((s) => {
+      const units = { ...s.units };
+      if (unit) units[unitId] = unit;
+      else delete units[unitId];
+      return { units, version: s.version + 1 };
+    });
   },
 
   publish: async (unitId, published) => {
@@ -154,9 +173,10 @@ export const useResults = create<ResultsStore>()((set, get) => ({
   },
 
   uploadPhoto: async (unitId, blob, auth) => {
-    const id = await uploadResultPhoto(projectId(), unitId, blob, auth ?? recordAuth());
+    const { id, unitUpdatedAt } = await uploadResultPhoto(projectId(), unitId, blob, auth ?? recordAuth());
     set((s) => {
-      const unit = s.units[unitId] ?? emptyUnit(unitId);
+      // 還沒有這個單位：伺服器剛建立空的單位，記下它的版本（之後存成績要帶）
+      const unit = s.units[unitId] ?? { ...emptyUnit(unitId), updatedAt: unitUpdatedAt ?? Date.now() };
       return { units: { ...s.units, [unitId]: { ...unit, photos: [...unit.photos, { id, size: blob.size, createdAt: Date.now() }] } } };
     });
     return id;

@@ -7,7 +7,7 @@ import { fixture, openAsAdmin, readProject, seedProject } from './helpers';
 type Ev = { id: string; title: string; audienceIds?: string[]; equipment: string[] };
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-12-19T09:30:00+08:00'));
+  await page.clock.setFixedTime(new Date('2026-12-14T09:30:00+08:00'));
   const data = fixture();
   // ev-1 的標題只寫項目名稱，沒有寫年級
   (data.events as Ev[]).find((e) => e.id === 'ev-1')!.title = '60M 預賽';

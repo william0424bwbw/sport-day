@@ -1,3 +1,4 @@
+import type { LoginGuard } from './login-guard.ts';
 import type { ProjectRoom } from './project-room.ts';
 
 /** Worker 與 Durable Object 共用的綁定（對應 wrangler.jsonc） */
@@ -5,6 +6,8 @@ export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
   PROJECT_ROOM: DurableObjectNamespace<ProjectRoom>;
+  /** 密碼猜測限制（N6）：每個 IP＋範圍一個實例 */
+  LOGIN_GUARD: DurableObjectNamespace<LoginGuard>;
   /** 管理者密碼（只放在 .dev.vars／Secrets，不進版控） */
   ADMIN_TOKEN: string;
 }
