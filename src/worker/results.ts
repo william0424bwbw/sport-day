@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { MAX_RESULT_ROWS, parseUnitId, type ResultPhoto, type ResultRow, type ResultUnit } from '../shared/resultTypes.ts';
 import { isPracticeId, officialIdOf } from '../shared/practice.ts';
+import { publicFinalLanes, type FinalLane } from '../shared/finalAdvance.ts';
 
 export type ResultWriter = 'record' | 'admin';
 
@@ -107,8 +108,15 @@ const logJson = (r: UnitRow) => JSON.stringify({ ...toUnit(r, []), photos: undef
 
 const UNIT_COLS = 'unit_id, status, rule_id, qualify_n, "rows" AS rows, updated_at, updated_by, published_at';
 
-/** 全部單位；includeDrafts = false 時只有已公布的（照片也只列已公布單位的） */
-export async function readResults(db: D1Database, projectId: string, includeDrafts: boolean): Promise<{ units: ResultUnit[] }> {
+/**
+ * 全部單位；includeDrafts = false 時只有已公布的（照片也只列已公布單位的）。
+ * finalLanes：預賽已公布的草稿決賽的組道（只有 key、組、道；導師的年級賽程顯示本班晉級者的決賽道次），所有人都有。
+ */
+export async function readResults(
+  db: D1Database,
+  projectId: string,
+  includeDrafts: boolean,
+): Promise<{ units: ResultUnit[]; finalLanes: Record<string, FinalLane[]> }> {
   const [units, photos] = await db.batch([
     db.prepare(`SELECT ${UNIT_COLS} FROM result_units WHERE project_id = ?1 ORDER BY unit_id`).bind(projectId),
     db.prepare('SELECT id, unit_id, size, created_at FROM result_photos WHERE project_id = ?1 ORDER BY created_at, id').bind(projectId),
@@ -119,10 +127,10 @@ export async function readResults(db: D1Database, projectId: string, includeDraf
     list.push({ id: p.id, size: p.size, createdAt: p.created_at });
     byUnit.set(p.unit_id, list);
   }
+  const all = units.results as unknown as UnitRow[];
   return {
-    units: (units.results as unknown as UnitRow[])
-      .filter((u) => includeDrafts || u.status === 'published')
-      .map((u) => toUnit(u, byUnit.get(u.unit_id) ?? [])),
+    units: all.filter((u) => includeDrafts || u.status === 'published').map((u) => toUnit(u, byUnit.get(u.unit_id) ?? [])),
+    finalLanes: publicFinalLanes(all.map((u) => ({ id: u.unit_id, status: u.status, rows: parseRows(u.rows) }))),
   };
 }
 
@@ -145,6 +153,15 @@ export async function unitStatus(db: D1Database, projectId: string, unitId: stri
     .bind(projectId, unitId)
     .first<{ status: 'draft' | 'published' }>();
   return row?.status ?? null;
+}
+
+/**
+ * 這個草稿單位的變動一般人也要知道（推送時不標 draft）：預賽已公布的決賽，組道會出現在 finalLanes。
+ */
+export async function draftAffectsPublic(db: D1Database, projectId: string, unitId: string): Promise<boolean> {
+  const p = parseUnitId(unitId);
+  if (!p || p.round !== 'final') return false;
+  return (await unitStatus(db, projectId, `${p.grade}-${p.item}-${p.gender}-heat`)) === 'published';
 }
 
 const logStatement = (db: D1Database, projectId: string, unitId: string, by: ResultWriter, prev: UnitRow, now: number) =>

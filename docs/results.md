@@ -43,7 +43,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 | GET | `/api/projects/:id/record-password` | 管理者 | `{ set: boolean, updatedAt: number \| null }` |
 | PUT | `/api/projects/:id/record-password` | 管理者 | `{ password: string(4–64) \| null }`，null = 停用 |
 | GET | `/api/projects/:id/record-check` | — | 帶 `X-Record-Password`，對 → 200 `{ ok: true }`，錯 → 401 |
-| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[] }`；一般人只拿到 published；紀錄組、管理者拿到全部 |
+| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[], finalLanes }`；一般人只拿到 published；紀錄組、管理者拿到全部。`finalLanes`（所有人）：預賽已公布、決賽還是草稿的決賽組道 `{ [決賽單位]: { key, heat, lane }[] }`，只有 key、組、道（年級賽程的「本班晉級決賽」用，shared/finalAdvance.ts） |
 | PUT | `/api/projects/:id/results/:unitId` | 紀錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；標頭 `X-Base-Version`（見下面「存檔版本檢查」）；版本不同 → 409 `{ error: 'conflict', unit: ResultUnit \| null }`（不寫入）；已公布且不是管理者 → 403 `published`；版本格式不對 → 400 |
 | POST | `/api/projects/:id/results/:unitId/publish` | 管理者 | `{ published: boolean }` |
 | POST | `/api/projects/:id/results/:unitId/photos` | 紀錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id, unitUpdatedAt }`（還沒有這個單位時會建立空的單位；unitUpdatedAt 是它的版本，存成績時帶這個） |
@@ -85,7 +85,8 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 - 排名：同成績同名次（1、2、2、4）並標「同分」；有 status 的不排名；`place` 有填的以手填為準。
 - 預賽晉級：全部小組合併，取成績最好的 N 名（`qualifyN`，預設 6）；第 N 名同分時全部標黃，由管理者手動指定名次決定。
 - 決賽名單：預賽單位的晉級者；沒有預賽的直接用報名名單。列的順序依抽籤組道。
-- 計分規則：單位的 `ruleId`；沒設定時個人項目 `individual6`、團體（接力、大隊接力）`team4`。名次數 = 規則的分數個數（頒獎名單也取這麼多名）。
+- 計分規則：單位的 `ruleId`；沒設定時個人項目 `individual6`、團體（接力、大隊接力）`team4`。名次數 = 規則的分數個數。
+- 頒獎名單（和成績公告前面列的名次）取前幾名：`settings.awardPlaces = { all?, byRule?: { 規則 id: N }, byItem?: { 項目: N } }`（後台「設定 → 頒獎名單取前幾名」），優先順序 項目 → 積分規則 → 全部 → 單位積分規則的名次數（沒設定 = 跟以前一樣）。見 shared/competition.ts 的 `awardPlacesFor`、shared/results.ts 的 `awardPlacesOfUnit`。只影響列幾名，積分不變；超過積分名次的人得 0 分（頒獎名單、CSV 的得分欄顯示「—」）。名單不標「上台」。
 
 ## 畫面
 

@@ -3,7 +3,7 @@ import { Eye, PenLine, Users } from 'lucide-react';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
-import { CONNECTION_DOT, CONNECTION_LABEL } from './labels';
+import { CONNECTION_DOT, CONNECTION_LABEL, syncShortLabel } from './labels';
 
 export interface SyncBadgeProps {
   /** 點擊徽章（例如跳到設定頁） */
@@ -11,9 +11,11 @@ export interface SyncBadgeProps {
   className?: string;
   /** 小尺寸（電腦版頂部列用，不需要手指大小的點擊範圍） */
   compact?: boolean;
+  /** 迷你版（手機頂部）：只顯示燈號 + 離線／同步中／已同步 + 可編輯圖示，點擊範圍仍是 44px */
+  mini?: boolean;
 }
 
-export function SyncBadge({ onClick, className, compact }: SyncBadgeProps) {
+export function SyncBadge({ onClick, className, compact, mini }: SyncBadgeProps) {
   const sync = useSession((s) => s.sync);
   const canEdit = useCanEdit();
   const label = CONNECTION_LABEL[sync.connection];
@@ -26,6 +28,32 @@ export function SyncBadge({ onClick, className, compact }: SyncBadgeProps) {
   ]
     .filter(Boolean)
     .join('｜');
+
+  if (mini) {
+    const short = syncShortLabel(sync.connection, sync.pending);
+    const pill = (
+      <span
+        className={cn(
+          'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-bold',
+          sync.connection === 'offline' ? 'border-rose-300 bg-rose-50 text-rose-800' : 'border-slate-300 bg-white text-slate-800',
+        )}
+      >
+        <span className={cn('size-2 rounded-full', CONNECTION_DOT[sync.connection])} aria-hidden />
+        {short}
+        {canEdit ? <PenLine className="size-3 text-blue-700" aria-label="可編輯" /> : null}
+      </span>
+    );
+    const miniCls = cn('inline-flex min-h-11 shrink-0 items-center whitespace-nowrap', className);
+    return onClick ? (
+      <button type="button" className={miniCls} title={title} aria-label={title} onClick={onClick} data-testid="sync-badge">
+        {pill}
+      </button>
+    ) : (
+      <div className={miniCls} title={title} role="status" data-testid="sync-badge">
+        {pill}
+      </div>
+    );
+  }
 
   const content = (
     <>

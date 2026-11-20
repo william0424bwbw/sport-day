@@ -22,13 +22,21 @@ const tones = {
   error: 'bg-rose-600 text-white',
 };
 
-/** 放在 App 最外層一次即可。位置在畫面上方，不會擋住手機底部導覽列與操作按鈕 */
+/**
+ * 放在 App 最外層一次即可。
+ * 手機（< 1024px）：放在底部分頁列與「新增賽程」浮動按鈕的上方，不蓋住頂部的比賽日切換與底部按鈕；
+ * 電腦：畫面上方置中。提示本身不接收點擊（pointer-events-none），就算疊在內容上也不會擋住下面的按鈕。
+ */
 export function ToastViewport() {
   const items = useToastStore((s) => s.items);
   return (
-    <div aria-live="polite" className="pointer-events-none fixed inset-x-0 top-0 z-[100] flex flex-col items-center gap-2 px-4 pt-safe mt-3">
+    <div
+      aria-live="polite"
+      data-testid="toast-viewport"
+      className="pointer-events-none fixed inset-x-0 bottom-[calc(9rem+env(safe-area-inset-bottom,0px))] z-[100] flex flex-col items-center gap-2 px-4 lg:top-3 lg:bottom-auto"
+    >
       {items.map((t) => (
-        <div key={t.id} className={`pointer-events-auto max-w-md rounded-xl px-4 py-2.5 text-sm font-semibold shadow-lg ${tones[t.tone]}`}>
+        <div key={t.id} className={`max-w-md rounded-xl px-4 py-2.5 text-sm font-semibold shadow-lg ${tones[t.tone]}`}>
           {t.text}
         </div>
       ))}

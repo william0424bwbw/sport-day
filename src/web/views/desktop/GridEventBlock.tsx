@@ -99,10 +99,10 @@ export function GridEventBlock(props: GridEventBlockProps) {
             dragging && 'opacity-60',
           )}
         >
-          <span className={cn('text-[10px] font-bold truncate', props.checkInWarn ? 'text-amber-800' : 'text-slate-600')}>
+          <span className={cn('text-xs font-bold truncate', props.checkInWarn ? 'text-amber-900' : 'text-slate-700')}>
             {props.checkInWarn ? '⚠️ 重疊檢錄' : '檢錄'} {minToTime(ciStart)}
           </span>
-          <span className={cn('text-[9px] font-bold shrink-0', props.checkInWarn ? 'text-amber-700' : 'text-slate-400')}>
+          <span className={cn('text-xs font-bold shrink-0', props.checkInWarn ? 'text-amber-800' : 'text-slate-600')}>
             提早{offset}分
           </span>
         </div>
@@ -160,34 +160,34 @@ export function GridEventBlock(props: GridEventBlockProps) {
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1 mb-0.5">
             <div className="flex items-center gap-1 flex-wrap min-w-0">
-              <span className={cn('px-1.5 rounded text-[10px] font-bold', theme.badge)}>
+              <span className={cn('px-1.5 rounded text-xs font-bold', theme.badge)}>
                 {minToTime(startMin)} - {minToTime(endMin)}
               </span>
               {ev.linkPrev && (
-                <span className="px-1 rounded text-[9px] font-bold bg-indigo-600 text-white" title="已開啟磁吸：自動緊接前一場賽程">
-                  🧲磁吸
+                <span className="px-1 rounded text-xs font-bold bg-indigo-600 text-white" title="已開啟自動接續：前一項提早或延後時，這一項跟著移動">
+                  🔗接續
                 </span>
               )}
-              {live && <span className="px-1.5 rounded text-[9px] font-extrabold bg-rose-600 text-white animate-pulse">進行中</span>}
-              {completed && <span className="px-1 rounded text-[9px] font-bold bg-slate-600 text-white">已結束</span>}
+              {live && <span className="px-1.5 rounded text-xs font-extrabold bg-rose-600 text-white animate-pulse">進行中</span>}
+              {completed && <span className="px-1 rounded text-xs font-bold bg-slate-600 text-white">已結束</span>}
             </div>
             <div className="flex items-center gap-1 shrink-0">
               {show.attachments && hasAttachments && (
-                <span className="px-1 rounded bg-white/80 text-[9px] font-bold text-blue-700 border border-blue-200" title="附有道次表或選手名單">
+                <span className="px-1 rounded bg-white/80 text-xs font-bold text-blue-700 border border-blue-200" title="附有道次表或選手名單">
                   📎道次表
                 </span>
               )}
-              {span > 1 && <span className="text-[10px] font-extrabold opacity-75">橫跨 {props.venueLabel} 區</span>}
+              {span > 1 && <span className="text-xs font-extrabold opacity-75">橫跨 {props.venueLabel} 區</span>}
             </div>
           </div>
           <div className="text-sm font-extrabold leading-snug tracking-wide line-clamp-2 mt-0.5 break-all">
             {ev.title}
-            {show.audience && audience && <span className="ml-1 rounded bg-white/70 px-1 text-[10px] font-bold text-indigo-700">{audience}</span>}
+            {show.audience && audience && <span className="ml-1 rounded bg-white/70 px-1 text-xs font-bold text-indigo-700">{audience}</span>}
           </div>
         </div>
 
         {height >= 52 && (
-          <div className="text-[11px] opacity-85 truncate pt-1 border-t border-black/10 flex items-center justify-between gap-1">
+          <div className="text-xs opacity-90 truncate pt-1 border-t border-black/10 flex items-center justify-between gap-1">
             <span className="truncate font-medium">{show.referees && refSummary ? `裁判：${refSummary}` : '點擊查看詳細配置'}</span>
             {show.crew && (students > 0 || volunteers > 0) && (
               <span className="font-bold shrink-0">

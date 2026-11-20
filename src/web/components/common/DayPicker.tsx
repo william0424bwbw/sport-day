@@ -17,6 +17,7 @@ export interface DayPickerProps {
 
 export function DayPicker({ layout = 'chips', onSelect, className }: DayPickerProps) {
   const dates = useProject((s) => s.dates);
+  const loaded = useProject((s) => s.loaded);
   const events = useProject((s) => s.events);
   const current = useCurrentDay();
 
@@ -36,7 +37,7 @@ export function DayPicker({ layout = 'chips', onSelect, className }: DayPickerPr
   };
 
   if (dates.length === 0) {
-    return <p className={cn('text-sm text-slate-400', className)}>尚未建立比賽日</p>;
+    return <p className={cn('text-sm text-slate-600', className)}>{loaded ? '尚未建立比賽日' : '載入中…'}</p>;
   }
 
   if (layout === 'chips') {
@@ -56,7 +57,7 @@ export function DayPicker({ layout = 'chips', onSelect, className }: DayPickerPr
     <nav aria-label="比賽日" className={cn('space-y-3', className)}>
       {groupByCategory(dates).map((g) => (
         <div key={g.category}>
-          <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-bold text-slate-400">
+          <div className="mb-1 flex items-center gap-1.5 px-2 text-xs font-bold text-slate-500">
             <FolderOpen className="size-3.5" aria-hidden />
             <span>{g.category}</span>
           </div>
@@ -80,7 +81,7 @@ export function DayPicker({ layout = 'chips', onSelect, className }: DayPickerPr
                       <span className="min-w-0 truncate">{d.label || '未命名'}</span>
                       <span
                         className={cn(
-                          'shrink-0 rounded-full px-1.5 py-0.5 text-[11px]',
+                          'shrink-0 rounded-full px-1.5 py-0.5 text-xs',
                           active ? 'bg-blue-600 text-white' : 'bg-slate-200/70 text-slate-500',
                         )}
                         aria-label={`${counts.get(d.id) ?? 0} 個賽程`}

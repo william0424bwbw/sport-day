@@ -1,7 +1,7 @@
 // 成績公告與總錦標（年級畫面的「成績」「總錦標」）：只看已公布的單位。純函式，前端與測試共用。
-import { GRADES, gradeOfClass, type ScoringRule } from './competition';
+import { GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
 import { BIG_RELAY } from './draw';
-import { classPoints, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
+import { awardPlacesOfUnit, classPoints, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
 import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
 import { scheduleEventOfUnit } from './sheets';
 import type { Day, ScheduleEvent } from './types';
@@ -78,8 +78,11 @@ export interface BoardTable {
   rest: BoardRow[];
 }
 
-/** 一個已公布單位的公告表格（決賽：名次 1～規則的名次數；預賽：晉級者） */
-export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[]): BoardTable {
+/**
+ * 一個已公布單位的公告表格（決賽：名次 1～頒獎名單取的名次數（awardPlacesOfUnit，預設 = 積分規則名次數）；預賽：晉級者）。
+ * 超過積分規則名次數的名次 points = null（不得分，但列在前面）。
+ */
+export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[], awardPlaces?: AwardPlacesConfig): BoardTable {
   const ranks = rankRows(def.item, unit.rows);
   const sorted = sortByRank(unit.rows, ranks);
   const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');
@@ -91,11 +94,13 @@ export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[])
     return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified) };
   }
   const rule = ruleFor(def, unit, rules);
+  const places = awardPlacesOfUnit(def, unit, rules, awardPlaces);
   const rows = sorted.map((r) => {
     const place = ranks[r.key].place;
     return { ...base(r), qualified: false, points: place !== null && place <= rule.points.length ? rule.points[place - 1] : null };
   });
-  return { main: rows.filter((r) => r.points !== null), rest: rows.filter((r) => r.points === null) };
+  const listed = (r: BoardRow) => r.place !== null && r.place <= places;
+  return { main: rows.filter(listed), rest: rows.filter((r) => !listed(r)) };
 }
 
 /** 冠軍、亞軍、季軍、殿軍（有得分才給；同名次同稱號） */

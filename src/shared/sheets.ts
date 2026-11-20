@@ -6,6 +6,7 @@ import {
   AWARD_OTHER,
   fieldRuleText,
   GRADES,
+  type AwardPlacesConfig,
   type BigRelayColors,
   type BigRelayGrade,
   type ScoringRule,
@@ -13,6 +14,7 @@ import {
 import { BIG_RELAY, DEFAULT_LANES, drawIdOfEntry, fieldOrderNo } from './draw';
 import { eventRosterMatch, itemsInTitle } from './eventRoster';
 import {
+  awardPlacesOfUnit,
   awards,
   baseRowsOf,
   displayMark,
@@ -42,6 +44,8 @@ export interface SheetInput {
   days: Day[];
   venues: Venue[];
   rules: ScoringRule[];
+  /** 頒獎名單取前幾名（settings.awardPlaces，見 awardPlacesOf）；沒有 = 跟積分規則的名次數一樣 */
+  awardPlaces?: AwardPlacesConfig;
   /** 頒獎梯次手動指定（settings.awardSlots，見 awardSlotsOf）；沒有 = 全部自動 */
   awardSlots?: Record<string, string>;
   /** 大隊接力每班人數、各班顏色（settings.bigRelay，見 bigRelayOf）；沒有 = 都沒填 */
@@ -815,7 +819,7 @@ export function awardSlotResolver(input: Pick<SheetInput, 'events' | 'days' | 'a
 }
 
 /**
- * 頒獎名單：決賽單位（已公布的列出 1～規則名次數；還沒公布的列「成績還沒公布」），
+ * 頒獎名單：決賽單位（已公布的列出 1～頒獎名單取的名次數（awardPlacesOfUnit，預設 = 積分規則名次數）；還沒公布的列「成績還沒公布」），
  * 依標題有「頒獎」的賽程分梯次（見 awardSlotResolver：手動指定優先，其次自動對）；沒對到的放「其他」。
  */
 export function awardBatches(input: SheetInput, opts: { grade?: number | null } = {}): AwardBatch[] {
@@ -832,7 +836,7 @@ export function awardBatches(input: SheetInput, opts: { grade?: number | null } 
       label: def.label,
       published,
       rows: published
-        ? awards(def, unit, input.rules).map((a) => {
+        ? awards(def, unit, input.rules, awardPlacesOfUnit(def, unit, input.rules, input.awardPlaces)).map((a) => {
             const p = people({ key: a.rowKey, classCode: a.classCode });
             return { place: a.place, classCode: a.classCode, name: p.name, members: p.members, mark: a.mark, points: a.points };
           })
@@ -864,7 +868,7 @@ export function awardTable(batches: AwardBatch[]): FlatTable {
     const when = b.event ? `${b.event.day} ${b.event.time}` : '';
     for (const u of b.units) {
       if (!u.published) rows.push([b.title, when, u.label, '', '', '成績還沒公布', '', '']);
-      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.mark, String(r.points)]);
+      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.mark, r.points > 0 ? String(r.points) : '—']);
     }
   }
   return { header: ['頒獎梯次', '時間', '項目', '名次', '班級', '姓名／隊員', '成績', '得分'], rows };

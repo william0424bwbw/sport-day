@@ -55,7 +55,7 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
         {event.title || '未命名賽程'}
         {show.audience && audience && <span data-testid="audience-label" className="ml-1.5 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 align-middle text-xs font-bold text-indigo-700">{audience}</span>}
       </div>
-      <div className="mt-1 space-y-0.5 text-sm text-slate-600">
+      <div className="mt-1 space-y-0.5 text-sm text-slate-700">
         {show.checkIn && hasCheckIn && (
           <div className={cn('flex items-center gap-1', checkInOverlaps(events, event) && 'text-amber-700')}>
             <Clock className="size-3.5 shrink-0" />
@@ -97,7 +97,7 @@ export function EventCard({ event, onClick, variant = 'full', showLiveControls, 
     color.text,
     full ? 'p-3' : 'px-3 py-2',
     selected && 'ring-2 ring-blue-500 ring-offset-1',
-    status === 'done' && 'opacity-75',
+    status === 'done' && 'opacity-85',
   );
 
   return (

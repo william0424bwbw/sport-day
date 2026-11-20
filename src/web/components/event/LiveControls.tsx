@@ -29,7 +29,7 @@ function markStart(id: string) {
 function markEnd(id: string) {
   const cur = currentClockMin();
   useProject.getState().markActualEnd(id, cur);
-  toast(`■ 已記錄實際結束 (${minToTime(cur)})，後續磁吸賽程已自動向上接續！`, 'success');
+  toast(`■ 已記錄實際結束 (${minToTime(cur)})，後面設定「自動接續」的賽程已跟著提前`, 'success');
 }
 
 function reset(id: string) {

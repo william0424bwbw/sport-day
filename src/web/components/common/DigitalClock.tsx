@@ -31,7 +31,7 @@ function SimClock({ size, className }: Required<Pick<DigitalClockProps, 'size'>>
 
 function ClockFace({ size, className, time, date, sim }: { size: 'large' | 'compact'; className?: string; time: string; date: string; sim?: boolean }) {
   const simTag = sim && (
-    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-[11px] font-bold text-amber-800" data-testid="clock-sim-tag">
+    <span className="rounded-md bg-amber-100 px-1.5 py-0.5 text-xs font-bold text-amber-800" data-testid="clock-sim-tag">
       模擬
     </span>
   );

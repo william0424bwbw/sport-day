@@ -1,8 +1,8 @@
 // 賽務細流表（舊版 rundownModal）：公文格式預覽、範圍（當日／全部）、CSV 匯出、列印／另存 A4 PDF
 // 列印時只印 #print-root（見 index.css 的 @media print），畫面上的彈出層與其他內容都不會印出
 import { Printer, Table } from 'lucide-react';
-import { useState } from 'react';
-import { createPortal } from 'react-dom';
+import { useEffect, useState } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { meetNameOf } from '@shared/competition';
 import { eventsOfDay } from '@shared/schedule';
 import { formatRange } from '@shared/time';
@@ -29,15 +29,59 @@ import {
   type RundownScope,
 } from './exportData';
 
+/** 列印時間（2026/11/20 09:05） */
+function formatPrintedAt(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}/${p(d.getMonth() + 1)}/${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+/** 瀏覽器支援 @page 頁邊框（@bottom-right 放頁碼）：Chromium 131 以後（Chrome、Edge） */
+function supportsPageMarginBoxes(): boolean {
+  try {
+    const m = /Chrom(?:e|ium)\/(\d+)/.exec(navigator.userAgent);
+    return Boolean(m && Number(m[1]) >= 131);
+  } catch {
+    return false;
+  }
+}
+
+/** 列印的頁尾：支援頁邊框的瀏覽器在每頁底部印「列印時間」與「第 n / N 頁」；不支援的改用固定頁尾（每頁重複）只印列印時間 */
+function PrintFooter({ printedAt }: { printedAt: string }) {
+  const [marginBoxes] = useState(supportsPageMarginBoxes);
+  const text = `列印時間：${printedAt}`;
+  if (!marginBoxes) {
+    return <div className="rundown-print-footer">{text}</div>;
+  }
+  const css = `@page {
+  @bottom-left { content: ${JSON.stringify(text)}; font-size: 9pt; color: #334155; }
+  @bottom-right { content: "第 " counter(page) " / " counter(pages) " 頁"; font-size: 9pt; color: #334155; }
+}`;
+  return <style>{css}</style>;
+}
+
 /** 細流表內容：工具列 + 文件預覽；放在 Modal 裡使用 */
 export function RundownPanel() {
   const venues = useProject((s) => s.venues);
   const dates = useProject((s) => s.dates);
   const events = useProject((s) => s.events);
+  const loaded = useProject((s) => s.loaded);
   const updateDay = useProject((s) => s.updateDay);
   const currentDayId = useSession((s) => s.currentDayId);
   const canEdit = useCanEdit();
   const [scope, setScope] = useState<RundownScope>('current');
+  const [printedAt, setPrintedAt] = useState(() => formatPrintedAt(new Date()));
+
+  // 用瀏覽器選單或 Ctrl+P 列印時，也更新列印時間
+  useEffect(() => {
+    const onBeforePrint = () => flushSync(() => setPrintedAt(formatPrintedAt(new Date())));
+    window.addEventListener('beforeprint', onBeforePrint);
+    return () => window.removeEventListener('beforeprint', onBeforePrint);
+  }, []);
+
+  const print = () => {
+    flushSync(() => setPrintedAt(formatPrintedAt(new Date())));
+    window.print();
+  };
 
   const data: ProjectData = { venues, dates, events };
   const days = rundownDays(dates, scope, currentDayId);
@@ -78,18 +122,19 @@ export function RundownPanel() {
           <Button variant="success" icon={<Table className="size-4" />} onClick={exportCsv} disabled={days.length === 0}>
             匯出 Excel（.csv）
           </Button>
-          <Button variant="primary" icon={<Printer className="size-4" />} onClick={() => window.print()} disabled={days.length === 0}>
+          <Button variant="primary" icon={<Printer className="size-4" />} onClick={print} disabled={days.length === 0}>
             列印／另存 PDF
           </Button>
         </div>
       </div>
 
-      <RundownDocument data={data} days={days} onStaffChange={canEdit ? setStaff : undefined} />
+      <RundownDocument data={data} days={days} loading={!loaded} onStaffChange={canEdit ? setStaff : undefined} />
 
       {/* 列印用的副本：平常隱藏，列印時只印這一份（大會人員顯示為文字） */}
       {createPortal(
         <div id="print-root" className="hidden print:block">
           <RundownDocument data={data} days={days} print />
+          <PrintFooter printedAt={printedAt} />
         </div>,
         document.body,
       )}
@@ -103,13 +148,19 @@ interface DocumentProps {
   /** 有傳入時大會人員可直接編輯（管理者） */
   onStaffChange?: (day: Day, key: keyof GeneralStaff, value: string) => void;
   print?: boolean;
+  /** 還沒載入資料（不要顯示「尚未建立比賽日」） */
+  loading?: boolean;
 }
 
 /** 細流表文件本體（畫面預覽與列印共用） */
-export function RundownDocument({ data, days, onStaffChange, print }: DocumentProps) {
+export function RundownDocument({ data, days, onStaffChange, print, loading }: DocumentProps) {
   const meetName = meetNameOf(data.settings);
   if (days.length === 0) {
-    return <p className="rounded-xl border border-dashed border-slate-200 py-8 text-center text-sm text-slate-400">尚未建立比賽日</p>;
+    return (
+      <p className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-600">
+        {loading ? '載入賽程資料中…' : '尚未建立比賽日'}
+      </p>
+    );
   }
   return (
     <div className="space-y-8 text-slate-800">

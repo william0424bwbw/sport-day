@@ -76,7 +76,7 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
           <h2 data-testid="day-title" className="text-base font-bold text-slate-900">
             {day.label}
           </h2>
-          <span data-testid="event-count" className="text-xs text-slate-400 font-medium">
+          <span data-testid="event-count" className="text-xs text-slate-600 font-medium">
             {dayEvents.length} 個項目
           </span>
           {canEdit && !day.commandDeckEnabled && (
@@ -97,7 +97,7 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
 
         {canEdit ? (
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-slate-400 hidden xl:inline">拖拉積木或連點兩下時間格新增：</span>
+            <span className="text-xs text-slate-600 hidden xl:inline">拖拉積木或連點兩下時間格新增：</span>
             <div
               role="button"
               tabIndex={0}

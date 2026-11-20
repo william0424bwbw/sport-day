@@ -135,7 +135,7 @@ function resolveColumn(h: NonNullable<ReturnType<typeof parseHeader>>, grade: nu
 const EMPTY_NAME = /^(無|沒有|空|x|X|-|－|—|\/|n\/?a|N\/?A)$/;
 
 /**
- * 「50601 陳宥達」「60203鄭彥澤」「1號吳子暘」「3楊翰承」「04劉宸傑」「2 劉宇宸」→ 座號 + 姓名。
+ * 「50601 王小明」「60203李大華」「1號陳小美」「3林志明」「04張家豪」「2 黃美玲」→ 座號 + 姓名。
  * 五碼學號（班級 + 座號）只取座號；沒寫座號的 seat = null。
  */
 export function parseName(raw: string, classCode: string): { seat: string | null; name: string } | null {
@@ -145,7 +145,7 @@ export function parseName(raw: string, classCode: string): { seat: string | null
   if (m && m[1] === classCode) return { seat: String(Number(m[2])), name: m[3].trim() };
   m = s.match(/^(\d{1,2})\s*號?\s*(\D.*)$/);
   if (m) return { seat: String(Number(m[1])), name: m[2].replace(/^號\s*/, '').trim() };
-  // 姓名後面才寫座號：陳宥達 01、陳宥達(1)
+  // 姓名後面才寫座號：王小明 01、王小明(1)
   m = s.match(/^(\D+?)\s*[(（]?(\d{1,2})號?[)）]?$/);
   if (m) return { seat: String(Number(m[2])), name: m[1].trim() };
   return { seat: null, name: s };
@@ -236,8 +236,8 @@ export function mergeRoster(current: RosterEntry[], incoming: ParsedRoster): Ros
 export type NameMode = 'full' | 'mask' | 'hidden';
 
 export const NAME_MODES: { id: NameMode; label: string; hint: string }[] = [
-  { id: 'full', label: '全名', hint: '楊品浩' },
-  { id: 'mask', label: '遮名', hint: '楊○浩' },
+  { id: 'full', label: '全名', hint: '王小明' },
+  { id: 'mask', label: '遮名', hint: '王○明' },
   { id: 'hidden', label: '不顯示', hint: '只顯示座號' },
 ];
 
@@ -247,7 +247,7 @@ export function nameModeOf(settings: { [key: string]: unknown } | undefined): Na
   return m === 'full' || m === 'hidden' ? m : 'mask';
 }
 
-/** 楊品浩 → 楊○浩；陳林鈺淇 → 陳○○淇；兩個字 → 林○ */
+/** 王小明 → 王○明；陳林鈺淇 → 陳○○淇；兩個字 → 林○ */
 export function maskName(name: string): string {
   const chars = [...name];
   if (chars.length <= 1) return name;

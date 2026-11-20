@@ -67,7 +67,7 @@ export function VenueView() {
     <div className="space-y-3">
       <PageTitle title="場地時間軸" />
       {venues.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
           還沒有場地，請到「設定」新增
         </p>
       ) : (
@@ -87,7 +87,7 @@ export function VenueView() {
           )}
           {venue && (
             <>
-              {venue.subtitle && <p className="text-sm text-slate-500">{venue.subtitle}</p>}
+              {venue.subtitle && <p className="text-sm text-slate-600">{venue.subtitle}</p>}
               {canEdit && (
                 <p className="text-xs text-slate-500">長按賽程可拖曳改時間，拖曳上下邊緣調整長度，點空白處新增。</p>
               )}
@@ -163,7 +163,7 @@ function VenueTimeline({ dayId, venueId, canEdit }: { dayId: string; venueId: st
           {HOURS.map((h) => (
             <span
               key={h}
-              className="absolute right-2 -translate-y-1/2 text-[11px] font-semibold tabular-nums text-slate-400"
+              className="absolute right-1.5 -translate-y-1/2 text-xs font-semibold tabular-nums text-slate-600"
               style={{ top: y(h * 60) }}
             >
               {minToTime(h * 60)}
@@ -200,7 +200,7 @@ function VenueTimeline({ dayId, venueId, canEdit }: { dayId: string; venueId: st
 
           {nowInDay && (
             <div className="pointer-events-none absolute inset-x-0 z-20 border-t-2 border-rose-500" style={{ top: y(nowMin) }} aria-hidden>
-              <span className="absolute -top-2.5 right-0 rounded bg-rose-500 px-1 text-[10px] font-bold text-white tabular-nums">
+              <span className="absolute -top-3 right-0 rounded bg-rose-600 px-1 text-xs font-bold text-white tabular-nums">
                 {minToTime(Math.floor(nowMin))}
               </span>
             </div>
@@ -208,7 +208,7 @@ function VenueTimeline({ dayId, venueId, canEdit }: { dayId: string; venueId: st
         </div>
       </div>
       {events.length === 0 && (
-        <p className="pointer-events-none absolute inset-x-12 top-16 text-center text-sm text-slate-400">
+        <p className="pointer-events-none absolute inset-x-12 top-16 text-center text-sm text-slate-600">
           這個場地當天沒有賽程{canEdit ? '，點時間軸空白處新增' : ''}
         </p>
       )}
@@ -264,8 +264,8 @@ function TimelineBlock({
           style={{ top: y(ci), height: (ev.startMin - ci) * PX_PER_MIN, left, width }}
           aria-hidden
         >
-          {(ev.startMin - ci) * PX_PER_MIN >= 14 && (
-            <span className={cn('block truncate px-1 text-[10px] font-semibold leading-3', warn ? 'text-amber-700' : 'text-slate-500')}>
+          {(ev.startMin - ci) * PX_PER_MIN >= 16 && (
+            <span className={cn('block truncate px-1 text-xs font-semibold leading-4', warn ? 'text-amber-800' : 'text-slate-700')}>
               {warn ? '檢錄重疊' : '檢錄'} {minToTime(ci)}
             </span>
           )}
@@ -291,7 +291,7 @@ function TimelineBlock({
           color.border,
           color.bg,
           color.text,
-          status === 'done' && !dragging && 'opacity-60',
+          status === 'done' && !dragging && 'opacity-75',
           status === 'live' && 'ring-2 ring-emerald-500',
           dragging && 'z-30 shadow-xl ring-2 ring-blue-500',
           dragging === 'move' && 'scale-[1.02] opacity-95',
@@ -299,9 +299,9 @@ function TimelineBlock({
         style={{ top: y(ev.startMin), height, left, width }}
       >
         <div className="h-full overflow-hidden px-1.5 py-0.5">
-          <p className="truncate text-[11px] font-bold leading-4 tabular-nums">
+          <p className="truncate text-xs font-bold leading-4 tabular-nums">
             {formatRange(ev.startMin, ev.endMin)}
-            {(ev.venueIds || []).length > 1 && <span className="ml-1 font-normal opacity-70">跨 {ev.venueIds.length} 場地</span>}
+            {(ev.venueIds || []).length > 1 && <span className="ml-1 font-semibold opacity-80">跨 {ev.venueIds.length} 場地</span>}
           </p>
           {height >= 36 && <p className="line-clamp-2 text-xs font-semibold leading-4">{ev.title}</p>}
         </div>

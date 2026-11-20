@@ -44,7 +44,7 @@ export function AgendaView() {
       <PageTitle
         title="賽程"
         aside={
-          <span className="text-sm text-slate-500" data-testid="agenda-count">
+          <span className="text-sm text-slate-600" data-testid="agenda-count">
             {activeCount ? `${shown.length} / ${all.length} 項` : `共 ${all.length} 項`}
           </span>
         }
@@ -80,13 +80,13 @@ export function AgendaView() {
       </div>
 
       {shown.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
           {all.length === 0 ? '這一天還沒有賽程' : '沒有符合篩選條件的賽程'}
         </p>
       ) : (
         groupByHour(shown).map((g) => (
           <section key={g.hour} className="space-y-2" aria-label={`${minToTime(g.hour * 60)} 時段`}>
-            <h2 className="text-xs font-bold tracking-wide text-slate-500">{minToTime(g.hour * 60)}</h2>
+            <h2 className="text-xs font-bold tracking-wide text-slate-700">{minToTime(g.hour * 60)}</h2>
             <ul className="space-y-2" data-testid="agenda-list">
               {g.events.map((ev) => (
                 <li key={ev.id} className="min-w-0">

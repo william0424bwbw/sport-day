@@ -4,7 +4,7 @@
 import { Camera, Megaphone, PenLine, Printer, RefreshCw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
-import { AWARD_OTHER, awardSlotsOf, GRADES } from '@shared/competition';
+import { AWARD_OTHER, awardPlacesOf, awardSlotsOf, GRADES } from '@shared/competition';
 import { itemKind, qualifiers, type UnitDef } from '@shared/results';
 import { DEFAULT_QUALIFY_N } from '@shared/resultTypes';
 import { awardCeremonies, awardSlotResolver, type AwardSlot, type EventInfo } from '@shared/sheets';
@@ -43,8 +43,28 @@ export function ResultsAdmin() {
   }
   return (
     <div className="space-y-4" data-testid="results-admin">
+      <AwardPlacesHint />
       <UnitsOverview token={token} />
     </div>
+  );
+}
+
+/** 提醒頒獎名單列到第幾名（避免老師以為只要上台的前三名） */
+function AwardPlacesHint() {
+  const settings = useProject((s) => s.settings);
+  const c = awardPlacesOf(settings);
+  const custom = Object.keys(c.byRule).length + Object.keys(c.byItem).length;
+  const base = c.all ? `全部項目列到前 ${c.all} 名` : '跟積分規則（例如個人前 6 名、團體前 4 名）';
+  return (
+    <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="award-places-hint">
+      頒獎名單：{base}
+      {custom > 0 ? `，另有 ${custom} 個個別調整` : ''}。
+      要改請到{' '}
+      <Link className="font-semibold underline" to={adminPath('settings')}>
+        設定 → 頒獎名單取前幾名
+      </Link>
+      。
+    </p>
   );
 }
 

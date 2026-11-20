@@ -1,6 +1,7 @@
 // API client：與網頁同網域的 /api/...（Worker 提供）
 
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
+import type { FinalLane } from '@shared/finalAdvance';
 import type { RosterEntry } from '@shared/roster';
 import type { ProjectData, ProjectResponse } from '@shared/types';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
@@ -68,7 +69,7 @@ export async function apiFetch(url: string, init?: RequestInit): Promise<Respons
 export const tooManyAttemptsMessage = (retryAfterSec: number) => `密碼錯太多次，請 ${Math.max(1, Math.ceil(retryAfterSec / 60))} 分鐘後再試`;
 
 /** 錯誤回應 → ApiError（429 顯示要等幾分鐘） */
-export async function responseError(res: Response, fallback = `雲端回應錯誤（HTTP ${res.status}）`): Promise<ApiError> {
+export async function responseError(res: Response, fallback = `雲端暫時出了問題，請稍後再試（代碼 ${res.status}）`): Promise<ApiError> {
   let message = fallback;
   try {
     const body = (await res.json()) as { message?: string; error?: string; retryAfter?: number };
@@ -268,7 +269,7 @@ export async function undoDrawSave(id: string, token: string): Promise<{ grade: 
 /** 透過伺服器讀 Google 試算表的 CSV（管理者） */
 export async function fetchSheetCsv(url: string, token: string): Promise<string> {
   const res = await apiFetch(`/api/sheet?url=${encodeURIComponent(url)}`, { headers: authHeader(token) });
-  if (!res.ok) throw await responseError(res, `讀取失敗（HTTP ${res.status}）`);
+  if (!res.ok) throw await responseError(res, `讀取失敗，請稍後再試（代碼 ${res.status}）`);
   try {
     return await res.text();
   } catch (err) {
@@ -280,6 +281,8 @@ export async function fetchSheetCsv(url: string, token: string): Promise<string>
 
 export interface ResultsResponse {
   units: ResultUnit[];
+  /** 預賽已公布的決賽組道（只有 key、組、道；舊版伺服器沒有） */
+  finalLanes?: Record<string, FinalLane[]>;
 }
 
 const unitPath = (id: string, unitId: string) => `${projectPath(id)}/results/${encodeURIComponent(unitId)}`;
@@ -330,7 +333,7 @@ export async function putResultUnit(
     throw new ResultConflictError(unit);
   }
   if (!res.ok) {
-    let message = `雲端回應錯誤（HTTP ${res.status}）`;
+    let message = `雲端暫時出了問題，請稍後再試（代碼 ${res.status}）`;
     try {
       const b = (await res.json()) as { message?: string };
       if (b?.message) message = b.message;
@@ -377,7 +380,7 @@ export const photoUrl = (id: string, photoId: string) => `${projectPath(id)}/pho
 export async function fetchPhotoBlob(id: string, photoId: string, auth?: Auth): Promise<Blob> {
   const res = await apiFetch(photoUrl(id, photoId), { headers: authHeaders(auth) });
   if (res.status === 429) throw await responseError(res);
-  if (!res.ok) throw new ApiError(res.status, res.status === 404 ? '找不到這張照片' : `讀取照片失敗（HTTP ${res.status}）`);
+  if (!res.ok) throw new ApiError(res.status, res.status === 404 ? '找不到這張照片' : `讀取照片失敗，請稍後再試（代碼 ${res.status}）`);
   try {
     return await res.blob();
   } catch (err) {

@@ -78,7 +78,8 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
       { replace: true },
     );
   }, [urlMode, setMode, setParams]);
-  useResultsRefresh(mode !== 'schedule');
+  // 賽程模式選了班級：決賽項目下面要列本班晉級者（只用已公布的成績），也要讀成績
+  useResultsRefresh(mode !== 'schedule' || classCode !== null);
 
   return (
     <div className={cn('space-y-4', className)} data-testid="grade-schedule" data-mode={mode}>

@@ -113,13 +113,13 @@ describe('mergeRoster', () => {
 
 describe('姓名顯示方式', () => {
   it('遮名', () => {
-    expect(maskName('楊品浩')).toBe('楊○浩');
+    expect(maskName('王小明')).toBe('王○明');
     expect(maskName('陳林鈺淇')).toBe('陳○○淇');
     expect(maskName('林丹')).toBe('林○');
   });
   it('不顯示只留座號', () => {
     const list = applyNameMode(
-      [{ id: 'x', classCode: '601', grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: '3', name: '楊品浩' }],
+      [{ id: 'x', classCode: '601', grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: '3', name: '王小明' }],
       'hidden',
     );
     expect(list[0]).toMatchObject({ name: '', seat: '3' });

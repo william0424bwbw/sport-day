@@ -101,7 +101,7 @@ export function TimelineGrid(props: TimelineGridProps) {
       <div className="flex flex-col" style={{ minWidth: TIME_AXIS_WIDTH + layoutMinWidth(layout), maxWidth: TIME_AXIS_WIDTH + layoutMaxWidth(layout) }}>
         {/* 場地欄位表頭（捲動時固定在上方） */}
         <div className="sticky top-0 z-20 flex bg-white border-b border-slate-200 shadow-sm">
-          <div className="w-16 shrink-0 py-2.5 px-2 text-center text-[11px] font-bold text-slate-400 border-r border-slate-200 bg-slate-50 sticky left-0 z-30">
+          <div className="w-16 shrink-0 py-2.5 px-2 text-center text-xs font-bold text-slate-600 border-r border-slate-200 bg-slate-50 sticky left-0 z-30">
             時間
           </div>
           <div className="flex-1 grid" style={{ gridTemplateColumns: template }}>
@@ -117,7 +117,7 @@ export function TimelineGrid(props: TimelineGridProps) {
                   className="flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 border-r border-slate-200/80 last:border-r-0 min-w-0 bg-slate-100/80 text-slate-500 hover:bg-slate-200/70"
                 >
                   {/* 橫寫、只留一行（完整名稱在提示文字），表頭高度和一般場地一樣，不再把下方賽程往下擠 */}
-                  <span className="w-full truncate text-center text-[11px] font-bold leading-tight">{v.name}</span>
+                  <span className="w-full truncate text-center text-xs font-bold leading-tight">{v.name}</span>
                   <ChevronsLeftRight className="size-3.5 shrink-0" aria-hidden />
                 </button>
               ) : (
@@ -127,7 +127,7 @@ export function TimelineGrid(props: TimelineGridProps) {
                   className={cn('relative py-2 px-2 text-center border-r border-slate-200/80 last:border-r-0 min-w-0', v.id === 'S' && 'bg-amber-50/60')}
                 >
                   <div className={cn('text-xs font-extrabold truncate', v.id === 'S' ? 'text-amber-800' : 'text-slate-800')}>{v.name}</div>
-                  <div className={cn('text-[10px] truncate', v.id === 'S' ? 'text-amber-600 font-semibold' : 'text-slate-400')}>
+                  <div className={cn('text-xs truncate', v.id === 'S' ? 'text-amber-700 font-semibold' : 'text-slate-600')}>
                     {v.subtitle || ' '}
                   </div>
                   {expanded.has(v.id) && layout[i].count === 0 && (
@@ -150,12 +150,12 @@ export function TimelineGrid(props: TimelineGridProps) {
               return (
                 <div key={m} style={{ height: SLOT_HEIGHT }} className={cn('relative border-b', half ? 'border-slate-200/80' : 'border-transparent')}>
                   {half && m > DAY_START_MIN && (
-                    <span className={cn('absolute -top-2 right-2 text-[11px]', m % 60 === 0 ? 'text-slate-700 font-bold' : 'text-slate-400 font-semibold')}>
+                    <span className={cn('absolute -top-2 right-2 text-xs', m % 60 === 0 ? 'text-slate-800 font-bold' : 'text-slate-600 font-semibold')}>
                       {minToTime(m)}
                     </span>
                   )}
                   {m === DAY_START_MIN && (
-                    <span className="absolute top-0.5 right-2 text-[11px] text-slate-700 font-bold">{minToTime(m)}</span>
+                    <span className="absolute top-0.5 right-2 text-xs text-slate-800 font-bold">{minToTime(m)}</span>
                   )}
                 </div>
               );
@@ -247,7 +247,7 @@ export function TimelineGrid(props: TimelineGridProps) {
             {newPreview && (
               <div
                 data-testid="grid-drop-preview"
-                className="absolute z-30 pointer-events-none rounded-xl border-2 border-dashed border-blue-500 bg-blue-500/10 px-2 py-1 text-[11px] font-bold text-blue-700"
+                className="absolute z-30 pointer-events-none rounded-xl border-2 border-dashed border-blue-500 bg-blue-500/10 px-2 py-1 text-xs font-bold text-blue-700"
                 style={{
                   top: minToY(newPreview.startMin) + 2,
                   height: (Math.min(NEW_EVENT_MINUTES, DAY_END_MIN - newPreview.startMin) / 10) * SLOT_HEIGHT - 4,
@@ -267,7 +267,7 @@ export function TimelineGrid(props: TimelineGridProps) {
               >
                 <div className="size-2.5 rounded-full bg-rose-600 -ml-1.5 shadow ring-2 ring-white" />
                 <div className="flex-1 h-[2px] bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]" />
-                <span className="mr-2 px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-mono font-bold shadow">
+                <span className="mr-2 px-1.5 py-0.5 rounded bg-rose-600 text-white text-xs font-mono font-bold shadow">
                   {minToTime(Math.floor(nowMin))} LIVE
                 </span>
               </div>

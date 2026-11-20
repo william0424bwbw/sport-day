@@ -316,7 +316,7 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
             placeholder={defaultCheckInPlace(draft, venues) ? `預設：${defaultCheckInPlace(draft, venues)}` : '例如：司令台左側'}
             hint="空白 = 用場地的檢錄地點" onChange={(e) => patch({ checkInPlace: e.target.value })} />
           <EventCheckInMap eventId={eventId} draft={draft} patch={patch} />
-          <Toggle label="與前一項目磁吸連動" description="前一項提早結束或延後時，本項目自動跟著移動"
+          <Toggle label="自動接續前一項" description="前一項提早結束或延後時，本項目自動跟著移動"
             checked={draft.linkPrev} onChange={(v) => patch({ linkPrev: v })} />
         </Group>
 

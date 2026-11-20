@@ -3,6 +3,7 @@
 import { CalendarClock, GraduationCap, ListOrdered, MapPin, Plus, Settings } from 'lucide-react';
 import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router';
 import { DayPicker } from '../components/common/DayPicker';
+import { OfflineBanner } from '../components/common/OfflineBanner';
 import { SyncBadge } from '../components/common/SyncBadge';
 import { AnnouncementBar } from '../features/announcements/AnnouncementBar';
 import { useGradeView } from '../features/gradeSchedule/useGradeView';
@@ -55,12 +56,13 @@ export function MobileApp() {
     <div className="flex min-h-dvh flex-col overflow-x-clip">
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 pt-safe backdrop-blur">
         <PracticeBanner />
+        <OfflineBanner />
         <div className="flex min-h-14 items-center gap-2 px-3 py-1.5">
           <div className="min-w-0 flex-1">
-            {onGrade ? <span className="px-1 text-sm font-semibold text-slate-500">依年級查詢所有比賽日</span> : <DayPicker layout="chips" />}
+            {onGrade ? <span className="px-1 text-sm font-semibold text-slate-700">依年級查詢所有比賽日</span> : <DayPicker layout="chips" />}
           </div>
           <div className="shrink-0">
-            <SyncBadge onClick={() => navigate({ pathname: '/settings', search })} />
+            <SyncBadge mini onClick={() => navigate({ pathname: '/settings', search })} />
           </div>
         </div>
         <AnnouncementBar
@@ -113,7 +115,7 @@ export function MobileApp() {
                 className={({ isActive }) =>
                   cn(
                     'flex min-h-16 flex-col items-center justify-center gap-0.5 text-xs font-semibold transition-colors',
-                    isActive ? 'text-blue-600' : 'text-slate-500 active:text-slate-700',
+                    isActive ? 'text-blue-700' : 'text-slate-600 active:text-slate-800',
                   )
                 }
               >

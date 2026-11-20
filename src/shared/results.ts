@@ -1,6 +1,6 @@
 // 成績登錄的計算（純函式，前端、Worker 共用；設計見 docs/results.md 的「計算」）
 //   成績寫法 → 數值、排名（同分、棄權、手動名次）、預賽晉級、比賽單位清單、預設名單、頒獎與班級積分。
-import { DEFAULT_SCORING_RULES, GRADES, gradeOfClass, type ScoringRule } from './competition';
+import { awardPlacesFor, DEFAULT_SCORING_RULES, GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
 import { BIG_RELAY, bigRelayGrades, drawId, drawIdOfEntry, fieldOrderNo, parseDrawCode } from './draw';
 import { eventRosterMatch } from './eventRoster';
 import { RELAY_ITEM, type RosterEntry } from './roster';
@@ -433,20 +433,35 @@ export interface Award {
 }
 
 /**
- * 得獎名單（決賽單位用）：名次 1～規則的分數個數。
- * 同名次的每一列都列入、都拿那個名次的全部分數（不平分），例：兩人並列第 2 都拿第 2 名的分數，下一位是第 4 名。
+ * 頒獎名單（和成績公告）列到第幾名：settings.awardPlaces 的項目 → 積分規則 → 全部 → 單位積分規則的名次數（見 awardPlacesFor）。
+ * config 沒給 = 跟積分規則的名次數一樣。
  */
-export function awards(def: Pick<UnitDef, 'item'>, unit: Pick<ResultUnit, 'ruleId' | 'rows'>, rules: ScoringRule[]): Award[] {
+export function awardPlacesOfUnit(
+  def: Pick<UnitDef, 'item'>,
+  unit: Pick<ResultUnit, 'ruleId'> | null,
+  rules: ScoringRule[],
+  config?: AwardPlacesConfig,
+): number {
+  return awardPlacesFor(config, def.item, ruleFor(def, unit, rules));
+}
+
+/**
+ * 得獎名單（決賽單位用）：名次 1～places（沒給 = 規則的分數個數；積分一律用這個）。
+ * 同名次的每一列都列入、都拿那個名次的全部分數（不平分），例：兩人並列第 2 都拿第 2 名的分數，下一位是第 4 名。
+ * places 超過規則的分數個數時，多出來的名次得 0 分（只列在頒獎名單上）。
+ */
+export function awards(def: Pick<UnitDef, 'item'>, unit: Pick<ResultUnit, 'ruleId' | 'rows'>, rules: ScoringRule[], places?: number): Award[] {
   const rule = ruleFor(def, unit, rules);
+  const limit = places ?? rule.points.length;
   const ranks = rankRows(def.item, unit.rows);
   return sortByRank(unit.rows, ranks)
     .filter((r) => {
       const p = ranks[r.key].place;
-      return p !== null && p <= rule.points.length;
+      return p !== null && p <= limit;
     })
     .map((r) => {
       const place = ranks[r.key].place!;
-      return { place, rowKey: r.key, classCode: r.classCode, mark: displayMark(def.item, r.mark), points: rule.points[place - 1] };
+      return { place, rowKey: r.key, classCode: r.classCode, mark: displayMark(def.item, r.mark), points: rule.points[place - 1] ?? 0 };
     });
 }
 

@@ -11,16 +11,16 @@ export const STATUS_LABEL: Record<EventStatus, string> = {
 };
 
 export const STATUS_CLASS: Record<EventStatus, string> = {
-  upcoming: 'bg-slate-100 text-slate-600',
+  upcoming: 'bg-slate-100 text-slate-700',
   checkin: 'bg-amber-100 text-amber-800',
   live: 'bg-emerald-600 text-white',
-  done: 'bg-slate-200 text-slate-500',
+  done: 'bg-slate-200 text-slate-700',
 };
 
 export const CONNECTION_LABEL: Record<ConnectionState, string> = {
   connecting: '連線中',
   live: '即時同步',
-  polling: '輪詢中',
+  polling: '定時更新',
   offline: '離線',
   local: '本機',
 };
@@ -32,6 +32,15 @@ export const CONNECTION_DOT: Record<ConnectionState, string> = {
   offline: 'bg-rose-500',
   local: 'bg-slate-400',
 };
+
+/** 手機頂部的精簡狀態（離線／同步中／待上傳／已同步） */
+export function syncShortLabel(connection: ConnectionState, pending: boolean): string {
+  if (connection === 'offline') return '離線';
+  if (connection === 'local') return '本機';
+  if (pending) return '待上傳';
+  if (connection === 'connecting') return '同步中';
+  return '已同步';
+}
 
 export const ROLE_OPTIONS = [
   { id: 'admin', label: '管理者' },

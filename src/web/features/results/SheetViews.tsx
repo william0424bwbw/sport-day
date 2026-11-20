@@ -515,7 +515,7 @@ export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
                             {r.name ? <span className="font-semibold">{r.name}</span> : <span className="text-[10.5px] leading-tight">{r.members.join('、')}</span>}
                           </td>
                           <td className={cn(cell, 'text-center font-mono tabular-nums')}>{r.mark}</td>
-                          <td className={cn(cell, 'text-center tabular-nums')}>{r.points}</td>
+                          <td className={cn(cell, 'text-center tabular-nums')}>{r.points > 0 ? r.points : '—'}</td>
                         </tr>
                       ))}
                     </tbody>

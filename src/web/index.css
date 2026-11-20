@@ -70,6 +70,14 @@ body {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
+  /* 細流表頁尾（瀏覽器不支援 @page 頁邊框時的備案）：position: fixed 在列印時每一頁都會重複 */
+  .rundown-print-footer {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    font-size: 9pt;
+    color: #334155;
+  }
 }
 
 /* 公告跑馬燈：內容複製兩份，移動一半寬度剛好接回開頭 */

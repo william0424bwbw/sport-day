@@ -182,7 +182,7 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   await page.evaluate(() => localStorage.removeItem('sport-day:v1:adminToken'));
   await page.goto(`/record?unit=${encodeURIComponent(UNIT)}`);
   const view = page.getByTestId('unit-editor');
-  await expect(view.getByTestId('published-notice')).toHaveText('已公布，要修改請找管理者');
+  await expect(view.getByTestId('published-notice')).toHaveText('已公布，要修改請找管理者', { timeout: 15_000 }); // 測試主機剛啟動時確認密碼較慢
   await expect(view.getByTestId(`mark-${RUNNERS[0].e.id}`)).toBeDisabled();
   await expect(view.getByRole('button', { name: '儲存', exact: true })).toHaveCount(0);
   await expect(view.getByRole('button', { name: /拍照上傳/ })).toHaveCount(0);

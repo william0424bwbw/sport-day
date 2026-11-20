@@ -103,6 +103,53 @@ export function scoringRulesOf(settings: ProjectSettings | undefined): ScoringRu
   return list.filter(isRule);
 }
 
+// ---- 頒獎名單取前幾名 ----
+
+/** 頒獎名單最多取幾名（設定的上限） */
+export const MAX_AWARD_PLACES = 20;
+
+/**
+ * 頒獎名單（和成績公告的名次表）取前幾名（settings.awardPlaces）。沒設定的層級往下一層找：
+ *   項目（byItem，例如「壘球擲遠」）→ 積分規則（byRule，規則 id）→ 全部項目（all）→ 該項目積分規則的名次數（預設）。
+ * 只影響「列出幾名」，不影響積分：超過積分規則名次數的名次得 0 分。
+ */
+export interface AwardPlacesConfig {
+  all?: number;
+  byRule: Record<string, number>;
+  byItem: Record<string, number>;
+}
+
+const isPlaces = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_AWARD_PLACES;
+
+function placesMap(raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) if (k && isPlaces(v)) out[k] = v;
+  return out;
+}
+
+/** 頒獎名單取前幾名的設定；不合格的值略過（= 沒設定） */
+export function awardPlacesOf(settings: ProjectSettings | undefined): AwardPlacesConfig {
+  const raw = settings?.awardPlaces;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { byRule: {}, byItem: {} };
+  const r = raw as Record<string, unknown>;
+  return { ...(isPlaces(r.all) ? { all: r.all } : {}), byRule: placesMap(r.byRule), byItem: placesMap(r.byItem) };
+}
+
+/** 設定 → 存進 settings 的值（都沒設定 = undefined，settings 不留這個屬性） */
+export function awardPlacesSetting(c: AwardPlacesConfig): Partial<AwardPlacesConfig> | undefined {
+  const out: Partial<AwardPlacesConfig> = {};
+  if (c.all !== undefined) out.all = c.all;
+  if (Object.keys(c.byRule).length) out.byRule = c.byRule;
+  if (Object.keys(c.byItem).length) out.byItem = c.byItem;
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** 某項目、某積分規則的頒獎名單取前幾名：項目 → 規則 → 全部 → 規則的名次數 */
+export function awardPlacesFor(c: AwardPlacesConfig | undefined, item: string, rule: Pick<ScoringRule, 'id' | 'points'>): number {
+  return c?.byItem[item] ?? c?.byRule[rule.id] ?? c?.all ?? rule.points.length;
+}
+
 /** 頒獎梯次手動指定的「其他」 */
 export const AWARD_OTHER = 'other';
 

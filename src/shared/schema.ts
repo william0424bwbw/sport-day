@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 
 // Zod schema：Worker 檢查 PUT 內容、前端檢查匯入的 JSON。
@@ -137,6 +138,20 @@ export const projectSettingsSchema = z.looseObject({
   awardSlots: z
     .record(z.string().min(1).max(64), z.string().min(1).max(64))
     .refine((r) => Object.keys(r).length <= 300, { message: '頒獎梯次最多 300 筆' })
+    .optional(),
+  /** 頒獎名單取前幾名：全部項目、各積分規則 id、各項目（沒設定 = 跟積分規則名次數；見 shared/competition.ts 的 awardPlacesOf） */
+  awardPlaces: z
+    .looseObject({
+      all: z.number().int().min(1).max(MAX_AWARD_PLACES).optional(),
+      byRule: z
+        .record(z.string().min(1).max(64), z.number().int().min(1).max(MAX_AWARD_PLACES))
+        .refine((r) => Object.keys(r).length <= 20, { message: '頒獎名單名次數的積分規則最多 20 個' })
+        .optional(),
+      byItem: z
+        .record(z.string().min(1).max(20), z.number().int().min(1).max(MAX_AWARD_PLACES))
+        .refine((r) => Object.keys(r).length <= 30, { message: '頒獎名單名次數的項目最多 30 個' })
+        .optional(),
+    })
     .optional(),
   /** 大隊接力：年級 → 每班幾人、各班棒子／號碼衣顏色（抽籤後在「抽籤分組」輸入；見 shared/competition.ts 的 bigRelayOf） */
   bigRelay: z

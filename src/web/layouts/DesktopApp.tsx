@@ -13,6 +13,7 @@ import { CenterPane } from '../views/desktop/CenterPane';
 import { DaySidebar } from '../views/desktop/DaySidebar';
 import { DesktopHeader } from '../views/desktop/DesktopHeader';
 import { PracticeBanner } from '../features/practice/PracticeBanner';
+import { OfflineBanner } from '../components/common/OfflineBanner';
 import { InspectorPanel } from '../views/desktop/InspectorPanel';
 
 /** 進行中賽程方塊的呼吸燈（舊版 .live-card-pulse） */
@@ -56,6 +57,7 @@ export function DesktopApp() {
     <div className="h-full flex flex-col overflow-hidden select-none" data-testid="desktop-app">
       <style>{LIVE_PULSE_CSS}</style>
       <PracticeBanner />
+      <OfflineBanner />
       <DesktopHeader />
       <AnnouncementBar
         variant="ticker"
@@ -69,6 +71,9 @@ export function DesktopApp() {
       <div className="flex-1 flex min-h-0 overflow-hidden">
         {view === 'grade' ? (
           <main className="flex-1 min-w-0 overflow-y-auto select-text" data-testid="desktop-grade">
+            {!loaded ? (
+              <p className="py-16 text-center text-sm text-slate-600">載入賽程中…</p>
+            ) : (
             <GradeScheduleView
               className="mx-auto max-w-3xl px-6 py-5"
               onPick={(ev) => {
@@ -77,6 +82,7 @@ export function DesktopApp() {
                 selectEvent(ev.id);
               }}
             />
+            )}
           </main>
         ) : (
           <>

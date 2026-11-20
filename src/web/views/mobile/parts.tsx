@@ -34,7 +34,7 @@ export function Section({
       data-testid={testId}
       className={cn('min-w-0 space-y-3 rounded-2xl border border-l-4 border-slate-200 bg-white p-3 shadow-sm', tones[tone])}
     >
-      <h2 className="text-sm font-bold text-slate-500">{title}</h2>
+      <h2 className="text-sm font-bold text-slate-700">{title}</h2>
       {children}
     </section>
   );

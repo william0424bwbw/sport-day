@@ -1,6 +1,6 @@
 // 競賽表格（成績記錄表、檢錄名單、頒獎名單、各班參賽名單）需要的資料：從各個 store 收集成 SheetInput。
 import { useEffect, useMemo } from 'react';
-import { awardSlotsOf, bigRelayOf, fieldRuleTextsOf, meetNameOf, scoringRulesOf } from '@shared/competition';
+import { awardPlacesOf, awardSlotsOf, bigRelayOf, fieldRuleTextsOf, meetNameOf, scoringRulesOf } from '@shared/competition';
 import { lanesOf } from '@shared/draw';
 import type { SheetInput } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
@@ -30,6 +30,7 @@ export function useSheetInput(): SheetInput {
       days,
       venues,
       rules: scoringRulesOf(settings),
+      awardPlaces: awardPlacesOf(settings),
       awardSlots: awardSlotsOf(settings),
       bigRelay: bigRelayOf(settings),
       meetName: meetNameOf(settings),

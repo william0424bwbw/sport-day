@@ -4,7 +4,7 @@
 // 姓名一律用公開名單（伺服器依設定遮好的名字）。
 import { BadgeCheck, CalendarDays, ChevronDown, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { scoringRulesOf } from '@shared/competition';
+import { awardPlacesOf, scoringRulesOf, type AwardPlacesConfig } from '@shared/competition';
 import { boardTable, groupByDay, newestUnitId, publishedOfGrade, type BoardRow, type BoardUnit } from '@shared/resultBoard';
 import { BIG_RELAY } from '@shared/draw';
 import { peopleOf, type RowPeople } from '@shared/sheets';
@@ -30,6 +30,7 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
   const events = useProject((s) => s.events);
   const days = useProject((s) => s.dates);
   const rules = useMemo(() => scoringRulesOf(settings), [settings]);
+  const awardPlaces = useMemo(() => awardPlacesOf(settings), [settings]);
   const [onlyMine, setOnlyMine] = useState(false);
   const [photo, setPhoto] = useState<{ url: string; title: string } | null>(null);
 
@@ -82,6 +83,7 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
                 classCode={classCode}
                 onlyMine={mine}
                 rules={rules}
+                awardPlaces={awardPlaces}
                 onPhoto={(url) => setPhoto({ url, title: `${x.def.label}・大會認證成績單` })}
               />
             ))}
@@ -99,6 +101,7 @@ function UnitCard({
   classCode,
   onlyMine,
   rules,
+  awardPlaces,
   onPhoto,
 }: {
   item: BoardUnit;
@@ -106,11 +109,12 @@ function UnitCard({
   classCode: string | null;
   onlyMine: boolean;
   rules: ReturnType<typeof scoringRulesOf>;
+  awardPlaces: AwardPlacesConfig;
   onPhoto: (url: string) => void;
 }) {
   const entries = useRoster((s) => s.entries);
   const people = useMemo(() => peopleOf(def, entries), [def, entries]);
-  const table = useMemo(() => boardTable(def, unit, rules), [def, unit, rules]);
+  const table = useMemo(() => boardTable(def, unit, rules, awardPlaces), [def, unit, rules, awardPlaces]);
   const heat = def.round === 'heat';
   const main = onlyMine ? [...table.main, ...table.rest].filter((r) => r.classCode === classCode) : table.main;
   const rest = onlyMine ? [] : table.rest;

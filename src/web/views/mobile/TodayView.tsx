@@ -77,7 +77,7 @@ export function TodayView() {
 
       <Section title="進行中" tone="live" testId="today-live">
         {live.length === 0 ? (
-          <p className="text-sm text-slate-500">目前沒有進行中的賽程</p>
+          <p className="text-sm text-slate-600">目前沒有進行中的賽程</p>
         ) : (
           live.map((ev) => (
             <div key={ev.id} className="space-y-2">
@@ -90,7 +90,7 @@ export function TodayView() {
 
       <Section title="下一項" tone="next" testId="today-next">
         {next.length === 0 ? (
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-600">
             {!hasEvents ? '這一天還沒有賽程' : relation === 'past' ? '這一天的賽程已經結束' : '今天的賽程都已開始或結束'}
           </p>
         ) : (

@@ -13,18 +13,18 @@ export function TimeControls() {
 
   const modeBtn = (active: boolean) =>
     cn(
-      'px-2 py-0.5 rounded-md text-[11px] font-bold transition-colors',
+      'px-2 py-0.5 rounded-md text-xs font-bold transition-colors',
       active ? 'bg-white text-rose-700 shadow-sm' : 'text-rose-600/80 hover:text-rose-800',
     );
   const stepBtn =
-    'px-1.5 py-0.5 bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-[11px] font-bold';
+    'px-1.5 py-0.5 bg-white hover:bg-rose-100 text-rose-700 border border-rose-200 rounded text-xs font-bold';
 
   return (
     <div
       data-testid="time-controls"
       className="flex items-center gap-1.5 bg-rose-50/90 border border-rose-200 px-2.5 py-1 rounded-xl"
     >
-      <span className="flex items-center gap-1 text-[11px] font-bold text-rose-700">
+      <span className="flex items-center gap-1 text-xs font-bold text-rose-700">
         <span className="relative flex size-2">
           <span className="absolute inline-flex size-full rounded-full bg-rose-400 opacity-75 animate-ping" />
           <span className="relative inline-flex size-2 rounded-full bg-rose-500" />
@@ -68,12 +68,12 @@ export function TimeControls() {
             onClick={() => setClock({ autoplay: !clock.autoplay })}
             title="每 5 秒自動前進 10 分鐘，模擬現場比賽進行"
             className={cn(
-              'ml-0.5 flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold shadow-sm transition-colors',
+              'ml-0.5 flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-bold shadow-sm transition-colors',
               clock.autoplay ? 'bg-slate-800 hover:bg-slate-900 text-white' : 'bg-rose-600 hover:bg-rose-700 text-white',
             )}
           >
             {clock.autoplay ? <Pause className="size-3" /> : <Play className="size-3" />}
-            {clock.autoplay ? '暫停快轉' : '快轉(5s=10m)'}
+            {clock.autoplay ? '暫停快轉' : '快轉'}
           </button>
         </>
       )}

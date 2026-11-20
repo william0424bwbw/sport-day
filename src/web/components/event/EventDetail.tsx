@@ -136,16 +136,16 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
       )}
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
-        <dt className="font-semibold text-slate-500">比賽時間</dt>
+        <dt className="font-semibold text-slate-600">比賽時間</dt>
         <dd className="font-mono tabular-nums">{formatRange(ev.startMin, ev.endMin)}</dd>
         {show.checkIn && (
           <>
-            <dt className="font-semibold text-slate-500">檢錄</dt>
+            <dt className="font-semibold text-slate-600">檢錄</dt>
             <dd>
               {hasCheckIn ? (
                 <span className="font-mono tabular-nums">
                   {formatRange(ciStart, ev.startMin)}
-                  <span className="ml-1 font-sans text-slate-500">（提早 {ev.checkInOffsetMin} 分）</span>
+                  <span className="ml-1 font-sans text-slate-600">（提早 {ev.checkInOffsetMin} 分）</span>
                   {checkIn && (
                     <span className="mt-0.5 block font-sans font-semibold text-slate-800 empty:hidden" data-testid="detail-checkin-place">
                       <CheckInPlace event={ev} info={checkIn} prefix="檢錄地點：" />
@@ -160,7 +160,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
         )}
         {(ev.actualStartMin || ev.actualEndMin) && (
           <>
-            <dt className="font-semibold text-slate-500">實際時間</dt>
+            <dt className="font-semibold text-slate-600">實際時間</dt>
             <dd className="font-mono tabular-nums">
               {ev.actualStartMin ? minToTime(ev.actualStartMin) : '—'} – {ev.actualEndMin ? minToTime(ev.actualEndMin) : '進行中'}
             </dd>
@@ -168,12 +168,12 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
         )}
         {show.venues && (
           <>
-            <dt className="font-semibold text-slate-500">場地</dt>
+            <dt className="font-semibold text-slate-600">場地</dt>
             <dd className="min-w-0 break-words">{ev.venueIds?.length ? <VenueNames event={ev} /> : '—'}</dd>
           </>
         )}
-        <dt className="font-semibold text-slate-500">磁吸連動</dt>
-        <dd>{ev.linkPrev ? '與前一項目連動' : '不連動'}</dd>
+        <dt className="font-semibold text-slate-600">自動接續前一項</dt>
+        <dd>{ev.linkPrev ? '是（前一項提早或延後時跟著移動）' : '否'}</dd>
       </dl>
 
       {show.checkIn && overlap && (
@@ -195,7 +195,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
             ))}
           </ul>
         ) : (
-          <p className="text-slate-400">尚未登錄裁判名單</p>
+          <p className="text-slate-500">尚未登錄裁判名單</p>
         )}
       </Section>
       )}
@@ -209,7 +209,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
                 ))}
               </ul>
             ) : (
-              <p className="text-slate-400">本項目無需額外搬運器材</p>
+              <p className="text-slate-500">本項目無需額外搬運器材</p>
             )}
           </Section>
       )}
@@ -226,7 +226,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
 
       {show.laneNote && (
         <Section title="道次備註">
-          {ev.laneNote ? <p className="whitespace-pre-wrap break-words">{ev.laneNote}</p> : <p className="text-slate-400">無</p>}
+          {ev.laneNote ? <p className="whitespace-pre-wrap break-words">{ev.laneNote}</p> : <p className="text-slate-500">無</p>}
         </Section>
       )}
 

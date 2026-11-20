@@ -19,6 +19,7 @@ import {
   addPhoto,
   checkRecordPassword,
   deletePhoto,
+  draftAffectsPublic,
   getRecordPasswordMeta,
   parseUnitBaseVersion,
   publishUnit,
@@ -706,7 +707,9 @@ async function handleResults(
   if (base === 'invalid') return json({ error: 'bad_base_version', message: 'X-Base-Version 格式不對' }, 400);
   const written = await writeUnit(env.DB, id, unit.unitId, parsed.data, by, base);
   if (written.ok) {
-    notifyData(env, ctx, id, 'results', written.unit.status !== 'published');
+    // 草稿只通知紀錄組、管理者；但預賽已公布的決賽（組道公開在 finalLanes）一般人也要更新
+    const draft = written.unit.status !== 'published' && !(await draftAffectsPublic(env.DB, id, unit.unitId));
+    notifyData(env, ctx, id, 'results', draft);
     return json({ ok: true, unit: written.unit });
   }
   if (written.error === 'published') return json(PUBLISHED, 403);

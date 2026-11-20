@@ -69,14 +69,14 @@ export function CommandDeck({ dayId, layout = 'strip', className }: CommandDeckP
     const inner = (
       <>
         <div className="mb-0.5 flex items-center justify-between gap-2">
-          <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-extrabold', badge.cls)}>
+          <span className={cn('inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-extrabold', badge.cls)}>
             {badge.icon}
             {slotTypeLabel(slot.type)}
           </span>
           <span className="font-mono text-xs font-bold tabular-nums text-amber-300">{formatRange(slot.startMin, slot.endMin)}</span>
         </div>
         <div className={cn('text-sm font-bold text-white', strip && 'truncate')}>{slot.staff || '未指定人員'}</div>
-        {slot.content && <div className={cn('text-xs text-slate-300', strip ? 'truncate' : 'break-words')}>{slot.content}</div>}
+        {slot.content && <div className={cn('text-xs text-slate-200', strip ? 'truncate' : 'break-words')}>{slot.content}</div>}
       </>
     );
     const cls = cn(
@@ -109,7 +109,7 @@ export function CommandDeck({ dayId, layout = 'strip', className }: CommandDeckP
   );
 
   const empty = (
-    <div className="py-1 text-xs text-slate-400">
+    <div className="py-1 text-xs text-slate-300">
       尚未排定司令台時段{canEdit ? '，可按「新增播報／頒獎」建立' : ''}
     </div>
   );

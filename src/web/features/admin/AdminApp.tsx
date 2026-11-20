@@ -32,10 +32,12 @@ import { FieldRuleSettings, MeetNameSettings } from '../competition/RecordSheetS
 import { ResultsAdmin } from '../competition/ResultsAdmin';
 import { RosterImport } from '../competition/RosterImport';
 import { ScoringSettings } from '../competition/ScoringSettings';
+import { AwardPlacesSettings } from '../competition/AwardPlacesSettings';
 import { RecordWorkspace } from '../results/RecordWorkspace';
 import { AdminChecking, AdminLogin } from './AdminLogin';
 import { ClearResultsCard } from './ClearResultsCard';
 import { CompetitionTables } from './CompetitionTables';
+import { PreMeetChecklist } from './PreMeetChecklist';
 import { ADMIN_SECTIONS, adminPath, isAdminSection, type AdminSectionId } from './sections';
 import { isPracticeId } from '@shared/practice';
 import { PracticeBanner } from '../practice/PracticeBanner';
@@ -261,7 +263,13 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
   const token = useSession((s) => (s.sync.adminVerified ? s.adminToken : ''));
   switch (id) {
     case 'classes':
-      return <ClassSettings />;
+      // 後台首頁：最上方是賽前檢查清單
+      return (
+        <div className="space-y-6">
+          <PreMeetChecklist />
+          <ClassSettings />
+        </div>
+      );
     case 'roster':
       return <RosterImport />;
     case 'draw':
@@ -288,6 +296,13 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
           >
             <h3 className="text-base font-bold text-slate-900">積分規則</h3>
             <ScoringSettings />
+          </section>
+          <section
+            className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
+            aria-label="頒獎名單取前幾名"
+          >
+            <h3 className="text-base font-bold text-slate-900">頒獎名單取前幾名</h3>
+            <AwardPlacesSettings />
           </section>
           <section
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
