@@ -79,6 +79,7 @@ function EventCheckInMap({ eventId, draft, patch }: { eventId?: string; draft: E
   const images = useVenueImages((s) => s.images);
   const eventImages = useVenueImages((s) => s.eventImages);
   const baseMaps = useVenueImages((s) => s.baseMaps);
+  const mapsLoaded = useVenueImages((s) => s.loaded);
   const has = availabilityOf({ images, eventImages, baseMaps });
   const place = (draft.checkInPlace ?? '').trim() || defaultCheckInPlace(draft, venues);
   // 沒有另外指定時用哪個場地的檢錄處（和老師畫面的規則相同）
@@ -87,7 +88,9 @@ function EventCheckInMap({ eventId, draft, patch }: { eventId?: string; draft: E
     .find((v) => v && (validMarker(v.checkInMarker, has) || has.venueImage(v.id, 'checkin')));
   const fallbackText = fallback
     ? `使用場地預設：「${fallback.name}」的檢錄處${validMarker(fallback.checkInMarker, has) ? '位置' : '地圖'}`
-    : '使用場地預設（場地還沒有標檢錄處）';
+    : mapsLoaded
+      ? '使用場地預設（場地還沒有標檢錄處）'
+      : '使用場地預設（地圖讀取中…）';
   const ownImage = eventId ? has.eventImage(eventId) : false;
   return (
     <div className="space-y-2" data-testid="event-checkin-map">

@@ -38,6 +38,8 @@ interface VenueImagesStore {
   eventImages: EventImageIndex;
   /** 校園地圖（依上傳順序） */
   baseMaps: BaseMapMeta[];
+  /** 讀過清單了沒（還沒讀到前，畫面不要說「還沒有地圖」） */
+  loaded: boolean;
   viewer: MapViewerState | null;
   /** 上傳新的校園地圖，回傳 id */
   addBaseMap: (file: Blob, name: string) => Promise<string>;
@@ -54,6 +56,9 @@ interface VenueImagesStore {
   openMap: (target: ImageTarget, title: string, caption: string) => void;
   closeMap: () => void;
 }
+
+/** 讀地圖清單失敗時，隔多久再試（毫秒） */
+const LOAD_RETRY_MS = [2_000, 5_000, 15_000];
 
 const venueIndex = (list: VenueImageMeta[]): VenueImageIndex => {
   const out: VenueImageIndex = {};
@@ -101,6 +106,7 @@ export const useVenueImages = create<VenueImagesStore>()((set, get) => {
     images: {},
     eventImages: {},
     baseMaps: [],
+    loaded: false,
     viewer: null,
 
     addBaseMap: async (file, name) => {
@@ -138,11 +144,16 @@ export const useVenueImages = create<VenueImagesStore>()((set, get) => {
     },
 
     load: async () => {
-      try {
-        const res = await fetchVenueImages(useSession.getState().projectId);
-        set({ images: venueIndex(res.images), eventImages: eventIndex(res.eventImages), baseMaps: res.baseMaps });
-      } catch {
-        // 離線或讀不到：維持原本的（只是少了地圖，不影響賽程）
+      // 網路慢、伺服器暫時沒回應時隔幾秒再試（以前只讀一次，失敗後要等賽程有新版本才會再讀，地圖紅圈都不見）
+      for (let attempt = 0; attempt < LOAD_RETRY_MS.length + 1; attempt++) {
+        if (attempt) await new Promise((r) => setTimeout(r, LOAD_RETRY_MS[attempt - 1]));
+        try {
+          const res = await fetchVenueImages(useSession.getState().projectId);
+          set({ images: venueIndex(res.images), eventImages: eventIndex(res.eventImages), baseMaps: res.baseMaps, loaded: true });
+          return;
+        } catch {
+          // 離線或讀不到：維持原本的（只是少了地圖，不影響賽程），稍後再試
+        }
       }
     },
 
