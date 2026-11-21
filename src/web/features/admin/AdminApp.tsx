@@ -1,11 +1,12 @@
 // 後台（/admin/<區塊>）：競賽組、紀錄組用的獨立頁面，不放在前台的底部分頁。
-// 區塊：班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定（見 sections.ts）。
-// 管理者（管理者密碼已確認）看全部；紀錄組（紀錄組密碼）只看「成績登錄」。
+// 區塊：賽前準備、班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定（見 sections.ts）。
+// 管理者（管理者密碼已確認）看全部；紀錄組（紀錄組密碼）只看「賽前準備」（只能看）和「成績登錄」。
 // 電腦（≥1024px）：左側選單＋寬的內容區；手機：頂部列下方一排可以左右滑的區塊按鈕。
 import {
   ArrowLeft,
   ClipboardPen,
   LayoutDashboard,
+  ListChecks,
   LogOut,
   Printer,
   School,
@@ -20,6 +21,8 @@ import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { useMeetName } from '../../hooks/useMeetName';
+import { usePrepSession } from '../../stores/prep';
+import { useProject } from '../../stores/project';
 import { useRecordSession } from '../../stores/results';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -37,14 +40,17 @@ import { RecordWorkspace } from '../results/RecordWorkspace';
 import { AdminChecking, AdminLogin } from './AdminLogin';
 import { ClearResultsCard } from './ClearResultsCard';
 import { CompetitionTables } from './CompetitionTables';
-import { PreMeetChecklist } from './PreMeetChecklist';
-import { ADMIN_SECTIONS, adminPath, isAdminSection, type AdminSectionId } from './sections';
+import { PrepPage } from './PrepPage';
+import { PrepSummary } from './PrepSummary';
+import { ADMIN_SECTIONS, adminPath, canOpenSection, isAdminSection, type AdminSectionId } from './sections';
+import { prepGroupsOf } from '@shared/prepTodos';
 import { isPracticeId } from '@shared/practice';
 import { PracticeBanner } from '../practice/PracticeBanner';
 import { withPracticePrefix } from '../practice/practiceNav';
 import { PracticeCard } from '../practice/PracticeCard';
 
 const ICONS: Record<AdminSectionId, LucideIcon> = {
+  prep: ListChecks,
   classes: School,
   roster: Users,
   draw: Shuffle,
@@ -70,10 +76,15 @@ export function AdminApp() {
   const adminChecking = useSession((s) => s.sync.adminChecking && Boolean(s.adminToken));
   const record = useRecordSession();
   const isRecorder = !isAdmin && record.verified;
-  const signedIn = isAdmin || isRecorder;
+  const prep = usePrepSession();
+  const isGroup = !isAdmin && prep.verified;
+  const signedIn = isAdmin || isRecorder || isGroup;
+  const settings = useProject((s) => s.settings);
+  const groupName = prepGroupsOf(settings).find((g) => g.id === prep.groupId)?.name ?? '賽前準備';
 
   useEffect(() => {
     void useRecordSession.getState().restore();
+    void usePrepSession.getState().restore();
   }, [projectId]);
 
   const meetName = useMeetName();
@@ -90,6 +101,8 @@ export function AdminApp() {
   if (!isAdminSection(section)) {
     if (adminChecking && !record.verified) return <AdminChecking />;
     if (isAdmin) return <Navigate to={adminPath('classes') + search} replace />;
+    // 只用組別密碼登入的（各組）：到賽前準備
+    if (isGroup && !isRecorder) return <Navigate to={adminPath('prep') + search} replace />;
     const deepUnit = new URLSearchParams(search).has('unit');
     return <Navigate to={adminPath('record') + search} state={deepUnit ? null : { fromDefault: true }} replace />;
   }
@@ -97,30 +110,35 @@ export function AdminApp() {
   if (isAdmin && fromDefault && section !== 'classes') return <Navigate to={adminPath('classes') + search} replace />;
 
   const current = ADMIN_SECTIONS.find((s) => s.id === section)!;
-  const allowed = isAdmin || (isRecorder && !current.adminOnly);
-  const visible = ADMIN_SECTIONS.filter((s) => isAdmin || (isRecorder && !s.adminOnly));
+  const identity = { admin: isAdmin, recorder: isRecorder, group: isGroup };
+  const allowed = canOpenSection(current.access, identity);
+  const visible = ADMIN_SECTIONS.filter((s) => canOpenSection(s.access, identity));
 
   const logout = () => {
     record.logout();
-    if (isAdmin) toast('已登出紀錄組；這台裝置有管理者密碼，仍可以使用後台（到前台「設定」清除管理者密碼）');
+    prep.logout();
+    if (isAdmin) toast('已登出紀錄組、各組；這台裝置有管理者密碼，仍可以使用後台（到前台「設定」清除管理者密碼）');
   };
 
   let body;
   if (allowed) body = <SectionBody id={current.id} isAdmin={isAdmin} sessionKey={`${projectId}-${isAdmin ? adminToken : record.password}`} />;
-  else if (isRecorder)
+  else if (isRecorder || isGroup) {
+    const back = isRecorder ? 'record' : 'prep';
+    const BackIcon = ICONS[back];
     body = (
       <AdminLogin
         needAdmin
+        who={isRecorder ? '紀錄組' : groupName}
         checking={adminChecking}
         action={
-          <Link to={adminPath('record')} className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white hover:bg-blue-700">
-            <ClipboardPen className="size-4" aria-hidden />
-            到成績登錄
+          <Link to={adminPath(back)} className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white hover:bg-blue-700">
+            <BackIcon className="size-4" aria-hidden />
+            {isRecorder ? '到成績登錄' : '到賽前準備'}
           </Link>
         }
       />
     );
-  else body = <AdminLogin checking={adminChecking || record.checking} />;
+  } else body = <AdminLogin checking={adminChecking || record.checking || prep.checking} prepGroup={current.id === 'prep'} />;
 
   const nav = signedIn && visible.length > 1;
 
@@ -149,7 +167,7 @@ export function AdminApp() {
               data-testid="admin-identity"
               className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-bold', isAdmin ? 'bg-violet-50 text-violet-700' : 'bg-blue-50 text-blue-700')}
             >
-              {isAdmin ? '管理者' : '紀錄組'}
+              {isAdmin ? '管理者' : isRecorder ? '紀錄組' : groupName}
             </span>
           )}
           <span className="hidden sm:block">
@@ -164,7 +182,7 @@ export function AdminApp() {
               <ArrowLeft className="size-4" aria-hidden />
               回到賽程
             </Link>
-            {record.verified && (
+            {(record.verified || prep.verified) && (
               <Button size="md" variant="ghost" icon={<LogOut className="size-4" />} onClick={logout} className="px-2">
                 登出
               </Button>
@@ -262,11 +280,13 @@ function MobileNav({ sections, current }: { sections: readonly Section[]; curren
 function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin: boolean; sessionKey: string }) {
   const token = useSession((s) => (s.sync.adminVerified ? s.adminToken : ''));
   switch (id) {
+    case 'prep':
+      return <PrepPage />;
     case 'classes':
-      // 後台首頁：最上方是賽前檢查清單
+      // 後台首頁：最上方是一行「賽前準備」摘要（點了到賽前準備頁）
       return (
         <div className="space-y-6">
-          <PreMeetChecklist />
+          <PrepSummary />
           <ClassSettings />
         </div>
       );

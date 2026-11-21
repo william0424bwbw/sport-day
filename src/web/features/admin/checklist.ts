@@ -1,4 +1,4 @@
-// 後台「賽前檢查清單」的檢查邏輯（純函式，畫面在 PreMeetChecklist.tsx）。
+// 後台「賽前準備」的自動檢查邏輯（純函式；分成階段在 prep.ts，畫面在 PrepPage.tsx）。
 // 運動會前管理者一眼看到還有哪些事沒做好：每一項回傳狀態（完成／待處理＋數量／讀取中／不適用）、
 // 白話說明、細節清單，以及要到哪一頁處理。
 // 只檢查現有資料判斷得出來的事；判斷不了的不列（例如每位選手最多報幾項：目前沒有這條規則的資料）。
@@ -14,8 +14,8 @@ import { formatRange } from '@shared/time';
 import type { Day, IntegrityIssue, ProjectSettings, ScheduleEvent, Venue } from '@shared/types';
 import { adminPath } from './sections';
 
-/** ok = 完成；todo = 待處理；loading = 資料還在讀（或讀不到）；skip = 不適用 */
-export type CheckState = 'ok' | 'todo' | 'loading' | 'skip';
+/** ok = 完成；todo = 待處理；loading = 資料還在讀（或讀不到）；skip = 不適用；hidden = 只有管理者看得到（紀錄組打開時） */
+export type CheckState = 'ok' | 'todo' | 'loading' | 'skip' | 'hidden';
 
 export interface CheckItem {
   id: CheckId;
@@ -77,6 +77,8 @@ export interface ChecklistInput {
   snapshots: SnapshotLike[] | null;
   /** 資料庫檢查出的問題（賽程指到已刪除的比賽日、場地）；null = 還沒讀到或讀不到 */
   integrityIssues: IntegrityIssue[] | null;
+  /** 誰在看：紀錄組、各組讀不到版本紀錄、雲端資料檢查（只有管理者能讀）；各組也讀不到紀錄組密碼狀態、還沒公布的成績。這些項目顯示「只有管理者看得到」。沒填 = 管理者 */
+  viewer?: 'admin' | 'recorder' | 'group';
 }
 
 /** 前台（賽程編輯）的網址：比賽日、賽程在前台編輯 */
@@ -106,6 +108,9 @@ function item(
 }
 
 const loadingItem = (id: CheckId, label: string, to: string, linkLabel: string) => item(id, label, to, linkLabel, 'loading', '讀取中…');
+/** 紀錄組讀不到的項目顯示的說明 */
+export const HIDDEN_SUMMARY = '只有管理者看得到';
+const hiddenItem = (id: CheckId, label: string, to: string, linkLabel: string) => item(id, label, to, linkLabel, 'hidden', HIDDEN_SUMMARY);
 
 // ---- 賽程 ----
 
@@ -155,6 +160,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   const venueIds = new Set(venues.map((v) => v.id));
   const dayIds = new Set(days.map((d) => d.id));
   const settingsPath = adminPath('settings');
+  const notAdmin = input.viewer === 'recorder' || input.viewer === 'group';
+  const group = input.viewer === 'group';
 
   // 活動名稱
   {
@@ -214,7 +221,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   {
     const label = '雲端資料完整';
     const issues = input.integrityIssues;
-    if (!issues) out.push(loadingItem('dbIntegrity', label, SCHEDULE_PATH, '到賽程'));
+    if (notAdmin) out.push(hiddenItem('dbIntegrity', label, SCHEDULE_PATH, '到賽程'));
+    else if (!issues) out.push(loadingItem('dbIntegrity', label, SCHEDULE_PATH, '到賽程'));
     else if (!issues.length) out.push(item('dbIntegrity', label, SCHEDULE_PATH, '到賽程', 'ok', '資料完整'));
     else {
       const byKind = (kind: IntegrityIssue['kind']) => new Set(issues.filter((i) => i.kind === kind).map((i) => i.eventId)).size;
@@ -366,7 +374,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   // 紀錄組密碼
   {
     const label = '紀錄組密碼已設定';
-    if (input.recordPasswordSet === null) out.push(loadingItem('recordPassword', label, settingsPath, '到設定'));
+    if (group) out.push(hiddenItem('recordPassword', label, settingsPath, '到設定'));
+    else if (input.recordPasswordSet === null) out.push(loadingItem('recordPassword', label, settingsPath, '到設定'));
     else
       out.push(
         input.recordPasswordSet
@@ -425,7 +434,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   // 命名版本（定稿）
   {
     const label = '已存成正式版本（定稿）';
-    if (!input.snapshots) out.push(loadingItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
+    if (notAdmin) out.push(hiddenItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
+    else if (!input.snapshots) out.push(loadingItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
     else {
       const named = input.snapshots.filter((s) => s.name).sort((a, b) => b.createdAt - a.createdAt);
       const last = named[0];
@@ -456,6 +466,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
     if (input.practice) out.push(item('testResults', label, settingsPath, '到設定', 'skip', '這裡是練習場，成績不用清'));
     else if (started && started.getTime() <= startOfDay(now).getTime())
       out.push(item('testResults', label, settingsPath, '到設定', 'skip', '比賽日已經開始，現在的成績是正式的'));
+    else if (group) out.push(hiddenItem('testResults', label, settingsPath, '到設定'));
     else if (!input.results) out.push(loadingItem('testResults', label, settingsPath, '到設定'));
     else {
       const units = Object.values(input.results);
@@ -493,5 +504,5 @@ function shortTime(ms: number): string {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 待處理的項目數（讀取中、不適用不算） */
+/** 待處理的項目數（讀取中、不適用、只有管理者看得到的不算） */
 export const todoCount = (items: CheckItem[]) => items.filter((i) => i.state === 'todo').length;

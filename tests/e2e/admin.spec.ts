@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
 
-// 後台（/admin）：前台「後台」入口、七個區塊、紀錄組只看成績登錄、舊網址 /record 轉址、沒登入時的登入卡。姓名都是假的。
+// 後台（/admin）：前台「後台」入口、八個區塊、紀錄組只看賽前準備和成績登錄、舊網址 /record 轉址、沒登入時的登入卡。姓名都是假的。
 
 const UNIT = '6-60M-男-heat';
 const RECORD_PASSWORD = 'track-2026';
 const admin = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
 const api = (path: string) => `/api/projects/${PROJECT_ID}${path}`;
-const SECTIONS = ['班級', '選手名單', '抽籤分組', '成績登錄', '成績公布・頒獎', '表格列印・匯出', '設定'];
+const SECTIONS = ['賽前準備', '班級','選手名單', '抽籤分組', '成績登錄', '成績公布・頒獎', '表格列印・匯出', '設定'];
 
 const entry = (classCode: string, name: string) => ({
   id: `${classCode}-60M-男-1`, classCode, grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: null, name,
@@ -29,7 +29,7 @@ test.afterEach(async ({ page }) => {
   await page.request.put(api('/record-password'), { headers: admin, data: { password: null } });
 });
 
-test('前台「後台」按鈕打開後台，管理者看得到七個區塊，上一頁回到前一個區塊', async ({ page }, testInfo) => {
+test('前台「後台」按鈕打開後台，管理者看得到八個區塊，上一頁回到前一個區塊', async ({ page }, testInfo) => {
   if (testInfo.project.name === 'mobile') {
     await openAsAdmin(page, '/settings');
   } else {
@@ -70,7 +70,7 @@ test('舊網址 /record?unit= 轉到後台「成績登錄」並打開那個項�
   await expect(page).not.toHaveURL(/unit=/);
 });
 
-test('紀錄組只看得到成績登錄，其他區塊要管理者密碼', async ({ page }) => {
+test('紀錄組只看得到賽前準備和成績登錄，其他區塊要管理者密碼', async ({ page }) => {
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   await page.addInitScript((pw) => localStorage.setItem('sport-day:v1:recordPassword:school-sports-115', pw), RECORD_PASSWORD);
   await page.goto('/admin');
@@ -79,9 +79,11 @@ test('紀錄組只看得到成績登錄，其他區塊要管理者密碼', async
   await expect(app.getByTestId('admin-identity')).toHaveText('紀錄組');
   await expect(app.getByTestId('admin-section-title')).toHaveText('成績登錄');
   await expect(app.getByTestId('record-list')).toBeVisible();
-  // 選單只有一個區塊時不顯示；其他區塊的名稱都不會出現
-  await expect(app.getByTestId('admin-nav')).toHaveCount(0);
-  for (const label of SECTIONS.filter((s) => s !== '成績登錄')) await expect(app.getByRole('link', { name: label, exact: true })).toHaveCount(0);
+  // 選單只有賽前準備、成績登錄；其他區塊的名稱都不會出現
+  await expect(app.getByTestId('admin-nav').getByRole('link')).toHaveText(['賽前準備', '成績登錄']);
+  for (const label of SECTIONS.filter((s) => s !== '成績登錄' && s !== '賽前準備')) {
+    await expect(app.getByRole('link', { name: label, exact: true })).toHaveCount(0);
+  }
 
   // 直接打開管理者的區塊：提示要管理者密碼
   await page.goto('/admin/draw');

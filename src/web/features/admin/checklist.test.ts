@@ -299,4 +299,21 @@ describe('賽前檢查清單', () => {
     expect(find({ ...input, now: new Date(2026, 11, 14, 9, 0) }, 'testResults').state).toBe('skip');
     expect(find({ ...input, results: {} }, 'testResults').state).toBe('ok');
   });
+
+  it('紀錄組打開：版本紀錄、雲端資料檢查顯示「只有管理者看得到」，不算待處理', () => {
+    const input = { ...ready(), viewer: 'recorder' as const, snapshots: null, integrityIssues: null };
+    for (const id of ['namedVersion', 'dbIntegrity'] as const) {
+      expect(find(input, id).state).toBe('hidden');
+      expect(find(input, id).summary).toBe('只有管理者看得到');
+    }
+    expect(todoCount(buildChecklist(input))).toBe(0);
+    expect(find(input, 'roster').state).toBe('ok');
+  });
+
+  it('各組（組別密碼）打開：紀錄組密碼狀態、測試成績也顯示「只有管理者看得到」', () => {
+    const input = { ...ready(), viewer: 'group' as const, snapshots: null, integrityIssues: null, recordPasswordSet: null, results: null };
+    for (const id of ['namedVersion', 'dbIntegrity', 'recordPassword', 'testResults'] as const) expect(find(input, id).state).toBe('hidden');
+    expect(todoCount(buildChecklist(input))).toBe(0);
+    expect(find(input, 'draws').state).toBe('ok');
+  });
 });

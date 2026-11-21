@@ -91,4 +91,18 @@ describe('未知欄位（extra）與設定的大小上限', () => {
   it('設定整份太大就擋下', () => {
     expect(errorOf({ ...base(), settings: { note: 'x'.repeat(SETTINGS_MAX) } })).toContain('設定太大');
   });
+
+  it('賽前準備的組別：名稱字數、組數上限', () => {
+    const group = (i: number, name = '競賽組') => ({ id: `g${i}`, name });
+    expect(errorOf({ ...base(), settings: { prepGroups: [] } })).toBeNull();
+    expect(errorOf({ ...base(), settings: { prepGroups: [group(1), group(2, '獎狀組'), group(3, '字'.repeat(20))] } })).toBeNull();
+    expect(errorOf({ ...base(), settings: { prepGroups: [group(1, '字'.repeat(21))] } })).toContain('組別名稱最多 20 個字');
+    expect(errorOf({ ...base(), settings: { prepGroups: [group(1, '  ')] } })).toContain('組別名稱不能空白');
+    expect(errorOf({ ...base(), settings: { prepGroups: Array.from({ length: 21 }, (_, i) => group(i)) } })).toContain('組別最多 20 組');
+    expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'g1', name: '競賽組', leader: '王老師', duty: '賽程與場地' }] } })).toBeNull();
+    expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'g1', name: '競賽組', leader: '字'.repeat(21) }] } })).toContain('組長最多 20 個字');
+    expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'g1', name: '競賽組', duty: '字'.repeat(61) }] } })).toContain('權責最多 60 個字');
+    expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'admin', name: '管理' }] } })).not.toBeNull();
+    expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'x'.repeat(65), name: 'a' }] } })).not.toBeNull();
+  });
 });

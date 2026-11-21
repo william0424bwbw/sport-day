@@ -3,6 +3,7 @@
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import type { FinalLane } from '@shared/finalAdvance';
 import type { RosterEntry } from '@shared/roster';
+import type { PrepActor, PrepOp, PrepTodo } from '@shared/prepTodos';
 import type { IntegrityIssue, ProjectData, ProjectResponse } from '@shared/types';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
 
@@ -161,12 +162,19 @@ export const RECORD_PASSWORD_HEADER = 'X-Record-Password';
 export interface Auth {
   admin?: string;
   record?: string;
+  /** 賽前準備的組別密碼 */
+  prep?: { groupId: string; password: string };
 }
+
+/** 賽前準備的組別密碼標頭 */
+export const PREP_GROUP_HEADER = 'X-Prep-Group';
+export const PREP_PASSWORD_HEADER = 'X-Prep-Password';
 
 /** 依身分產生標頭；有管理者密碼就不帶紀錄組密碼 */
 export function authHeaders(auth?: Auth): Record<string, string> {
   if (auth?.admin) return authHeader(auth.admin);
   if (auth?.record) return { [RECORD_PASSWORD_HEADER]: encodeURIComponent(auth.record) };
+  if (auth?.prep) return { [PREP_GROUP_HEADER]: auth.prep.groupId, [PREP_PASSWORD_HEADER]: encodeURIComponent(auth.prep.password) };
   return {};
 }
 
@@ -563,4 +571,43 @@ export async function publishFinalLanesApi(id: string, unitId: string, published
     body: JSON.stringify({ published }),
   });
   return res.unit;
+}
+
+// ---- 賽前準備（各組待辦、組別密碼） ----
+
+export interface PrepTodosResponse {
+  todos: PrepTodo[];
+  /** 我是誰：admin、組別 id；null = 只能看 */
+  who: PrepActor | null;
+}
+
+/** 各組待辦（要管理者、紀錄組或組別密碼；密碼不對丟出 ApiError(401)） */
+export async function fetchPrepTodos(id: string, auth: Auth): Promise<PrepTodosResponse> {
+  return request(`${projectPath(id)}/prep-todos`, { headers: authHeaders(auth) });
+}
+
+/** 做一個動作（新增、打勾、修改、刪除），回傳雲端最新的清單 */
+export async function putPrepOp(id: string, auth: Auth, op: PrepOp): Promise<PrepTodosResponse> {
+  return request(`${projectPath(id)}/prep-todos`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(auth) },
+    body: JSON.stringify(op),
+  });
+}
+
+/** 各組是否設定了密碼（限管理者） */
+export async function fetchPrepPasswords(id: string, token: string): Promise<Record<string, { set: boolean; updatedAt: number }>> {
+  const res = await request<{ groups: Record<string, { set: boolean; updatedAt: number }> }>(`${projectPath(id)}/prep-passwords`, {
+    headers: authHeader(token),
+  });
+  return res.groups ?? {};
+}
+
+/** 設定或停用某一組的密碼（限管理者；null = 停用） */
+export async function putPrepPassword(id: string, token: string, groupId: string, password: string | null): Promise<void> {
+  await request(`${projectPath(id)}/prep-passwords/${encodeURIComponent(groupId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify({ password }),
+  });
 }

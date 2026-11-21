@@ -2,7 +2,7 @@
 // 只會「讀」正式專案；所有寫入、刪除都限定在練習場的 project_id。沒有反方向（練習場 → 正式）的功能。
 //
 // 複製：賽程（場地、日期、賽程、司令台、設定）、選手名單、抽籤結果、校園地圖、場地／賽程地圖、紀錄組密碼
-// 不複製：成績、成績照片、成績修改紀錄、清除成績的封存、名單匯入紀錄、抽籤儲存紀錄、版本紀錄
+// 不複製：成績、成績照片、成績修改紀錄、清除成績的封存、名單匯入紀錄、抽籤儲存紀錄、版本紀錄、賽前準備的待辦（組別密碼跟著 project_secrets 複製）
 // 圖片在資料庫內用 INSERT … SELECT 複製（不經過 Worker 記憶體）。
 import { projectWriteStatements, pruneStatements, readProject, readVersion, snapshotStatements } from './db.ts';
 
@@ -22,6 +22,7 @@ const CLEAR_TABLES = [
   'venue_images',
   'event_images',
   'base_maps',
+  'prep_todos',
 ] as const;
 
 /**

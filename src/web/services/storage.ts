@@ -31,6 +31,10 @@ export const KEYS = {
   cache: (projectId: string) => `${STORAGE_PREFIX}cache:${projectId}`,
   /** 紀錄組密碼（成績登錄頁，依專案） */
   recordPassword: (projectId: string) => `${STORAGE_PREFIX}recordPassword:${projectId}`,
+  /** 賽前準備的組別登入（JSON { groupId, password }，依專案） */
+  prepLogin: (projectId: string) => `${STORAGE_PREFIX}prepLogin:${projectId}`,
+  /** 賽前準備頁上次選的組別篩選（'all'、'admin' 或組別 id，依專案） */
+  prepFilter: (projectId: string) => `${STORAGE_PREFIX}prepFilter:${projectId}`,
 } as const;
 
 function storage(): Storage | null {

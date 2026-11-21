@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from './env.ts';
 
 // N6：密碼猜測限制。每個「IP＋範圍」一個 Durable Object 實例，記錄密碼錯誤的次數。
-// 範圍：管理者密碼（全站一組）用 admin；紀錄組密碼（每個專案一組）用 p:<專案代碼>。
+// 範圍：管理者密碼（全站一組）用 admin；紀錄組密碼（每個專案一組）用 p:<專案代碼>；賽前準備的組別密碼用 prep:<專案代碼>。
 // 只有密碼錯誤時才寫入 DO storage；密碼正確只讀記憶體（不寫 D1，也不寫 DO storage）。
 // 同一個錯的密碼重複送出只算一次（裝置記住了錯密碼、每次自動更新都帶著它時，不會把同一個網路的人都鎖住）；
 // 只存密碼的雜湊前幾碼，不存密碼本身。
@@ -83,7 +83,7 @@ export class LoginGuard extends DurableObject<Env> {
 }
 
 /** 密碼範圍：管理者密碼全站共用一組；紀錄組密碼每個專案一組 */
-export type GuardScope = 'admin' | `p:${string}`;
+export type GuardScope = 'admin' | `p:${string}` | `prep:${string}`;
 
 /** 呼叫端的 IP（Cloudflare 會帶 CF-Connecting-IP；本機開發沒有時當作同一個來源） */
 export const clientIp = (request: Request) => request.headers.get('CF-Connecting-IP') || 'local';

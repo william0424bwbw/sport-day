@@ -2,59 +2,14 @@
 // 用 Node 內建的 SQLite 套用全部 migrations，再用 db.ts 的 writeProject 存檔，確認
 //   1. 正常存檔（整份重寫、只寫變動、練習場複製）不會被觸發器擋下（寫入順序是父表先）
 //   2. Zod 漏掉的錯誤資料會被觸發器擋下，整批回復
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { projectDataSchema } from '../shared/schema.ts';
 import { DataCheckError, readProject, writeProject, type ProjectDataParsed } from './db.ts';
 import { copyToPractice } from './practice.ts';
+import { d1, migratedDb } from './testDb.ts';
 
 type D1 = Parameters<typeof writeProject>[0];
-type Param = string | number | null;
-
-/** 最小的 D1 介面（prepare／bind／all／first／run／batch），batch 是單一交易 */
-function d1(sqlite: DatabaseSync): D1 {
-  // D1 用 ?1、?2…；node:sqlite 依位置綁定時會跳過有編號的參數，改成具名參數 $p1、$p2…
-  const run = (sql: string, params: Param[]) => {
-    const stmt = sqlite.prepare(sql.replace(/\?(\d+)/g, '$$p$1'));
-    const used = new Set([...sql.matchAll(/\?(\d+)/g)].map((m) => `p${m[1]}`));
-    const named = Object.fromEntries(params.map((v, i) => [`p${i + 1}`, v]).filter(([k]) => used.has(k as string)));
-    if (/^\s*SELECT/i.test(sql)) return { results: stmt.all(named), meta: { changes: 0, rows_written: 0 } };
-    const { changes } = stmt.run(named);
-    return { results: [], meta: { changes: Number(changes), rows_written: Number(changes) } };
-  };
-  const statement = (sql: string, params: Param[] = []) => ({
-    sql,
-    params,
-    bind: (...p: Param[]) => statement(sql, p),
-    all: async () => run(sql, params),
-    first: async () => (run(sql, params).results[0] as unknown) ?? null,
-    run: async () => run(sql, params),
-  });
-  type Statement = ReturnType<typeof statement>;
-  return {
-    prepare: (sql: string) => statement(sql),
-    batch: async (list: Statement[]) => {
-      sqlite.exec('BEGIN');
-      try {
-        const out = list.map((s) => run(s.sql, s.params));
-        sqlite.exec('COMMIT');
-        return out;
-      } catch (err) {
-        sqlite.exec('ROLLBACK');
-        throw err;
-      }
-    },
-  } as unknown as D1;
-}
-
-function migratedDb(): DatabaseSync {
-  const sqlite = new DatabaseSync(':memory:');
-  const dir = join(process.cwd(), 'migrations');
-  for (const f of readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()) sqlite.exec(readFileSync(join(dir, f), 'utf8'));
-  return sqlite;
-}
 
 const parse = (data: unknown): ProjectDataParsed => projectDataSchema.parse(data);
 
