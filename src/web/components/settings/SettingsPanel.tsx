@@ -1,5 +1,5 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
-import { Blocks, Clock, Eye, History, KeyRound, Megaphone, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { Blocks, Clock, Eye, History, KeyRound, ListChecks, Megaphone, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
@@ -16,6 +16,7 @@ import { TextField, Toggle } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
 import { CONNECTION_DOT, CONNECTION_LABEL, ROLE_OPTIONS, formatVersion } from '../common/labels';
 import { BlocksManager } from './BlocksManager';
+import { ChangeLog } from './ChangeLog';
 import { Segmented } from './Segmented';
 import { VersionHistory } from './VersionHistory';
 import { VisibilitySettings } from './VisibilitySettings';
@@ -297,6 +298,12 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
       {canEdit && (
         <Card title="版本紀錄" testId="version-history" icon={<History className="size-5 text-blue-600" aria-hidden />}>
           <VersionHistory />
+        </Card>
+      )}
+
+      {canEdit && (
+        <Card title="異動紀錄" testId="change-log" icon={<ListChecks className="size-5 text-blue-600" aria-hidden />}>
+          <ChangeLog />
         </Card>
       )}
 

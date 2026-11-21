@@ -24,6 +24,8 @@ export const KEYS = {
   gradeMode: `${STORAGE_PREFIX}gradeMode`,
   /** 電腦版目前的畫面：'grid' 時間表、'grade' 年級賽程 */
   desktopView: `${STORAGE_PREFIX}desktopView`,
+  /** 這台裝置的名稱（異動紀錄用，例如「體育組長的手機」；所有專案共用） */
+  deviceName: `${STORAGE_PREFIX}deviceName`,
   /** 已處理過舊版設定搬移 */
   legacyMigrated: `${STORAGE_PREFIX}legacyMigrated`,
   /** 後台「表格列印・匯出」：沒勾選要印的項目（JSON 字串陣列；依表格種類，例 recordSheet、checkIn） */
