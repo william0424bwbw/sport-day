@@ -37,6 +37,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const input = useSheetInput();
   const [grade, setGrade] = useState<number | null>(null);
   const [filled, setFilled] = useState<'blank' | 'filled'>('blank');
+  const [awardStyle, setAwardStyle] = useState<'plain' | 'check'>('plain');
   const label = COMPETITION_TABLES.find((t) => t.id === kind)!.label;
 
   const picking = kind === 'checkIn' || kind === 'recordSheet';
@@ -116,14 +117,14 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
       }
       case 'awards': {
         const batches = awardBatches(input, { grade });
-        const node = <AwardSheets batches={batches} />;
+        const node = <AwardSheets batches={batches} checkColumns={awardStyle === 'check'} />;
         const units = batches.reduce((n, b) => n + b.units.length, 0);
         const published = batches.reduce((n, b) => n + b.units.filter((u) => u.published).length, 0);
         return { table: awardTable(batches), count: `${units} 個決賽項目，已公布 ${published} 個`, preview: node, sheet: node, empty: units === 0 };
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayText 只依 dates
-  }, [kind, input, grade, filled, excluded, dates]);
+  }, [kind, input, grade, filled, awardStyle, excluded, dates]);
 
   const gradeLabel = grade === null || picking ? '' : GRADES[grade - 1].label;
   const fileBase = [label, gradeLabel]
@@ -175,6 +176,20 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
                 </option>
               ))}
             </select>
+          </div>
+        )}
+        {kind === 'awards' && (
+          <div className="max-w-xl" data-testid="award-style">
+            <h3 className="mb-1.5 text-sm font-semibold text-slate-700">版本</h3>
+            <Segmented
+              label="版本"
+              value={awardStyle}
+              options={[
+                { id: 'plain', label: '一般（頒獎用）' },
+                { id: 'check', label: '獎狀核對（每列可打勾）' },
+              ]}
+              onChange={setAwardStyle}
+            />
           </div>
         )}
         {kind === 'recordSheet' && (

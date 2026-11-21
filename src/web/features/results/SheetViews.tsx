@@ -458,13 +458,24 @@ function BigRelayFields({ cell: c, expected }: { cell: CheckInClassCell; expecte
 
 // ---- 頒獎名單 ----
 
-export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
+/**
+ * 頒獎名單；checkColumns = 獎狀核對版：每列多「印」「核」兩格空白方框，
+ * 印獎狀的老師印好一張勾「印」，成績組核對姓名、名次後勾「核」（紙本勾，不用進系統）
+ */
+export function AwardSheets({ batches, checkColumns = false }: { batches: AwardBatch[]; checkColumns?: boolean }) {
   const meetName = useMeetName();
+  const cols = checkColumns ? 7 : 5;
+  const box = <span aria-hidden className="inline-block size-[3.2mm] border border-black align-middle" />;
   return (
     <div className="space-y-5 text-black">
       <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide">
-        {meetName}頒獎名單
+        {meetName}頒獎名單{checkColumns && '（獎狀核對）'}
       </h2>
+      {checkColumns && (
+        <p className="text-center text-[11.5px] text-slate-700" data-testid="award-check-hint">
+          印好一張在「印」打勾；核對姓名、名次無誤後在「核」打勾。
+        </p>
+      )}
       {batches.map((b, i) => (
         <section key={i} data-testid="award-batch">
           <h3 className="mb-1.5 flex flex-wrap items-baseline gap-x-3 border-b border-black pb-0.5">
@@ -489,6 +500,8 @@ export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
                       <col />
                       <col style={{ width: '15mm' }} />
                       <col style={{ width: '9mm' }} />
+                      {checkColumns && <col style={{ width: '6.5mm' }} />}
+                      {checkColumns && <col style={{ width: '6.5mm' }} />}
                     </colgroup>
                     <thead>
                       <tr>
@@ -497,12 +510,14 @@ export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
                         <th className={head}>姓名</th>
                         <th className={head}>成績</th>
                         <th className={head}>得分</th>
+                        {checkColumns && <th className={head}>印</th>}
+                        {checkColumns && <th className={head}>核</th>}
                       </tr>
                     </thead>
                     <tbody>
                       {u.rows.length === 0 && (
                         <tr>
-                          <td colSpan={5} className={cn(cell, 'py-1 text-center text-slate-600')}>
+                          <td colSpan={cols} className={cn(cell, 'py-1 text-center text-slate-600')}>
                             沒有名次
                           </td>
                         </tr>
@@ -516,6 +531,8 @@ export function AwardSheets({ batches }: { batches: AwardBatch[] }) {
                           </td>
                           <td className={cn(cell, 'text-center font-mono tabular-nums')}>{r.mark}</td>
                           <td className={cn(cell, 'text-center tabular-nums')}>{r.points > 0 ? r.points : '—'}</td>
+                          {checkColumns && <td className={cn(cell, 'text-center')} data-testid="award-check-print">{box}</td>}
+                          {checkColumns && <td className={cn(cell, 'text-center')}>{box}</td>}
                         </tr>
                       ))}
                     </tbody>

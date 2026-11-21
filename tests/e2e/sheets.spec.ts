@@ -191,6 +191,12 @@ test('頒獎名單：列出已公布的決賽名次，沒公布的標「成績�
   // 跳遠沒公布：放在「其他」並提醒
   await expect(batches.nth(1)).toContainText('其他');
   await expect(print.locator('[data-unit-id="6-跳遠-女-final"]').getByTestId('award-pending')).toHaveText('成績還沒公布');
+  // 獎狀核對版：每列多「印」「核」兩格可以打勾
+  await expect(final.getByTestId('award-check-print')).toHaveCount(0);
+  await print.getByTestId('award-style').getByRole('radio', { name: '獎狀核對（每列可打勾）' }).click();
+  await expect(print.getByTestId('award-check-hint')).toBeVisible();
+  await expect(final.getByTestId('award-check-print')).toHaveCount(3);
+  await expect(final.locator('thead')).toContainText('印核');
 
   // 整個年級的成績記錄表：60M 預賽一張橫式、跳遠一張直式；60M 決賽的預賽還沒公布 → 跳過並提醒
   await results.getByRole('button', { name: '列印本年級成績記錄表' }).click();

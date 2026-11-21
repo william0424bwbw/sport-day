@@ -144,6 +144,7 @@ export function RecordSheetPrint({ defs, title, onClose }: { defs: UnitDef[]; ti
 export function AwardPrint({ grade, onClose }: { grade: number | null; onClose: () => void }) {
   const input = useSheetInput();
   const [scope, setScope] = useState<'grade' | 'all'>(grade === null ? 'all' : 'grade');
+  const [style, setStyle] = useState<'plain' | 'check'>('plain');
   const batches = awardBatches(input, { grade: scope === 'grade' ? grade : null });
   return (
     <PrintPanel
@@ -152,19 +153,38 @@ export function AwardPrint({ grade, onClose }: { grade: number | null; onClose: 
       onClose={onClose}
       testId="award-print"
       options={
-        grade !== null && (
-          <Segmented
-            label="範圍"
-            value={scope}
-            options={[
-              { id: 'grade', label: '這個年級' },
-              { id: 'all', label: '全部年級' },
-            ]}
-            onChange={setScope}
-          />
+        <div className="flex flex-wrap gap-3">
+          {grade !== null && (
+            <Segmented
+              label="範圍"
+              value={scope}
+              options={[
+                { id: 'grade', label: '這個年級' },
+                { id: 'all', label: '全部年級' },
+              ]}
+              onChange={setScope}
+            />
+          )}
+          <div data-testid="award-style">
+            <Segmented
+              label="版本"
+              value={style}
+              options={[
+                { id: 'plain', label: '一般（頒獎用）' },
+                { id: 'check', label: '獎狀核對（每列可打勾）' },
+              ]}
+              onChange={setStyle}
+            />
+          </div>
+        </div>
+      }
+      flow={
+        batches.length ? (
+          <AwardSheets batches={batches} checkColumns={style === 'check'} />
+        ) : (
+          <p className="text-center text-sm text-slate-500">還沒有決賽項目。</p>
         )
       }
-      flow={batches.length ? <AwardSheets batches={batches} /> : <p className="text-center text-sm text-slate-500">還沒有決賽項目。</p>}
     />
   );
 }
