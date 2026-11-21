@@ -66,10 +66,7 @@ export interface Referee {
 export interface Attachment {
   name: string;
   type: 'image' | 'pdf' | string;
-  /** 舊版：檔案內容直接放在資料裡（base64） */
   dataUrl?: string;
-  /** 檔案存在 R2 的位置（<專案>/<附件 id>，見 shared/attachments.ts） */
-  key?: string;
   [extra: string]: unknown;
 }
 

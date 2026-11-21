@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { projectDataSchema } from '../shared/schema.ts';
 import { BODY_LIMITS, parseJsonBody, readJsonBody } from './body.ts';
-import { handleAttachment, handleAttachmentAdmin } from './attachments.ts';
 import {
   DataCheckError,
   ensureInitialSnapshot,
@@ -288,19 +287,6 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     const text = await res.text();
     if (text.length > 2_000_000) return json({ error: 'too_large', message: '試算表太大' }, 400);
     return new Response(text, { headers: { 'Content-Type': 'text/csv; charset=utf-8', 'Cache-Control': 'no-store' } });
-  }
-
-  // 道次表／選手名單附件（R2；src/worker/attachments.ts）：
-  //  GET /api/projects/:id/attachments/:attId（所有人）、PUT（限管理者）
-  //  GET /api/attachments（列出全部，限管理者）、POST /api/attachments/cleanup（清理沒用到的，限管理者）
-  const at = url.pathname.match(/^\/api\/projects\/([^/]+)\/attachments\/([^/]+)$/);
-  if (at) {
-    if (!ID_RE.test(at[1])) return json({ error: 'not_found' }, 404);
-    return handleAttachment(request, { bucket: env.ATTACHMENTS, admin: isAdmin(request, env) }, at[1], at[2], url);
-  }
-  if (url.pathname === '/api/attachments' || url.pathname === '/api/attachments/cleanup') {
-    const deps = { bucket: env.ATTACHMENTS, admin: isAdmin(request, env), db: env.DB };
-    return handleAttachmentAdmin(request, deps, url.pathname.endsWith('/cleanup'), url);
   }
 
   // /api/projects/:id/roster（選手名單）、/api/projects/:id/roster/undo（復原上一次匯入）

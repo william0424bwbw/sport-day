@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createEvent } from '@shared/schedule';
 import { countShifted, formatVersion, groupByCategory, refereeSummary, slotTypeLabel, venueNames } from './common/labels';
-import { ApiError } from '../services/api';
-import { attachmentName, fileKind, fileToAttachment, fitWithin, PDF_MAX_BYTES } from './event/attachmentUtils';
+import { attachmentName, fileKind, fitWithin } from './event/attachmentUtils';
 import { addItem, moveItem, moveStartKeepDuration, toggleItem, toggleVenue, validateDraft } from './event/editorUtils';
 
 describe('attachmentUtils', () => {
@@ -25,41 +24,6 @@ describe('attachmentUtils', () => {
     expect(attachmentName('image.jpg', now)).toBe('拍照 090507.jpg');
     expect(attachmentName('', now)).toBe('拍照 090507.jpg');
     expect(attachmentName('道次表.png', now)).toBe('道次表.png');
-  });
-});
-
-describe('fileToAttachment（上傳到 R2）', () => {
-  const pdf = (size = 20, type = 'application/pdf') => new File([new Uint8Array(size)], '名單.pdf', { type });
-
-  it('PDF：上傳後只留 { name, type, key }（不再有 dataUrl）；沒有 MIME 的 PDF 補上類型', async () => {
-    const calls: { attId: string; type: string; name: string }[] = [];
-    const r = await fileToAttachment(pdf(20, ''), async (attId, blob, name) => {
-      calls.push({ attId, type: blob.type, name });
-      return `p1/${attId}`;
-    });
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    expect(r.attachment).toEqual({ name: '名單.pdf', type: 'pdf', key: `p1/${calls[0].attId}` });
-    expect(calls[0]).toMatchObject({ type: 'application/pdf', name: '名單.pdf' });
-  });
-
-  it('PDF 太大、不支援的類型 → 不上傳；斷線 → 說明沒有上傳', async () => {
-    let called = 0;
-    const upload = async () => {
-      called++;
-      return 'p1/abcdefgh';
-    };
-    expect(await fileToAttachment(pdf(PDF_MAX_BYTES + 1), upload)).toMatchObject({ ok: false, error: expect.stringContaining('超過 8MB') });
-    expect(await fileToAttachment(new File(['x'], 'a.txt', { type: 'text/plain' }), upload)).toMatchObject({ ok: false });
-    expect(called).toBe(0);
-    const offline = await fileToAttachment(pdf(), async () => {
-      throw new ApiError(0, '無法連線雲端，請檢查網路');
-    });
-    expect(offline).toEqual({ ok: false, error: '附件沒有上傳：名單.pdf（無法連線雲端，請檢查網路）。請確認網路後再選一次檔案' });
-    const failed = await fileToAttachment(pdf(), async () => {
-      throw new ApiError(413, '檔案太大（上限 10 MB）');
-    });
-    expect(failed).toEqual({ ok: false, error: '附件上傳失敗：名單.pdf（檔案太大（上限 10 MB））' });
   });
 });
 

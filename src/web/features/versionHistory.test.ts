@@ -17,17 +17,4 @@ describe('fillOmittedAttachments', () => {
     expect(out.events[1].attachments[0].dataUrl).toBe('data:keep');
     expect(missing).toBe(1);
   });
-
-  it('存在 R2 的附件（有 key）不算找不到；補回時也可以用目前資料的 key', () => {
-    const snapshot = data([
-      ev('a', { attachments: [{ name: 'r2.png', type: 'image', key: 'p/aaaaaaaa' }, { name: '舊.png', type: 'image' }] }),
-    ]);
-    const current = data([ev('a', { attachments: [{ name: '舊.png', type: 'image', key: 'p/bbbbbbbb' }] })]);
-    const { data: out, missing } = fillOmittedAttachments(snapshot, current);
-    expect(out.events[0].attachments).toEqual([
-      { name: 'r2.png', type: 'image', key: 'p/aaaaaaaa' },
-      { name: '舊.png', type: 'image', key: 'p/bbbbbbbb' },
-    ]);
-    expect(missing).toBe(0);
-  });
 });

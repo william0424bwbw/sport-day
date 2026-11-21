@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
-import { ATTACHMENT_KEY_RE } from './attachments';
 
 // Zod schema：Worker 檢查 PUT 內容、前端檢查匯入的 JSON。
 // 一律 .passthrough() / looseObject：保留資料表沒有對應欄位的屬性（存進 extra），不丟資料。
@@ -29,7 +28,7 @@ export const LIMITS = {
   equipment: 50,
   note: 500,
   attachments: 20,
-  /** 舊版附件 data URL 最多幾個字（D1 一個欄位最多 2MB；新上傳的附件存在 R2，只有 key） */
+  /** 附件 data URL 最多幾個字（D1 一個欄位最多 2MB） */
   attachmentDataUrl: 1_900_000,
 } as const;
 
@@ -122,8 +121,6 @@ export const attachmentSchema = z.looseObject({
     .max(LIMITS.attachmentDataUrl, { message: '附件太大（PDF 請小於 1.3MB，或轉成圖片）' })
     .refine((u) => u === '' || u.startsWith('data:'), { message: '附件格式不對' })
     .optional(),
-  /** 存在 R2 的檔案（<專案>/<附件 id>，見 shared/attachments.ts）；有 key 時不需要 dataUrl */
-  key: z.string().regex(ATTACHMENT_KEY_RE, { message: '附件位置格式不對' }).optional(),
 });
 
 export const eventSchema = z
@@ -306,7 +303,6 @@ const FIELD_LABELS: Record<string, string> = {
   laneNote: '道次備註',
   attachments: '附件',
   dataUrl: '檔案',
-  key: '檔案位置',
   label: '名稱',
   category: '分類',
   commandSlots: '司令台時段',

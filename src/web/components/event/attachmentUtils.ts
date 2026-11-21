@@ -1,15 +1,12 @@
-// 道次表附件：圖片在 canvas 上縮小並轉成 JPEG，PDF 原檔；再上傳到 R2（docs/attachments-r2.md），
-// 賽程裡只存 { name, type, key }。舊資料的 dataUrl（base64）照常能看。
-import { newAttachmentId, PDF_UPLOAD_MAX_BYTES } from '@shared/attachments';
+// 道次表附件（舊版 handleAttachmentUpload）：圖片在 canvas 上縮小並轉成 JPEG，PDF 直接轉成 data URL
 import type { Attachment } from '@shared/types';
-import { ApiError } from '../../services/api';
 
 /** 圖片長邊上限（與舊版相同） */
 export const IMAGE_MAX_DIM = 1280;
 /** JPEG 品質（與舊版相同） */
 export const JPEG_QUALITY = 0.78;
-/** PDF 大小上限（存在 R2；Worker 的上限是 10 MB，見 shared/attachments.ts） */
-export const PDF_MAX_BYTES = PDF_UPLOAD_MAX_BYTES;
+/** PDF 大小上限：轉成 data URL 會變大約 4/3 倍，要小於 D1 一個欄位的 2MB（見 shared/schema.ts 的 LIMITS.attachmentDataUrl） */
+export const PDF_MAX_BYTES = 1.3 * 1024 * 1024;
 
 /** 等比例縮小到長邊不超過 maxDim（不放大） */
 export function fitWithin(width: number, height: number, maxDim = IMAGE_MAX_DIM): { width: number; height: number } {
@@ -34,6 +31,15 @@ export function attachmentName(name: string, now = new Date()): string {
   return `拍照 ${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.jpg`;
 }
 
+function readAsDataUrl(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('讀取失敗'));
+    reader.readAsDataURL(file);
+  });
+}
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -44,7 +50,7 @@ function loadImage(src: string): Promise<HTMLImageElement> {
 }
 
 /** 壓縮圖片：長邊 1280px、JPEG 0.78 */
-async function compressImage(file: File): Promise<Blob> {
+async function compressImage(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
     const img = await loadImage(url);
@@ -58,53 +64,29 @@ async function compressImage(file: File): Promise<Blob> {
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);
-    return await new Promise<Blob>((resolve, reject) =>
-      canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('圖片壓縮失敗'))), 'image/jpeg', JPEG_QUALITY),
-    );
+    return canvas.toDataURL('image/jpeg', JPEG_QUALITY);
   } finally {
     URL.revokeObjectURL(url);
   }
 }
 
-/** 上傳一個檔案（附件 id、內容、檔名），回傳 R2 的 key；由呼叫端帶入（專案、管理者密碼） */
-export type UploadFn = (attId: string, blob: Blob, name: string) => Promise<string>;
-
 export type ReadResult = { ok: true; attachment: Attachment } | { ok: false; error: string };
 
-/** 上傳失敗的說明：斷線時講清楚「沒有上傳」，請連線後再試 */
-export function uploadErrorMessage(err: unknown, name: string): string {
-  if (err instanceof ApiError && err.status === 0) return `附件沒有上傳：${name}（${err.message}）。請確認網路後再選一次檔案`;
-  if (err instanceof ApiError && err.status === 401) return `需要管理者密碼才能上傳附件：${name}`;
-  const detail = err instanceof Error && err.message ? `（${err.message}）` : '';
-  return `附件上傳失敗：${name}${detail}`;
-}
-
-/** 讀取一個檔案（圖片先壓縮）並上傳到雲端；不支援、過大或上傳失敗時回傳錯誤訊息 */
-export async function fileToAttachment(file: File, upload: UploadFn): Promise<ReadResult> {
+/** 讀取一個檔案成附件；不支援或過大時回傳錯誤訊息 */
+export async function fileToAttachment(file: File): Promise<ReadResult> {
   const kind = fileKind(file);
-  let blob: Blob;
-  let name: string;
   try {
     if (kind === 'pdf') {
       if (file.size > PDF_MAX_BYTES) {
-        return { ok: false, error: `PDF 檔案超過 ${PDF_MAX_BYTES / 1024 / 1024}MB，建議轉為圖片或壓縮後上傳：${file.name}` };
+        return { ok: false, error: `PDF 檔案超過 1.3MB，建議轉為圖片或壓縮後上傳：${file.name}` };
       }
-      // 有些手機的 PDF 沒有 MIME type：補上，伺服器也會再依內容檢查
-      blob = file.type === 'application/pdf' ? file : new Blob([file], { type: 'application/pdf' });
-      name = file.name;
-    } else if (kind === 'image') {
-      blob = await compressImage(file);
-      name = attachmentName(file.name);
-    } else {
-      return { ok: false, error: `不支援的檔案類型（只接受圖片或 PDF）：${file.name}` };
+      return { ok: true, attachment: { name: file.name, type: 'pdf', dataUrl: await readAsDataUrl(file) } };
     }
+    if (kind === 'image') {
+      return { ok: true, attachment: { name: attachmentName(file.name), type: 'image', dataUrl: await compressImage(file) } };
+    }
+    return { ok: false, error: `不支援的檔案類型（只接受圖片或 PDF）：${file.name}` };
   } catch {
     return { ok: false, error: `無法讀取檔案：${file.name}` };
-  }
-  try {
-    const key = await upload(newAttachmentId(), blob, name);
-    return { ok: true, attachment: { name, type: kind, key } };
-  } catch (err) {
-    return { ok: false, error: uploadErrorMessage(err, name) };
   }
 }

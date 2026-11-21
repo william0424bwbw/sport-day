@@ -228,53 +228,6 @@ export async function runApiTests({ base, token, snapshotFile }) {
     JSON.stringify(urls.map((u) => u?.slice(22, 26))));
   t.check('版本紀錄讀回的附件不含內部欄位 dataRef', imgData.every((d) => !('dataRef' in d.events[0].attachments[0])));
 
-  // 附件存在 R2（docs/attachments-r2.md；wrangler dev 用本機模擬的 R2）
-  {
-    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
-    const attPath = (attId, project = 't-r2') => `/api/projects/${project}/attachments/${attId}`;
-    const upload = (attId, body, headers = { Authorization: `Bearer ${token}` }, type = 'image/png') =>
-      api(`${attPath(attId)}?name=${encodeURIComponent('道次表.png')}`, { method: 'PUT', headers: { 'Content-Type': type, ...headers }, body });
-    t.check('附件：沒登入上傳 → 401', (await upload('r2-noauth', png, {})).status === 401);
-    const up = await upload('r2-att-0001', png);
-    const upBody = await up.json();
-    t.check('附件：管理者上傳 → 200，回傳 key 與網址', up.ok && upBody.key === 't-r2/r2-att-0001' && upBody.url === attPath('r2-att-0001'), JSON.stringify(upBody));
-    const read = await api(attPath('r2-att-0001'));
-    const readBytes = Buffer.from(await read.arrayBuffer());
-    t.check('附件：沒登入也讀得到，內容與類型正確、可以長期快取',
-      read.ok && readBytes.equals(png) && read.headers.get('content-type') === 'image/png' && (read.headers.get('cache-control') || '').includes('immutable'),
-      `${read.status} ${read.headers.get('content-type')} ${readBytes.length}`);
-    t.check('附件：同一個 id 不能覆蓋 → 409', (await upload('r2-att-0001', Buffer.from('%PDF-1.4\n'), undefined, 'application/pdf')).status === 409);
-    t.check('附件：HTML 假裝成圖片 → 415', (await upload('r2-att-html', Buffer.from('<html><script>1</script></html>'))).status === 415);
-    t.check('附件：找不到 → 404', (await api(attPath('r2-missing-1'))).status === 404);
-    t.check('附件：id 格式不對 → 404', (await api(attPath('a.b'))).status === 404);
-    t.check('附件：PDF 可以上傳', (await upload('r2-att-pdf1', Buffer.from('%PDF-1.4\n%%EOF\n'), undefined, 'application/pdf')).ok);
-
-    // 賽程裡只存 { name, type, key }：存檔、讀回、版本紀錄都保留 key
-    const withKey = { venues: [], dates: [], events: [{ id: 'r2ev', title: '60M', attachments: [{ name: '道次表.png', type: 'image', key: upBody.key }] }] };
-    const saved = await put('t-r2', withKey);
-    t.check('附件：只有 key 的附件可以存檔', saved.ok, saved.ok ? '' : await saved.text());
-    const r2back = await get('t-r2');
-    const r2diff = firstDiff(canonical(withKey), canonical(r2back));
-    t.check('附件：讀回的附件是 { name, type, key }', !r2diff, r2diff || '');
-    t.check('附件：讀回後符合寫入規則', !schemaIssues(r2back), schemaIssues(r2back));
-    const r2snaps = await snaps('t-r2');
-    const r2snap = (await (await api(`/api/projects/t-r2/snapshots/${r2snaps[0].id}`, authed)).json()).data;
-    t.check('附件：版本紀錄保留 key', r2snap.events[0].attachments[0].key === upBody.key, JSON.stringify(r2snap.events[0].attachments));
-    t.check('附件：key 格式不對 → 400', (await put('t-r2', { ...withKey, events: [{ id: 'r2ev', attachments: [{ name: 'x', key: '../x' }] }] })).status === 400);
-
-    // 管理者的清單與清理（剛上傳的都不到 30 天，不會被刪）
-    t.check('附件清單：沒登入 → 401', (await api('/api/attachments')).status === 401);
-    const listed = await (await api('/api/attachments', authed)).json();
-    const byKey = Object.fromEntries((listed.objects || []).map((o) => [o.key, o]));
-    t.check('附件清單：賽程用到的標為 referenced，沒用到的還不算可以刪', byKey['t-r2/r2-att-0001']?.referenced === true
-      && byKey['t-r2/r2-att-pdf1']?.referenced === false && byKey['t-r2/r2-att-pdf1']?.orphan === false, JSON.stringify(listed));
-    const cleanupRes = (body) => api('/api/attachments/cleanup', { method: 'POST', headers: { ...authed.headers, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    t.check('附件清理：沒有確認文字 → 400', (await cleanupRes({ confirm: 'x' })).status === 400);
-    const cleaned = await (await cleanupRes({ confirm: '刪除沒有用到的附件' })).json();
-    t.check('附件清理：剛上傳的不刪', Array.isArray(cleaned.deleted) && cleaned.deleted.length === 0, JSON.stringify(cleaned));
-    t.check('附件清理後還讀得到', (await api(attPath('r2-att-pdf1'))).ok);
-  }
-
   // 版本紀錄
   t.check('沒帶密碼讀版本紀錄 → 401', (await api('/api/projects/t-guard/snapshots')).status === 401);
   const list = await snaps('t-guard');

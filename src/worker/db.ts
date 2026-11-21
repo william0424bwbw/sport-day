@@ -122,12 +122,11 @@ const WRITE_SQL = [
     WHERE e.type = 'object'
       AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
 
-  // r2_key：附件存在 R2 的位置（migrations/0017；新上傳的附件只有 key，沒有 dataUrl）
-  `INSERT INTO event_attachments (project_id, event_id, sort_order, name, type, data_url, r2_key, extra)
+  `INSERT INTO event_attachments (project_id, event_id, sort_order, name, type, data_url, extra)
    SELECT ?1, json_extract(e.value, '$.id'), a.key,
           json_extract(a.value, '$.name'), json_extract(a.value, '$.type'),
-          json_extract(a.value, '$.dataUrl'), json_extract(a.value, '$.key'),
-          NULLIF(json_remove(a.value, '$.name', '$.type', '$.dataUrl', '$.key'), '{}')
+          json_extract(a.value, '$.dataUrl'),
+          NULLIF(json_remove(a.value, '$.name', '$.type', '$.dataUrl'), '{}')
      FROM json_each(?2, '$.events') e, json_each(e.value, '$.attachments') a
     WHERE e.type = 'object' AND a.type = 'object'
       AND (?9 = 1 OR json_extract(e.value, '$.id') IN (SELECT value FROM json_each(?6)))`,
@@ -293,7 +292,6 @@ const EVENT_COLUMNS = [
   'volunteerTask', 'studentCount', 'studentTask', 'laneNote', 'actualStartMin', 'actualEndMin', 'checkInPlace', 'checkInMarker',
 ] as const;
 const EVENT_ARRAYS = ['venueIds', 'referees', 'equipment', 'attachments'] as const;
-const ATTACHMENT_COLUMNS = ['name', 'type', 'dataUrl', 'key'] as const;
 
 /** 場地「寫進去再讀回來」的樣子（比對用；異動紀錄也用它比較各欄位） */
 export const normalizeVenue = (v: unknown): unknown => shape(v, VENUE_COLUMNS);
@@ -315,7 +313,7 @@ export function normalizeEvent(e: unknown): unknown {
   const ev = shape(e, EVENT_COLUMNS, EVENT_ARRAYS) as JsonObject;
   if (ev && typeof ev === 'object') {
     ev.referees = (ev.referees as unknown[]).map((r) => shape(r, ['role', 'name']));
-    ev.attachments = (ev.attachments as unknown[]).map((a) => shape(a, ATTACHMENT_COLUMNS));
+    ev.attachments = (ev.attachments as unknown[]).map((a) => shape(a, ['name', 'type', 'dataUrl']));
   }
   return ev;
 }
@@ -560,7 +558,7 @@ interface EventRow {
 interface EventVenueRow { event_id: string; venue_id: string }
 interface RefereeRow { event_id: string; role: Cell; name: Cell; extra: string | null }
 interface EquipmentRow { event_id: string; item: Cell }
-interface AttachmentRow { event_id: string; name: Cell; type: Cell; data_url: Cell; r2_key?: Cell; extra: string | null }
+interface AttachmentRow { event_id: string; name: Cell; type: Cell; data_url: Cell; extra: string | null }
 
 const READ_SQL = [
   `SELECT updated_at, contact, settings_extra FROM projects WHERE id = ?1`,
@@ -651,7 +649,7 @@ export async function readProject(db: D1Database, projectId: string): Promise<Pr
       studentTask: e.student_task,
       equipment: (equipByEvent.get(e.id) ?? []).map((q) => q.item),
       laneNote: e.lane_note,
-      attachments: (attsByEvent.get(e.id) ?? []).map((a) => build({ name: a.name, type: a.type, dataUrl: a.data_url, key: a.r2_key }, a.extra)),
+      attachments: (attsByEvent.get(e.id) ?? []).map((a) => build({ name: a.name, type: a.type, dataUrl: a.data_url }, a.extra)),
       actualStartMin: e.actual_start_min,
       actualEndMin: e.actual_end_min,
     }, e.extra)),
