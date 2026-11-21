@@ -140,6 +140,16 @@ export class VersionConflictError extends Error {
   }
 }
 
+/** 資料庫觸發器擋下的寫入（migrations/0014：Zod 漏掉的明顯錯誤資料）；message 是觸發器的中文訊息 */
+export class DataCheckError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'DataCheckError';
+  }
+}
+/** 觸發器訊息的開頭（migrations/0014_write_check_triggers.sql） */
+const DATA_CHECK_PREFIX = '資料庫檢查：';
+
 /** 整份賽程 JSON（寫入資料表與版本紀錄用的格式） */
 function toPayload(body: ProjectDataParsed): string {
   // 其他頂層屬性（例如 currentDateId）屬於裝置畫面狀態，不寫入資料庫（與原本行為相同）
@@ -385,6 +395,9 @@ export async function writeProject(
     // 這批 SQL 裡只有 write_guard 的 CHECK 可能失敗（其他 CHECK 的值都由程式固定）
     const message = String(err instanceof Error ? err.message : err);
     if (/CHECK constraint failed/i.test(message)) throw new VersionConflictError();
+    // 觸發器擋下：D1 的訊息前後會多錯誤代碼（例 D1_ERROR: …: SQLITE_CONSTRAINT），只取觸發器那一句
+    const at = message.indexOf(DATA_CHECK_PREFIX);
+    if (at >= 0) throw new DataCheckError(message.slice(at).split(/:\s*SQLITE_|\n/)[0].trim());
     throw err;
   }
   return { updatedAt, rowsWritten };

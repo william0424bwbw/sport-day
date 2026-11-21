@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { projectDataSchema } from '../shared/schema.ts';
 import { BODY_LIMITS, parseJsonBody, readJsonBody } from './body.ts';
 import {
+  DataCheckError,
   ensureInitialSnapshot,
   listSnapshots,
   MAX_SNAPSHOT_NAME,
@@ -372,6 +373,8 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     } catch (err) {
       // 檢查之後、寫入之前剛好有其他裝置存檔：交易內的檢查會擋下來
       if (err instanceof VersionConflictError) return conflict();
+      // 資料庫觸發器擋下（Zod 漏掉的錯誤資料）：整批已回復，回 400 讓前端顯示原因
+      if (err instanceof DataCheckError) return json({ error: 'invalid_payload', message: err.message }, 400);
       throw err;
     }
     // 通知所有連線中的裝置；廣播失敗不影響這次儲存（資料已寫入 D1）
