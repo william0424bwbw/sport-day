@@ -8,6 +8,7 @@ import { itemsInTitle } from '@shared/eventRoster';
 import { dayDateOf, startOfDay } from '@shared/meetDate';
 import { resultUnits, rowFilled } from '@shared/results';
 import type { ResultUnit } from '@shared/resultTypes';
+import type { PrepCheckId } from '@shared/prepTodos';
 import type { RosterEntry } from '@shared/roster';
 import { awardCeremonies, awardSlotResolver } from '@shared/sheets';
 import { formatRange } from '@shared/time';
@@ -34,22 +35,27 @@ export interface CheckItem {
   linkLabel: string;
 }
 
-export type CheckId =
-  | 'meetName'
-  | 'classCounts'
-  | 'dayDates'
-  | 'eventVenues'
-  | 'dbIntegrity'
-  | 'venueConflicts'
-  | 'referees'
-  | 'roster'
-  | 'draws'
-  | 'bigRelay'
-  | 'recordPassword'
-  | 'scoring'
-  | 'awardSlots'
-  | 'namedVersion'
-  | 'testResults';
+/** 自動檢查的項目（清單在 shared/prepTodos.ts：專案設定 prepCheckGroups 也要檢查） */
+export type CheckId = PrepCheckId;
+
+/** 每一項的名稱（畫面上的標題；「自動檢查歸哪一組」也用這些） */
+export const CHECK_LABELS: Readonly<Record<CheckId, string>> = {
+  meetName: '活動名稱已填',
+  classCounts: '各年級班級數已設定',
+  dayDates: '每個比賽日都有日期',
+  eventVenues: '每個賽程都有場地',
+  dbIntegrity: '雲端資料完整',
+  venueConflicts: '同一場地時間不重疊',
+  referees: '比賽項目都有裁判',
+  roster: '各班選手名單已匯入',
+  draws: '抽籤分組已完成',
+  bigRelay: '大隊接力顏色、人數已填',
+  recordPassword: '紀錄組密碼已設定',
+  scoring: '積分規則已設定',
+  awardSlots: '每個決賽項目都有頒獎梯次',
+  namedVersion: '已存成正式版本（定稿）',
+  testResults: '測試用的成績已清除',
+};
 
 export interface SnapshotLike {
   createdAt: number;
@@ -168,8 +174,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
     const name = meetNameOf(settings);
     out.push(
       name
-        ? item('meetName', '活動名稱已填', settingsPath, '到設定', 'ok', `「${name}」`)
-        : item('meetName', '活動名稱已填', settingsPath, '到設定', 'todo', '還沒填活動名稱（網站標題、所有表格抬頭會用到）', [], 1),
+        ? item('meetName', CHECK_LABELS.meetName, settingsPath, '到設定', 'ok', `「${name}」`)
+        : item('meetName', CHECK_LABELS.meetName, settingsPath, '到設定', 'todo', '還沒填活動名稱（網站標題、所有表格抬頭會用到）', [], 1),
     );
   }
 
@@ -177,7 +183,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   const counts = classCountsOf(settings);
   const missingGrades = GRADES.filter((g) => !counts[g.n]);
   {
-    const label = '各年級班級數已設定';
+    const label = CHECK_LABELS.classCounts;
     const to = adminPath('classes');
     if (missingGrades.length === GRADES.length) out.push(item('classCounts', label, to, '到班級', 'todo', '還沒設定班級數', [], 1));
     else if (missingGrades.length)
@@ -187,7 +193,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 比賽日日期
   {
-    const label = '每個比賽日都有日期';
+    const label = CHECK_LABELS.dayDates;
     if (days.length === 0) out.push(item('dayDates', label, SCHEDULE_PATH, '到賽程', 'todo', '還沒有比賽日', [], 1));
     else {
       const bad = days.filter((d) => !dayDateOf(d, now));
@@ -201,7 +207,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 賽程場地（含指到已刪除的比賽日、場地：和 D1 的 v_integrity_issues 相同）
   {
-    const label = '每個賽程都有場地';
+    const label = CHECK_LABELS.eventVenues;
     const details: string[] = [];
     for (const ev of sorted) {
       const valid = (ev.venueIds ?? []).filter((v) => venueIds.has(v));
@@ -219,7 +225,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   // 資料庫的檢查（D1 的 v_integrity_issues）：雲端存的資料是否有賽程指到已刪除的比賽日、場地。
   // 正常不會有（存檔時就會擋下）；有的話代表雲端資料有問題，要到賽程重新選好。
   {
-    const label = '雲端資料完整';
+    const label = CHECK_LABELS.dbIntegrity;
     const issues = input.integrityIssues;
     if (notAdmin) out.push(hiddenItem('dbIntegrity', label, SCHEDULE_PATH, '到賽程'));
     else if (!issues) out.push(loadingItem('dbIntegrity', label, SCHEDULE_PATH, '到賽程'));
@@ -249,7 +255,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 場地時間重疊
   {
-    const label = '同一場地時間不重疊';
+    const label = CHECK_LABELS.venueConflicts;
     const pairs = venueConflicts(sorted, venues);
     const details = pairs.map(
       ({ a, b, venue }) =>
@@ -264,7 +270,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 裁判
   {
-    const label = '比賽項目都有裁判';
+    const label = CHECK_LABELS.referees;
     const comp = sorted.filter(isCompetitionEvent);
     const missing = comp.filter((ev) => !hasReferee(ev));
     out.push(
@@ -279,7 +285,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   for (const g of GRADES) configured[g.n] = classesOfGrade(settings, g.n);
   const allConfigured = GRADES.flatMap((g) => configured[g.n]);
   {
-    const label = '各班選手名單已匯入';
+    const label = CHECK_LABELS.roster;
     const to = adminPath('roster');
     if (!input.roster) out.push(loadingItem('roster', label, to, '到選手名單'));
     else if (allConfigured.length === 0) out.push(item('roster', label, to, '到選手名單', 'todo', '先設定班級數，才知道哪些班還沒交', [], null));
@@ -305,7 +311,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 抽籤分組
   {
-    const label = '抽籤分組已完成';
+    const label = CHECK_LABELS.draws;
     const to = adminPath('draw');
     if (!input.roster || !input.drawCodes) out.push(loadingItem('draws', label, to, '到抽籤分組'));
     else {
@@ -341,7 +347,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 大隊接力顏色、人數
   {
-    const label = '大隊接力顏色、人數已填';
+    const label = CHECK_LABELS.bigRelay;
     const to = adminPath('draw');
     if (!input.roster) out.push(loadingItem('bigRelay', label, to, '到抽籤分組'));
     else {
@@ -373,7 +379,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 紀錄組密碼
   {
-    const label = '紀錄組密碼已設定';
+    const label = CHECK_LABELS.recordPassword;
     if (group) out.push(hiddenItem('recordPassword', label, settingsPath, '到設定'));
     else if (input.recordPasswordSet === null) out.push(loadingItem('recordPassword', label, settingsPath, '到設定'));
     else
@@ -386,7 +392,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 積分規則
   {
-    const label = '積分規則已設定';
+    const label = CHECK_LABELS.scoring;
     const rules = scoringRulesOf(settings);
     const details: string[] = [];
     if (rules.length === 0) details.push('沒有任何積分規則');
@@ -406,7 +412,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 頒獎梯次
   {
-    const label = '每個決賽項目都有頒獎梯次';
+    const label = CHECK_LABELS.awardSlots;
     const to = adminPath('awards');
     if (!input.roster) out.push(loadingItem('awardSlots', label, to, '到成績公布・頒獎'));
     else {
@@ -433,7 +439,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 命名版本（定稿）
   {
-    const label = '已存成正式版本（定稿）';
+    const label = CHECK_LABELS.namedVersion;
     if (notAdmin) out.push(hiddenItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
     else if (!input.snapshots) out.push(loadingItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
     else {
@@ -461,7 +467,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
 
   // 測試成績已清除
   {
-    const label = '測試用的成績已清除';
+    const label = CHECK_LABELS.testResults;
     const started = days.map((d) => dayDateOf(d, now)).filter((d): d is Date => d !== null).sort((a, b) => a.getTime() - b.getTime())[0];
     if (input.practice) out.push(item('testResults', label, settingsPath, '到設定', 'skip', '這裡是練習場，成績不用清'));
     else if (started && started.getTime() <= startOfDay(now).getTime())

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
-import { prepGroupsSchema } from './prepTodos';
+import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
 
 // Zod schema：Worker 檢查 PUT 內容、前端檢查匯入的 JSON。
 // 一律 .passthrough() / looseObject：保留資料表沒有對應欄位的屬性（存進 extra），不丟資料。
@@ -254,6 +254,8 @@ export const projectSettingsSchema = z.looseObject({
     .optional(),
   /** 賽前準備的組別（見 shared/prepTodos.ts；待辦本身存在 prep_todos 資料表） */
   prepGroups: prepGroupsSchema.optional(),
+  /** 賽前準備：自動檢查改歸哪一組（檢查項目 → 組別 id，null = 管理組；沒列的用預設） */
+  prepCheckGroups: prepCheckGroupsSchema.optional(),
 }).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 
 export const projectDataSchema = z

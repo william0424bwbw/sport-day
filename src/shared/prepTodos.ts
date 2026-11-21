@@ -131,6 +131,52 @@ export const prepGroupsSchema = z
   )
   .max(PREP_GROUPS_MAX, { message: `組別最多 ${PREP_GROUPS_MAX} 組` });
 
+// ---- 自動檢查歸哪一組（管理者可以改；沒改的用前端 prep.ts 的預設 CHECK_GROUP） ----
+
+/** 「賽前準備」的自動檢查項目（前端 checklist.ts 的 CheckId 就是這些） */
+export const PREP_CHECK_IDS = [
+  'meetName',
+  'classCounts',
+  'dayDates',
+  'eventVenues',
+  'dbIntegrity',
+  'venueConflicts',
+  'referees',
+  'roster',
+  'draws',
+  'bigRelay',
+  'recordPassword',
+  'scoring',
+  'awardSlots',
+  'namedVersion',
+  'testResults',
+] as const;
+export type PrepCheckId = (typeof PREP_CHECK_IDS)[number];
+
+/** 改過的自動檢查歸屬：檢查項目 → 組別 id（null = 管理組）；沒列的用預設 */
+export type PrepCheckGroups = Partial<Record<PrepCheckId, string | null>>;
+/** 最多改幾項 */
+export const PREP_CHECK_GROUPS_MAX = 30;
+
+const isCheckId = (k: string): k is PrepCheckId => (PREP_CHECK_IDS as readonly string[]).includes(k);
+
+/** 專案設定的 prepCheckGroups */
+export const prepCheckGroupsSchema = z
+  .record(z.string(), z.string().min(1).max(PREP_ID_MAX).nullable())
+  .refine((r) => Object.keys(r).length <= PREP_CHECK_GROUPS_MAX, { message: `自動檢查的組別最多改 ${PREP_CHECK_GROUPS_MAX} 項` })
+  .refine((r) => Object.keys(r).every(isCheckId), { message: '自動檢查的項目不對' });
+
+/** 改過的自動檢查歸屬（設定裡的原始值；看不懂的略過） */
+export function prepCheckGroupsOf(settings: ProjectSettings | undefined): PrepCheckGroups {
+  const raw = settings?.prepCheckGroups;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out: PrepCheckGroups = {};
+  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
+    if (isCheckId(k) && (v === null || (typeof v === 'string' && v))) out[k] = v;
+  }
+  return out;
+}
+
 /** 設定組別密碼；null = 停用 */
 export const prepPasswordPutSchema = z.object({
   password: z.string().min(PREP_PASSWORD_MIN).max(PREP_PASSWORD_MAX).nullable(),

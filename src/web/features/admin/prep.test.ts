@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_PREP_GROUPS, type PrepTodo } from '@shared/prepTodos';
-import type { CheckId, CheckItem, CheckState } from './checklist';
+import { DEFAULT_PREP_GROUPS, PREP_CHECK_IDS, prepCheckGroupsOf, type PrepTodo } from '@shared/prepTodos';
+import { CHECK_LABELS, type CheckId, type CheckItem, type CheckState } from './checklist';
 import {
   CHECK_GROUP,
   checkGroupKey,
@@ -9,6 +9,7 @@ import {
   groupBlocks,
   groupPhases,
   groupSummaries,
+  isCheckGroupChanged,
   overallProgress,
   withCheckInTodos,
   checkInTodoId,
@@ -29,6 +30,8 @@ describe('賽前準備的階段', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids).toHaveLength(15);
     expect(Object.keys(CHECK_GROUP).sort()).toEqual([...ids].sort());
+    expect(Object.keys(CHECK_LABELS).sort()).toEqual([...ids].sort());
+    expect([...PREP_CHECK_IDS].sort()).toEqual([...ids].sort());
   });
 
   it('依階段分組，待處理的排前面（同狀態保持原順序）', () => {
@@ -69,6 +72,48 @@ describe('負責的組別', () => {
     expect(checkGroupKey('awardSlots', [{ id: 'results', name: '改了名字' }])).toBe('results');
     expect(checkGroupKey('draws', [{ id: 'g1', name: '紀錄組' }])).toBeNull();
     expect(checkGroupKey('meetName', [])).toBe('admin');
+  });
+
+  it('管理者改過歸屬：改過的優先；改成管理組（null）也算；改到的組別被刪掉就回到預設', () => {
+    expect(checkGroupKey('roster', groups, { roster: 'record' })).toBe('record');
+    expect(checkGroupKey('roster', groups, { roster: null })).toBe('admin');
+    expect(checkGroupKey('meetName', groups, { meetName: 'results' })).toBe('results');
+    expect(checkGroupKey('roster', groups, { roster: 'gone' })).toBe('competition');
+    // 預設組別也被刪掉：不標；改到管理組照樣標
+    const noComp = groups.filter((g) => g.id !== 'competition');
+    expect(checkGroupKey('roster', noComp, { roster: 'gone' })).toBeNull();
+    expect(checkGroupKey('roster', noComp, { roster: null })).toBe('admin');
+    expect(checkGroupKey('roster', noComp, { draws: 'results' })).toBeNull();
+  });
+
+  it('prepCheckGroupsOf：讀設定裡改過的歸屬，看不懂的略過', () => {
+    expect(prepCheckGroupsOf(undefined)).toEqual({});
+    expect(prepCheckGroupsOf({ prepCheckGroups: ['x'] })).toEqual({});
+    expect(prepCheckGroupsOf({ prepCheckGroups: { roster: 'record', meetName: null, nope: 'x', draws: 3, bigRelay: '' } })).toEqual({
+      roster: 'record',
+      meetName: null,
+    });
+  });
+
+  it('isCheckGroupChanged：和預設不同才算改過（改回預設、改到已刪除的組別不算）', () => {
+    expect(isCheckGroupChanged('roster', groups, { roster: 'record' })).toBe(true);
+    expect(isCheckGroupChanged('roster', groups, { roster: 'competition' })).toBe(false);
+    expect(isCheckGroupChanged('roster', groups, { roster: 'gone' })).toBe(false);
+    expect(isCheckGroupChanged('meetName', groups, { meetName: null })).toBe(false);
+    expect(isCheckGroupChanged('roster', groups, {})).toBe(false);
+  });
+
+  it('改過歸屬後：篩選、各組進度、班級頁摘要都照改過的算', () => {
+    const items = [check('roster', 'todo'), check('referees', 'todo'), check('draws', 'ok')];
+    const overrides = { roster: 'record' } as const;
+    const phases = groupPhases(items);
+    expect(filterPhases(phases, 'record', groups, overrides).map((p) => p.items.map((i) => i.id))).toEqual([['roster'], ['draws']]);
+    expect(filterPhases(phases, 'competition', groups, overrides).map((p) => p.items.map((i) => i.id))).toEqual([['referees']]);
+    const sums = groupSummaries(items, [], groups, overrides);
+    expect(sums.find((s) => s.key === 'record')).toMatchObject({ progress: { done: 1, total: 2 }, remaining: 1 });
+    expect(sums.find((s) => s.key === 'competition')).toMatchObject({ progress: { done: 0, total: 1 }, remaining: 1 });
+    expect(remainingText(items, [], groups, overrides)).toBe('還有 2 項待處理（競賽組 1、紀錄組 1）');
+    expect(remainingText(items, [], groups)).toBe('還有 2 項待處理（競賽組 2）');
   });
 
   it('只看某一組：只留那一組負責的檢查，沒有項目的階段不列', () => {

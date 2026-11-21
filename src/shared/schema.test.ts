@@ -105,4 +105,16 @@ describe('未知欄位（extra）與設定的大小上限', () => {
     expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'admin', name: '管理' }] } })).not.toBeNull();
     expect(errorOf({ ...base(), settings: { prepGroups: [{ id: 'x'.repeat(65), name: 'a' }] } })).not.toBeNull();
   });
+
+  it('自動檢查歸哪一組：只能是已知的檢查項目，值是組別 id 或 null（管理組）', () => {
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: {} } })).toBeNull();
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: { roster: 'record', meetName: null } } })).toBeNull();
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: { nope: 'record' } } })).toContain('自動檢查的項目不對');
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: { roster: '' } } })).not.toBeNull();
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: { roster: 'x'.repeat(65) } } })).not.toBeNull();
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: { roster: 3 } } })).not.toBeNull();
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: ['record'] } })).not.toBeNull();
+    const many = Object.fromEntries(Array.from({ length: 31 }, (_, i) => [`c${i}`, null]));
+    expect(errorOf({ ...base(), settings: { prepCheckGroups: many } })).toContain('最多改 30 項');
+  });
 });

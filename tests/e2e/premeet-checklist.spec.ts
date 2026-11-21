@@ -225,6 +225,58 @@ test('管理者在「管理組別」設定組長、權責和組別密碼', async
   expect(JSON.stringify((await readProject(page)).settings ?? {})).not.toContain(COMPETITION_PASSWORD);
 });
 
+/** 各組進度那一列的「還有 N 項」（沒有 = 0） */
+async function remainingOf(row: Locator) {
+  const m = /還有 (\d+) 項/.exec((await row.textContent()) ?? '');
+  return m ? Number(m[1]) : 0;
+}
+
+test('管理者改「自動檢查歸哪一組」：標籤、各組進度跟著變，重新整理後還在，可以恢復預設', async ({ page }) => {
+  const app = await openAdmin(page, 'prep');
+  const prep = app.getByTestId('prep-page');
+  const roster = phaseOf(prep, 'roster').locator('[data-testid="premeet-item"][data-check="roster"]');
+  await expect(roster).toHaveAttribute('data-state', 'todo', { timeout: 15_000 });
+  await expect(roster.getByTestId('premeet-group')).toHaveText('競賽組');
+  // 紀錄組負責的抽籤也讀完了，各組剩幾項才不會再變
+  await expect(phaseOf(prep, 'draws').locator('[data-check="draws"]')).not.toHaveAttribute('data-state', 'loading', { timeout: 15_000 });
+  const recordRow = prep.locator('[data-testid="prep-group-row"][data-group="record"]');
+  const compRow = prep.locator('[data-testid="prep-group-row"][data-group="competition"]');
+  const recordBefore = await remainingOf(recordRow);
+  const compBefore = await remainingOf(compRow);
+  expect(compBefore).toBeGreaterThan(0);
+
+  const editor = prep.getByTestId('prep-check-group-editor');
+  await editor.getByTestId('prep-check-group-editor-toggle').click();
+  const row = editor.locator('[data-testid="prep-check-group-row"][data-check="roster"]');
+  await expect(row).toContainText('各班選手名單已匯入');
+  await expect(row).toHaveAttribute('data-changed', 'false');
+  await expect(editor.getByTestId('prep-check-group-reset')).toBeDisabled();
+  await row.getByTestId('prep-check-group-select').selectOption('record');
+  await expect(row).toHaveAttribute('data-changed', 'true');
+  await expect(row.getByTestId('prep-check-group-default')).toContainText('預設：競賽組');
+
+  // 標籤、各組進度跟著變
+  await expect(roster.getByTestId('premeet-group')).toHaveText('紀錄組');
+  await expect(recordRow).toContainText(`還有 ${recordBefore + 1} 項`);
+  if (compBefore > 1) await expect(compRow).toContainText(`還有 ${compBefore - 1} 項`);
+  else await expect(compRow).not.toContainText('還有');
+  await expect.poll(async () => (await readProject(page)).settings?.prepCheckGroups, { timeout: 15_000 }).toEqual({ roster: 'record' });
+
+  // 重新整理：還在
+  await page.reload();
+  const roster2 = phaseOf(app.getByTestId('prep-page'), 'roster').locator('[data-testid="premeet-item"][data-check="roster"]');
+  await expect(roster2.getByTestId('premeet-group')).toHaveText('紀錄組', { timeout: 15_000 });
+
+  // 恢復預設：拿掉這個設定
+  const editor2 = app.getByTestId('prep-check-group-editor');
+  await editor2.getByTestId('prep-check-group-editor-toggle').click();
+  await expect(editor2.locator('[data-testid="prep-check-group-row"][data-check="roster"]')).toHaveAttribute('data-changed', 'true');
+  await editor2.getByTestId('prep-check-group-reset').click();
+  await expect(roster2.getByTestId('premeet-group')).toHaveText('競賽組');
+  await expect(editor2.locator('[data-testid="prep-check-group-row"][data-check="roster"]')).toHaveAttribute('data-changed', 'false');
+  await expect.poll(async () => (await readProject(page)).settings?.prepCheckGroups ?? null, { timeout: 15_000 }).toBeNull();
+});
+
 test('各組用組別密碼登入：只能勾自己這一組，別組的只能看', async ({ page }) => {
   expect((await page.request.put(api('/prep-passwords/competition'), { headers: admin, data: { password: COMPETITION_PASSWORD } })).ok()).toBe(true);
   expect((await addTodo(page, 'e2e-c1', '借發令槍與子彈', 'competition')).ok()).toBe(true);

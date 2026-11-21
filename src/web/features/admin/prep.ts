@@ -8,6 +8,7 @@ import {
   PREP_ID_MAX,
   PREP_TODO_TEXT_MAX,
   RECORD_GROUP_ID,
+  type PrepCheckGroups,
   type PrepGroup,
   type PrepTodo,
 } from '@shared/prepTodos';
@@ -26,8 +27,9 @@ export const PREP_PHASES: readonly { id: PhaseId; label: string; checks: readonl
 ];
 
 /**
- * 每一項自動檢查由哪一組負責（只用來顯示）：null = 管理組；其他 = 預設組別的 id。
+ * 每一項自動檢查預設由哪一組負責（只用來顯示）：null = 管理組；其他 = 預設組別的 id。
  * 用 id 對，不用名稱：組別改名照樣對得到；預設組別被刪掉就不標。
+ * 管理者可以在「自動檢查歸哪一組」改（存在設定 prepCheckGroups）。
  */
 export const CHECK_GROUP: Readonly<Record<CheckId, string | null>> = {
   meetName: null,
@@ -53,11 +55,22 @@ export type GroupKey = string;
 export const ADMIN_KEY: GroupKey = ADMIN_ACTOR;
 export const keyOfGroup = (groupId: string | null): GroupKey => groupId ?? ADMIN_KEY;
 
-/** 這一項自動檢查的負責組別 key；預設組別已經被刪掉 = null（不標） */
-export function checkGroupKey(id: CheckId, groups: readonly PrepGroup[]): GroupKey | null {
+/**
+ * 這一項自動檢查的負責組別 key：
+ * 管理者改過、而且那一組還在 = 改過的（null = 管理組）；否則用預設；預設組別已經被刪掉 = null（不標）
+ */
+export function checkGroupKey(id: CheckId, groups: readonly PrepGroup[], overrides: PrepCheckGroups = {}): GroupKey | null {
+  const o = overrides[id];
+  if (o === null) return ADMIN_KEY;
+  if (o !== undefined && groups.some((x) => x.id === o)) return o;
   const g = CHECK_GROUP[id];
   if (g === null) return ADMIN_KEY;
   return groups.some((x) => x.id === g) ? g : null;
+}
+
+/** 管理者改過、和預設不同的項目（改過但那一組已經被刪掉的不算） */
+export function isCheckGroupChanged(id: CheckId, groups: readonly PrepGroup[], overrides: PrepCheckGroups): boolean {
+  return checkGroupKey(id, groups, overrides) !== checkGroupKey(id, groups);
 }
 
 export interface Progress {
@@ -105,11 +118,16 @@ export function groupPhases(items: readonly CheckItem[]): PrepPhase[] {
 }
 
 /** 只留某一組負責的自動檢查（filter = all 全部留） */
-export function filterPhases(phases: readonly PrepPhase[], filter: GroupKey, groups: readonly PrepGroup[]): PrepPhase[] {
+export function filterPhases(
+  phases: readonly PrepPhase[],
+  filter: GroupKey,
+  groups: readonly PrepGroup[],
+  overrides: PrepCheckGroups = {},
+): PrepPhase[] {
   if (filter === 'all') return [...phases];
   return phases
     .map((p) => {
-      const items = p.items.filter((i) => checkGroupKey(i.id, groups) === filter);
+      const items = p.items.filter((i) => checkGroupKey(i.id, groups, overrides) === filter);
       return { ...p, items, progress: checksProgress(items) };
     })
     .filter((p) => p.items.length > 0);
@@ -150,9 +168,14 @@ export interface GroupSummary {
   remaining: number;
 }
 
-export function groupSummaries(items: readonly CheckItem[], todos: readonly PrepTodo[], groups: readonly PrepGroup[]): GroupSummary[] {
+export function groupSummaries(
+  items: readonly CheckItem[],
+  todos: readonly PrepTodo[],
+  groups: readonly PrepGroup[],
+  overrides: PrepCheckGroups = {},
+): GroupSummary[] {
   return groupBlocks(todos, groups).map((b) => {
-    const checks = items.filter((i) => checkGroupKey(i.id, groups) === b.key);
+    const checks = items.filter((i) => checkGroupKey(i.id, groups, overrides) === b.key);
     return {
       key: b.key,
       name: b.name,
@@ -177,10 +200,15 @@ export function remainingCount(items: readonly CheckItem[], todos: readonly Prep
 }
 
 /** 「班級」頁的一行摘要：「還有 7 項待處理（競賽組 3、成績組 2）」 */
-export function remainingText(items: readonly CheckItem[], todos: readonly PrepTodo[], groups: readonly PrepGroup[]): string {
+export function remainingText(
+  items: readonly CheckItem[],
+  todos: readonly PrepTodo[],
+  groups: readonly PrepGroup[],
+  overrides: PrepCheckGroups = {},
+): string {
   const total = remainingCount(items, todos);
   if (!total) return '';
-  const parts = groupSummaries(items, todos, groups)
+  const parts = groupSummaries(items, todos, groups, overrides)
     .filter((g) => g.remaining > 0)
     .map((g) => `${g.name} ${g.remaining}`);
   return `還有 ${total} 項待處理${parts.length ? `（${parts.join('、')}）` : ''}`;

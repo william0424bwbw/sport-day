@@ -2,7 +2,7 @@
 // 檢查和「賽前準備」頁相同（usePrepChecklist），再加上各組待辦還沒打勾的。
 import { AlertTriangle, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { Link } from 'react-router';
-import { prepGroupsOf } from '@shared/prepTodos';
+import { prepCheckGroupsOf, prepGroupsOf } from '@shared/prepTodos';
 import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
 import { remainingText } from './prep';
@@ -14,7 +14,7 @@ export function PrepSummary() {
   const settings = useProject((s) => s.settings);
   const todos = usePrepTodoList();
   if (!check || check.viewer !== 'admin') return null;
-  const remaining = remainingText(check.items, todos, prepGroupsOf(settings));
+  const remaining = remainingText(check.items, todos, prepGroupsOf(settings), prepCheckGroupsOf(settings));
   const loading = check.items.some((i) => i.state === 'loading');
   const state = remaining ? 'todo' : loading ? 'loading' : 'ok';
   const text = remaining || (loading ? '檢查中…' : '全部完成');

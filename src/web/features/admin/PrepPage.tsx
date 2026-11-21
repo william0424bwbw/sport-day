@@ -1,12 +1,12 @@
 // 後台「賽前準備」：好幾組一起分工準備運動會，大家都看得到哪一組還剩什麼。
 // 最上面：整體進度、各組進度（一眼看出哪一組落後）、只看某一組的篩選。
-// 自動檢查：系統依資料自動判斷（checklist.ts），分成六個階段（prep.ts），每一項標上負責的組別。
+// 自動檢查：系統依資料自動判斷（checklist.ts），分成六個階段（prep.ts），每一項標上負責的組別（管理者可以改：PrepCheckGroupEditor.tsx）。
 // 各組待辦：一組一塊（PrepGroups.tsx），各組只能勾自己這一組的；管理者看全部、改全部，也在這裡管理組別（PrepGroupEditor.tsx）。
 // 管理者、紀錄組、各組（組別密碼）看得到；導師、工作人員、裁判看不到。
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Loader2, Lock, MinusCircle, RefreshCw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { ADMIN_GROUP_NAME, groupTitle, prepGroupsOf, type PrepGroup } from '@shared/prepTodos';
+import { ADMIN_GROUP_NAME, groupTitle, prepCheckGroupsOf, prepGroupsOf, type PrepCheckGroups, type PrepGroup } from '@shared/prepTodos';
 import { KEYS, readString, writeString } from '../../services/storage';
 import { usePrepSession, usePrepTodos } from '../../stores/prep';
 import { useProject } from '../../stores/project';
@@ -25,6 +25,7 @@ import {
   type GroupKey,
   type Progress,
 } from './prep';
+import { PrepCheckGroupEditor } from './PrepCheckGroupEditor';
 import { PrepGroupEditor } from './PrepGroupEditor';
 import { GroupTodoBlock, ProgressBar } from './PrepGroups';
 import { usePrepChecklist, usePrepTodoList } from './usePrepChecklist';
@@ -46,6 +47,7 @@ export function PrepPage() {
   const { items, viewer, busy, reload } = check;
   const admin = viewer === 'admin';
   const groups = prepGroupsOf(settings);
+  const overrides = prepCheckGroupsOf(settings);
 
   // 只看某一組：記在這台裝置（讀不到就看全部）
   const saved = filterState ?? readString(KEYS.prepFilter(projectId)) ?? 'all';
@@ -56,11 +58,11 @@ export function PrepPage() {
   };
 
   const phases = groupPhases(items);
-  const shownPhases = filterPhases(phases, filter, groups);
+  const shownPhases = filterPhases(phases, filter, groups, overrides);
   const blocks = groupBlocks(todos, groups);
   const shownBlocks = filter === 'all' ? blocks : blocks.filter((b) => b.key === filter);
   const overall = overallProgress(phases, todos);
-  const summaries = groupSummaries(items, todos, groups);
+  const summaries = groupSummaries(items, todos, groups, overrides);
   const remaining = remainingCount(items, todos);
   const loading = items.some((i) => i.state === 'loading');
   const myName = viewer === 'admin' ? '管理者' : viewer === 'group' ? nameOfKey(prepGroupId, groups) : '紀錄組';
@@ -169,7 +171,7 @@ export function PrepPage() {
         >
           <ul className="space-y-2">
             {p.items.map((i) => (
-              <CheckRow key={i.id} item={i} link={admin} tag={tagOf(i, groups)} />
+              <CheckRow key={i.id} item={i} link={admin} tag={tagOf(i, groups, overrides)} />
             ))}
           </ul>
         </PhaseCard>
@@ -183,13 +185,14 @@ export function PrepPage() {
       </div>
 
       {admin && <PrepGroupEditor />}
+      {admin && <PrepCheckGroupEditor />}
     </div>
   );
 }
 
 /** 自動檢查的負責組別標籤（預設組別被刪掉 = 不標） */
-function tagOf(item: CheckItem, groups: readonly PrepGroup[]): string {
-  const key = checkGroupKey(item.id, groups);
+function tagOf(item: CheckItem, groups: readonly PrepGroup[], overrides: PrepCheckGroups): string {
+  const key = checkGroupKey(item.id, groups, overrides);
   return key === null ? '' : nameOfKey(key, groups);
 }
 
