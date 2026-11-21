@@ -112,6 +112,8 @@ export interface ProjectSettings {
   refereeRoles?: string[];
   /** 常用器材積木 */
   equipmentPresets?: string[];
+  /** 器材的位置積木（例如發令、起點、終點；見 shared/equipment.ts） */
+  equipmentLocations?: string[];
   /** 顯示設定：導師、工作人員各自看得到哪些欄位（見 shared/visibility.ts） */
   visibility?: Record<string, Record<string, boolean>>;
   [extra: string]: unknown;

@@ -105,6 +105,17 @@ describe('rundownRows / toCsv', () => {
     expect(rows[3][7]).toBe('Z');
   });
 
+  it('器材清單：有分位置時依位置分組（位置依設定裡的位置積木）', () => {
+    const withLoc: ProjectData = {
+      ...data,
+      events: data.events.map((e) => (e.id === 'e1' ? { ...e, equipment: ['終點：碼錶×3', '發令：發令槍', '自訂：大聲公', '發令：旗子'] } : e)),
+    };
+    expect(rundownRows(withLoc, withLoc.dates)[1][12]).toBe('自訂：大聲公／發令：發令槍、旗子／終點：碼錶×3');
+    // 位置積木改成只有「終點」：「發令：…」當成一般器材名稱
+    const custom = { ...withLoc, settings: { equipmentLocations: ['終點'] } };
+    expect(rundownRows(custom, custom.dates)[1][12]).toBe('發令：發令槍、自訂：大聲公、發令：旗子／終點：碼錶×3');
+  });
+
   it('CSV：開頭有 BOM、引號跳脫、CRLF、公式開頭加單引號', () => {
     const csv = toCsv([
       ['a', 'b "c"'],

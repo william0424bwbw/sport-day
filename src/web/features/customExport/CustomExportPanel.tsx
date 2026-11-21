@@ -36,7 +36,8 @@ export function CustomExportPanel() {
   const venues = useProject((s) => s.venues);
   const dates = useProject((s) => s.dates);
   const events = useProject((s) => s.events);
-  const audiences = audiencesOf(useProject((s) => s.settings));
+  const settings = useProject((s) => s.settings);
+  const audiences = audiencesOf(settings);
 
   const [presetId, setPresetId] = useState<string>(PRESETS[0].id);
   const [customCols, setCustomCols] = useState<ColumnId[]>(PRESETS.find((p) => p.id === 'custom')!.columns);
@@ -45,7 +46,7 @@ export function CustomExportPanel() {
 
   const competition = isCompetitionTable(presetId) ? presetId : null;
   const preset = PRESETS.find((p) => p.id === presetId) ?? PRESETS[0];
-  const data: ProjectData = { venues, dates, events };
+  const data: ProjectData = { venues, dates, events, settings };
   const days = daysInScope(dates, scope);
   const table: ExportTable =
     preset.id === 'equipmentSummary'
@@ -228,7 +229,8 @@ const COL_WIDTH: Record<string, string | undefined> = {
   時間: '7.2em',
   檢錄: '4.2em',
   受眾: '7em',
-  用到幾項: '4.5em',
+  '合計（處）': '5.5em',
+  位置明細: '9em',
   日期: '9em',
 };
 

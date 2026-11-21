@@ -108,6 +108,11 @@ const announcementSchema = z.looseObject({
 
 export const projectSettingsSchema = z.looseObject({
   contact: z.string().max(200).optional(),
+  /** 器材的位置積木（見 shared/equipment.ts）：名稱不能有全形冒號（冒號用來分開位置和器材） */
+  equipmentLocations: z
+    .array(z.string().min(1).max(40).refine((s) => !s.includes('：'), { message: '位置名稱不能有「：」' }))
+    .max(30)
+    .optional(),
   announcements: z.array(announcementSchema).max(30).optional(),
   /** 各年級班級數（見 shared/competition.ts） */
   classCounts: z.record(z.string().max(2), z.number().int().min(0).max(30)).optional(),

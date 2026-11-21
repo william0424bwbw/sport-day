@@ -39,7 +39,7 @@ export function ExportOutput({ countText, table, fileBase, emptyText, preview, s
     if (!imageRef.current || saving) return;
     setSaving(true);
     try {
-      if ((await saveNodeAsImage(imageRef.current, `${fileBase}.png`)) === 'downloaded') toast('已存成圖片', 'success');
+      if ((await saveNodeAsImage(imageRef.current, `${fileBase}.png`, { landscape })) === 'downloaded') toast('已存成圖片（多頁時一頁一張）', 'success');
     } catch {
       toast('存成圖片失敗，請改用「列印／另存 PDF」', 'error');
     } finally {

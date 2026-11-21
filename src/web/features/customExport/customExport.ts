@@ -1,6 +1,7 @@
 // 自訂匯出（管理者）：選範本或自己勾欄位、選範圍與受眾，產生表格（Excel／列印／圖片共用同一份資料）。
 // 純函式，可在 node 環境測試。
 import { formatAudiences, hasAudience, type Audience } from '@shared/blocks';
+import { equipmentLocationsOf, equipmentText, NO_LOCATION_LABEL, tallyEquipment } from '@shared/equipment';
 import { eventsOfDay, matchesFilter } from '@shared/schedule';
 import { formatRange } from '@shared/time';
 import type { Day, ProjectData, ScheduleEvent } from '@shared/types';
@@ -60,7 +61,8 @@ export function cellText(id: ColumnId, ev: ScheduleEvent, day: Day, data: Projec
         .map((r) => [(r.role || '').trim(), (r.name || '').trim()].filter(Boolean).join('：'))
         .join('；');
     case 'equipment':
-      return (ev.equipment || []).join('、');
+      // 有分位置時寫成「發令：發令槍、旗子／終點：碼錶」
+      return equipmentText(ev.equipment, equipmentLocationsOf(data.settings));
     case 'volunteers':
       return helperText('志工', ev.volunteerCount, ev.volunteerTask) ?? '';
     case 'students':
@@ -96,22 +98,30 @@ export function buildTable(data: ProjectData, days: Day[], audiences: Audience[]
   return { header: cols.map((c) => c.label), rows };
 }
 
-/** 器材總表：每天每種器材用在哪些項目（器材依第一次出現的順序） */
+/**
+ * 器材總表：每天每種器材合計用到幾處（同一器材放在不同位置一起算），附位置明細與用在哪些項目。
+ * 器材依第一次出現的順序；都不分位置時「位置明細」是空白。
+ */
 export function equipmentSummary(data: ProjectData, days: Day[], audienceId?: string | null): ExportTable {
+  const locations = equipmentLocationsOf(data.settings);
+  const place = (loc: string) => loc || NO_LOCATION_LABEL;
   const rows: string[][] = [];
   for (const day of days) {
-    const byItem = new Map<string, string[]>();
-    for (const ev of eventsOfDay(data.events, day.id)) {
-      if (audienceId && !matchesFilter(ev, { grade: audienceId })) continue;
-      for (const item of ev.equipment || []) {
-        const name = item.trim();
-        if (!name) continue;
-        const list = byItem.get(name) ?? [];
-        list.push(`${formatRange(ev.startMin, ev.endMin)} ${ev.title || '未命名賽程'}`);
-        byItem.set(name, list);
-      }
+    const entries = eventsOfDay(data.events, day.id)
+      .filter((ev) => !audienceId || matchesFilter(ev, { grade: audienceId }))
+      .map((ev) => ({ equipment: ev.equipment, label: `${formatRange(ev.startMin, ev.endMin)} ${ev.title || '未命名賽程'}` }));
+    for (const t of tallyEquipment(entries, locations)) {
+      const located = t.byLocation.some((b) => b.location);
+      rows.push([
+        day.label,
+        t.name,
+        String(t.total),
+        located ? t.byLocation.map((b) => `${place(b.location)} ${b.count}`).join('、') : '',
+        t.uses
+          .map((u) => (u.locations.some(Boolean) ? `${u.label}（${u.locations.map(place).join('、')}）` : u.label))
+          .join('；'),
+      ]);
     }
-    for (const [item, uses] of byItem) rows.push([day.label, item, String(uses.length), uses.join('；')]);
   }
-  return { header: ['日期', '器材', '用到幾項', '用在哪些項目'], rows };
+  return { header: ['日期', '器材', '合計（處）', '位置明細', '用在哪些項目'], rows };
 }

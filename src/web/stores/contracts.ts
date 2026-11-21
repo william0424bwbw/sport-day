@@ -37,6 +37,10 @@ export interface ProjectStore extends ProjectData {
   removeAudience(audienceId: string): void;
   /** 還沒設定受眾的賽程，依標題自動勾選；回傳處理了幾筆 */
   applyGuessedAudiences(): number;
+  /** 器材位置積木改名：用到舊名稱的器材一起改（見 shared/equipment.ts） */
+  renameEquipmentLocation(from: string, to: string): void;
+  /** 刪除器材位置積木：用到它的器材改成不分位置 */
+  removeEquipmentLocation(location: string): void;
 
   // ---- 賽程 ----
   addEvent(init: Partial<ScheduleEvent> & { dateId: string; venueIds: string[]; startMin: number }): string;

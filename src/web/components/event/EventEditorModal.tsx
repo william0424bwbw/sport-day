@@ -21,7 +21,8 @@ import { Modal } from '../../ui/Modal';
 import { toast } from '../../ui/Toast';
 import { AttachmentList, AttachmentUploader } from './Attachments';
 import { SortableList } from './SortableList';
-import { addItem, moveStartKeepDuration, toggleItem, toggleVenue, validateDraft, type EventDraft } from './editorUtils';
+import { EquipmentField } from './EquipmentField';
+import { moveStartKeepDuration, toggleItem, toggleVenue, validateDraft, type EventDraft } from './editorUtils';
 
 export interface EventEditorModalProps {
   open: boolean;
@@ -133,7 +134,6 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
   const [audienceTouched, setAudienceTouched] = useState(!!eventId);
   const audienceLabelId = `${useId()}-audience`;
   const [error, setError] = useState<string | null>(null);
-  const [customEq, setCustomEq] = useState('');
   const uid = useId();
   const roleListId = `${uid}-roles`;
   const colorLabelId = `${uid}-color`;
@@ -393,67 +393,9 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
           </div>
         </Group>
 
-        <Group title="器材">
-          <div className="flex flex-wrap gap-2">
-            {equipmentBlocks.map((eq) => (
-              <Chip key={eq} className="min-h-11 whitespace-normal text-left" active={draft.equipment.includes(eq)}
-                onClick={() => patch({ equipment: toggleItem(draft.equipment, eq) })}>
-                {eq}
-              </Chip>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <TextField className="min-w-0 flex-1" label="自訂器材" value={customEq} placeholder="輸入其他器材"
-              onChange={(e) => setCustomEq(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  patch({ equipment: addItem(draft.equipment, customEq) });
-                  setCustomEq('');
-                }
-              }} />
-            <Button className="self-end" icon={<Plus className="size-4" />} disabled={!customEq.trim()}
-              onClick={() => {
-                patch({ equipment: addItem(draft.equipment, customEq) });
-                setCustomEq('');
-              }}>
-              新增器材
-            </Button>
-          </div>
-          {/* 已選器材（含常用與自訂）依此順序顯示與儲存，可調整順序 */}
-          {draft.equipment.length > 0 && (
-            <div>
-              <FieldLabel>已選器材（依此順序顯示）</FieldLabel>
-              <SortableList
-                idPrefix={`${uid}-equipment`}
-                items={draft.equipment}
-                onReorder={(equipment) => patch({ equipment })}
-                itemLabel={(eq) => `器材 ${eq}`}
-                className="space-y-1.5"
-                itemClassName="rounded-xl border border-slate-200 bg-slate-50 pl-1"
-                renderItem={(eq) => (
-                  <span className="block break-words text-sm">
-                    {eq}
-                    {!presetSet.has(eq) && <span className="ml-1.5 text-xs text-slate-400">自訂（點 ☆ 存成常用）</span>}
-                  </span>
-                )}
-                renderActions={(eq) => (
-                  <>
-                    {!presetSet.has(eq) && (
-                      <IconButton label={`把「${eq}」存成常用器材`} className="shrink-0 hover:text-amber-600"
-                        onClick={() => saveEquipmentBlock(eq)}>
-                        <Star className="size-4" />
-                      </IconButton>
-                    )}
-                    <IconButton label={`移除器材 ${eq}`} className="shrink-0 hover:text-rose-600"
-                      onClick={() => patch({ equipment: draft.equipment.filter((x) => x !== eq) })}>
-                      <X className="size-4" />
-                    </IconButton>
-                  </>
-                )}
-              />
-            </div>
-          )}
+        <Group title="器材" hint="可分發令、起點、終點等位置">
+          <EquipmentField value={draft.equipment} onChange={(equipment) => patch({ equipment })}
+            presets={equipmentBlocks} onSaveBlock={saveEquipmentBlock} />
         </Group>
 
         <Group title="志工與公差" hint="導師視角不顯示">

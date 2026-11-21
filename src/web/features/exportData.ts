@@ -1,5 +1,6 @@
 // I8 輸出功能的純函式：細流表資料、CSV、JSON 匯出與匯入檢查（不碰 DOM，可在 node 環境測試）
 // 舊版：legacy/index.html 的 renderRundownContent、exportRundownCsv、exportJsonData、importJsonData
+import { equipmentLocationsOf, equipmentText } from '@shared/equipment';
 import { describeIssues, projectDataSchema } from '@shared/schema';
 import { checkInStart, eventsOfDay } from '@shared/schedule';
 import { formatRange, minToTime } from '@shared/time';
@@ -68,6 +69,7 @@ export const CSV_HEADER = [
 /** 細流表的表格列（第一列是標題），欄位與舊版 CSV 相同 */
 export function rundownRows(data: ProjectData, days: Day[]): string[][] {
   const rows: string[][] = [CSV_HEADER];
+  const locations = equipmentLocationsOf(data.settings);
   for (const d of days) {
     const gs = d.generalStaff ?? {};
     for (const ev of eventsOfDay(data.events, d.id)) {
@@ -86,7 +88,8 @@ export function rundownRows(data: ProjectData, days: Day[]): string[][] {
           .join('；'),
         helperText('學生', ev.studentCount, ev.studentTask) ?? '',
         helperText('志工', ev.volunteerCount, ev.volunteerTask) ?? '',
-        (ev.equipment || []).join('、'),
+        // 有分位置時寫成「發令：發令槍／終點：碼錶」
+        equipmentText(ev.equipment, locations),
         ev.laneNote ?? '',
       ]);
     }

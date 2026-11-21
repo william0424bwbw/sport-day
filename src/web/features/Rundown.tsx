@@ -4,6 +4,7 @@ import { Printer, Table } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { meetNameOf } from '@shared/competition';
+import { equipmentLocationsOf, equipmentText } from '@shared/equipment';
 import { eventsOfDay } from '@shared/schedule';
 import { formatRange } from '@shared/time';
 import type { Day, GeneralStaff, ProjectData } from '@shared/types';
@@ -63,6 +64,7 @@ function PrintFooter({ printedAt }: { printedAt: string }) {
 export function RundownPanel() {
   const venues = useProject((s) => s.venues);
   const dates = useProject((s) => s.dates);
+  const settings = useProject((s) => s.settings);
   const events = useProject((s) => s.events);
   const loaded = useProject((s) => s.loaded);
   const updateDay = useProject((s) => s.updateDay);
@@ -83,7 +85,7 @@ export function RundownPanel() {
     window.print();
   };
 
-  const data: ProjectData = { venues, dates, events };
+  const data: ProjectData = { venues, dates, events, settings };
   const days = rundownDays(dates, scope, currentDayId);
 
   const exportCsv = () => {
@@ -155,6 +157,7 @@ interface DocumentProps {
 /** 細流表文件本體（畫面預覽與列印共用） */
 export function RundownDocument({ data, days, onStaffChange, print, loading }: DocumentProps) {
   const meetName = meetNameOf(data.settings);
+  const locations = equipmentLocationsOf(data.settings);
   if (days.length === 0) {
     return (
       <p className="rounded-xl border border-dashed border-slate-300 py-8 text-center text-sm text-slate-600">
@@ -281,7 +284,7 @@ export function RundownDocument({ data, days, onStaffChange, print, loading }: D
                             )}
                           </td>
                           <td className="space-y-1 px-3 py-3 text-slate-600">
-                            {(ev.equipment || []).length > 0 && <div className="font-semibold text-slate-800">{ev.equipment.join('、')}</div>}
+                            {(ev.equipment || []).length > 0 && <div className="font-semibold text-slate-800">{equipmentText(ev.equipment, locations)}</div>}
                             {ev.laneNote && <div className="leading-relaxed break-words text-slate-500">{ev.laneNote}</div>}
                             {!(ev.equipment || []).length && !ev.laneNote && <span className="text-slate-400">—</span>}
                           </td>

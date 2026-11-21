@@ -1,4 +1,4 @@
-// 積木管理（只有已驗證的管理者看得到）：受眾、裁判職務、常用器材
+// 積木管理（只有已驗證的管理者看得到）：受眾、裁判職務、常用器材、器材位置
 // 每種積木都可以新增、改名、刪除、排序；每次修改都把整份清單（含順序）寫進 settings，自動同步到雲端
 import { Plus, RotateCcw, WandSparkles, X } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
@@ -12,6 +12,7 @@ import {
   type Audience,
 } from '@shared/blocks';
 import { EQUIPMENT_PRESETS, REFEREE_ROLE_PRESETS } from '@shared/constants';
+import { countLocationUsage, DEFAULT_EQUIPMENT_LOCATIONS, equipmentLocationsOf, LOCATION_SEP } from '@shared/equipment';
 import { useProject } from '../../stores/project';
 import { Button, IconButton } from '../../ui/Button';
 import { confirmDialog } from '../../ui/ConfirmDialog';
@@ -20,12 +21,13 @@ import { SortableList } from '../event/SortableList';
 import { Segmented } from './Segmented';
 import { BLOCK_LABEL_MAX, countAudienceUsage, newAudienceId, renameAt, renameAudience, validateBlockLabel } from './blocksUtils';
 
-type Tab = 'audiences' | 'refereeRoles' | 'equipmentPresets';
+type Tab = 'audiences' | 'refereeRoles' | 'equipmentPresets' | 'equipmentLocations';
 
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'audiences', label: '受眾' },
   { id: 'refereeRoles', label: '裁判職務' },
   { id: 'equipmentPresets', label: '常用器材' },
+  { id: 'equipmentLocations', label: '器材位置' },
 ];
 
 const inputClass =
@@ -49,6 +51,7 @@ export function BlocksManager() {
         <StringBlocks kind="常用器材" settingKey="equipmentPresets" read={equipmentPresetsOf} defaults={EQUIPMENT_PRESETS}
           placeholder="例如：三角錐 x10" />
       )}
+      {tab === 'equipmentLocations' && <LocationBlocks />}
     </div>
   );
 }
@@ -235,6 +238,94 @@ function StringBlocks({
       <Hint>刪除只會讓它不再出現在可點選的清單，已使用的賽程不受影響；改名也不會改到已填好的賽程。</Hint>
       <AddRow kind={kind} placeholder={placeholder} onAdd={add} />
       <RestoreButton kind={kind} disabled={sameList(list, defaults)} onClick={() => void restore()} />
+    </div>
+  );
+}
+
+// ---- 器材位置（發令、起點、終點…） ----
+
+/** 位置名稱檢查：除了一般規則，不能有全形冒號（冒號用來分開位置和器材） */
+function validateLocation(raw: string, labels: readonly string[], selfIndex = -1): string | null {
+  if (raw.includes(LOCATION_SEP)) return `位置名稱不能有「${LOCATION_SEP}」`;
+  return validateBlockLabel(raw, labels, selfIndex);
+}
+
+function LocationBlocks() {
+  const settings = useProject((s) => s.settings);
+  const events = useProject((s) => s.events);
+  const list = equipmentLocationsOf(settings);
+
+  const save = (next: string[]) => useProject.getState().updateSettings({ equipmentLocations: next });
+
+  const rename = (item: string, index: number, raw: string) => {
+    const err = validateLocation(raw, list, index);
+    if (err) {
+      toast(err, 'error');
+      return false;
+    }
+    // 已經填好的器材一起改成新名稱
+    useProject.getState().renameEquipmentLocation(item, raw.trim());
+    return true;
+  };
+
+  const add = (raw: string) => {
+    const err = validateLocation(raw, list);
+    if (err) {
+      toast(err, 'error');
+      return false;
+    }
+    save([...list, raw.trim()]);
+    toast(`已新增器材位置「${raw.trim()}」`, 'success');
+    return true;
+  };
+
+  const remove = async (item: string) => {
+    const used = countLocationUsage(events, list, item);
+    if (used > 0) {
+      const ok = await confirmDialog({
+        title: `刪除器材位置「${item}」？`,
+        message: `${used} 筆賽程有放在「${item}」的器材，刪除後這些器材會改成「不分位置」（器材不會不見）。`,
+        confirmText: '刪除',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    useProject.getState().removeEquipmentLocation(item);
+    toast(`已刪除器材位置「${item}」`, 'success');
+  };
+
+  const restore = async () => {
+    const custom = list.filter((l) => !DEFAULT_EQUIPMENT_LOCATIONS.includes(l));
+    const affected = custom.filter((l) => countLocationUsage(events, list, l) > 0);
+    const ok = await confirmDialog({
+      title: '器材位置恢復預設？',
+      message: (
+        <>
+          器材位置會恢復成「{DEFAULT_EQUIPMENT_LOCATIONS.join('、')}」。
+          {affected.length > 0 && <>放在「{affected.join('、')}」的器材會改成「不分位置」。</>}
+        </>
+      ),
+      confirmText: '恢復預設',
+      danger: affected.length > 0,
+    });
+    if (!ok) return;
+    const store = useProject.getState();
+    for (const l of affected) store.removeEquipmentLocation(l);
+    store.updateSettings({ equipmentLocations: [...DEFAULT_EQUIPMENT_LOCATIONS] });
+    toast('器材位置已恢復預設', 'success');
+  };
+
+  return (
+    <div className="space-y-3" data-testid="equipment-locations-blocks">
+      <p className="text-sm text-slate-600">
+        同一個項目在不同地方需要的器材（例如 60M 的發令、起點、終點），編輯賽程時先選位置再點器材。
+      </p>
+      <BlockRows kind="器材位置" idPrefix="block-equipmentLocations" items={list} getKey={(x) => x} getLabel={(x) => x}
+        onReorder={save} onRename={rename} onDelete={(item) => void remove(item)} />
+      {list.length === 0 && <p className="text-sm text-slate-400">目前沒有器材位置積木，器材都不分位置。</p>}
+      <Hint>改名時，已填好的器材會一起改成新名稱；刪除時，放在這個位置的器材會改成「不分位置」。名稱不能有「{LOCATION_SEP}」。</Hint>
+      <AddRow kind="器材位置" placeholder="例如：檢錄處" onAdd={add} />
+      <RestoreButton kind="器材位置" disabled={sameList(list, DEFAULT_EQUIPMENT_LOCATIONS)} onClick={() => void restore()} />
     </div>
   );
 }

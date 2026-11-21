@@ -4,6 +4,7 @@
 import { AlertTriangle, Copy, Pencil, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ScheduleEvent } from '@shared/types';
+import { equipmentLocationsOf, groupByLocation, NO_LOCATION_LABEL } from '@shared/equipment';
 import { checkInOverlaps, checkInStart, eventStatus } from '@shared/schedule';
 import { formatRange, minToTime } from '@shared/time';
 import { useCanEdit } from '../../hooks/useCanEdit';
@@ -60,6 +61,7 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const audience = useAudienceLabel(ev);
   const visibility = useVisibility();
   const checkIn = useCheckIn(ev ?? PLACEHOLDER_EVENT);
+  const locations = equipmentLocationsOf(useProject((s) => s.settings));
 
   if (!ev) {
     return (
@@ -76,6 +78,8 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const overlap = checkInOverlaps(events, ev);
   // 依「設定 → 顯示設定」決定各身分看得到的欄位（管理者全部看得到）
   const show = visibility;
+  // 器材依位置分組（發令、起點、終點…；見 shared/equipment.ts）
+  const equipmentGroups = groupByLocation(ev.equipment || [], locations);
   const referees = (ev.referees || []).filter((r) => (r.role || '').trim() || (r.name || '').trim());
 
   const duplicate = () => {
@@ -202,10 +206,23 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
 
       {show.equipment && (
           <Section title="器材">
-            {ev.equipment.length ? (
-              <ul className="list-inside list-disc space-y-0.5">
-                {ev.equipment.map((eq, i) => (
-                  <li key={i} className="break-words">{eq}</li>
+            {equipmentGroups.length === 1 && !equipmentGroups[0].location ? (
+              // 都不分位置：和以前一樣列出來
+              <ul className="list-inside list-disc space-y-0.5" data-testid="event-detail-equipment">
+                {equipmentGroups[0].items.map((it) => (
+                  <li key={it.index} className="break-words">{it.name}</li>
+                ))}
+              </ul>
+            ) : equipmentGroups.length ? (
+              // 有分位置：依位置分組，例如「發令：發令槍、旗子」
+              <ul className="space-y-1" data-testid="event-detail-equipment">
+                {equipmentGroups.map((g) => (
+                  <li key={g.location || '-'} className="flex gap-2" data-testid={`event-detail-equipment-${g.location || 'none'}`}>
+                    <span className="shrink-0 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-600">
+                      {g.location || NO_LOCATION_LABEL}
+                    </span>
+                    <span className="min-w-0 break-words">{g.items.map((it) => it.name).join('、')}</span>
+                  </li>
                 ))}
               </ul>
             ) : (

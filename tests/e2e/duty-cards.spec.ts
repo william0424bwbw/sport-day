@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await seedProject(page);
 });
 
-test('當天操作卡：預覽、切換、全部三張、網址帶專案', async ({ page }) => {
+test('當天操作卡：預覽、切換、全部三張、網址帶專案', async ({ page }, testInfo) => {
   const app = await openAdmin(page, 'tables');
   await app.getByTestId('admin-table-kinds').getByRole('button', { name: '當天操作卡' }).click();
   await expect(page).toHaveURL(/table=dutyCards/);
@@ -49,6 +49,15 @@ test('當天操作卡：預覽、切換、全部三張、網址帶專案', async
   await expect(panel.getByTestId('export-count')).toContainText('3 張 A4 直式');
   await expect(panel.getByRole('button', { name: '列印／PDF' })).toBeEnabled();
   await expect(panel.getByRole('button', { name: '存成圖片' })).toBeEnabled();
+
+  // 存成圖片：多頁時一頁一張（手機一張圖太大會當掉），檔名加 -1、-2、-3
+  if (testInfo.project.name === 'desktop') {
+    const names: string[] = [];
+    page.on('download', (d) => names.push(d.suggestedFilename()));
+    await panel.getByRole('button', { name: '存成圖片' }).click();
+    await expect.poll(() => names.length, { timeout: 30_000 }).toBe(3);
+    expect(names.every((n) => /-[123].png$/.test(n))).toBe(true);
+  }
 
   // 重新整理後還是同一個選擇
   await page.reload();

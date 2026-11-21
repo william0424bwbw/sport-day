@@ -205,4 +205,24 @@ describe('project store', () => {
     useProject.getState().replaceAll({ venues: [], dates: [], events: [] }, 'remote');
     expect(useProject.getState().settings).toEqual({});
   });
+
+  it('器材位置積木改名、刪除：用到的器材一起改，沒用到的賽程不動', async () => {
+    const { useProject } = await load();
+    const s = useProject.getState();
+    s.updateEvent('a', { equipment: ['發令：發令槍', '自訂：大聲公', '終點：旗子'] });
+    s.updateEvent('b', { equipment: ['旗子', '發令：旗子'] });
+    const untouched = byId(useProject.getState().events, 'next');
+
+    useProject.getState().renameEquipmentLocation('發令', '發令台');
+    expect(useProject.getState().settings?.equipmentLocations).toEqual(['發令台', '起點', '終點']);
+    expect(byId(useProject.getState().events, 'a').equipment).toEqual(['發令台：發令槍', '自訂：大聲公', '終點：旗子']);
+    expect(byId(useProject.getState().events, 'next')).toBe(untouched);
+
+    useProject.getState().removeEquipmentLocation('發令台');
+    expect(useProject.getState().settings?.equipmentLocations).toEqual(['起點', '終點']);
+    expect(byId(useProject.getState().events, 'a').equipment).toEqual(['發令槍', '自訂：大聲公', '終點：旗子']);
+    // 已經有不分位置的「旗子」：合併成一筆
+    expect(byId(useProject.getState().events, 'b').equipment).toEqual(['旗子']);
+    expect(byId(useProject.getState().events, 'next')).toBe(untouched);
+  });
 });

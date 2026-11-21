@@ -17,7 +17,7 @@ export function PrintPages({ pages }: { pages: ReactNode[] }) {
   return (
     <>
       {pages.map((p, i) => (
-        <div key={i} className={i < pages.length - 1 ? 'mb-10 break-after-page print:mb-0' : undefined}>
+        <div key={i} data-image-page className={i < pages.length - 1 ? 'mb-10 break-after-page print:mb-0' : undefined}>
           {p}
         </div>
       ))}

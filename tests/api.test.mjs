@@ -92,6 +92,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const steps = [
       ['改一個賽程的標題', (p) => { p.events[1].title = '只改這筆'; }],
       ['改裁判與器材', (p) => { p.events[0].referees = [{ role: '檢錄', name: '甲' }, { role: '終點', name: '乙', note: 'extra' }]; p.events[0].equipment = ['碼錶']; }],
+      ['器材分位置（含全形冒號、同名器材在不同位置）', (p) => { p.events[0].equipment = ['發令：發令槍', '發令：旗子', '終點：旗子', '自訂：大聲公', '終點：碼錶×3']; p.settings = { ...(p.settings || {}), equipmentLocations: ['發令', '起點', '終點'] }; }],
       ['刪掉欄位', (p) => { delete p.events[0].laneNote; delete p.events[1].customNote; }],
       ['欄位改成空字串', (p) => { p.events[2].studentTask = ''; }],
       ['新增 extra 欄位', (p) => { p.events[3].audiences = ['g1', 'g2']; }],

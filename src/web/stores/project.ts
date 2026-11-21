@@ -16,6 +16,7 @@ import {
 } from '@shared/schedule';
 import type { CommandSlot, Day, ProjectData, ScheduleEvent, Venue } from '@shared/types';
 import { audiencesOf, guessAudienceIds, hasAudience } from '@shared/blocks';
+import { equipmentLocationsOf, removeLocationIn, renameLocationIn } from '@shared/equipment';
 import type { ProjectStore } from './contracts';
 import { currentClockMin, useSession } from './session';
 
@@ -81,6 +82,30 @@ export const useProject = create<ProjectStore>((set, get) => {
             ? { ...e, audienceIds: e.audienceIds.filter((id) => id !== audienceId) }
             : e,
         ),
+      });
+    },
+    renameEquipmentLocation: (from, to) => {
+      const { settings, events } = get();
+      const locations = equipmentLocationsOf(settings);
+      const name = to.trim();
+      if (!name || name === from || !locations.includes(from)) return;
+      commit({
+        settings: { ...settings, equipmentLocations: locations.map((l) => (l === from ? name : l)) },
+        events: events.map((e) => {
+          const next = renameLocationIn(e.equipment ?? [], locations, from, name);
+          return next === e.equipment ? e : { ...e, equipment: next };
+        }),
+      });
+    },
+    removeEquipmentLocation: (location) => {
+      const { settings, events } = get();
+      const locations = equipmentLocationsOf(settings);
+      commit({
+        settings: { ...settings, equipmentLocations: locations.filter((l) => l !== location) },
+        events: events.map((e) => {
+          const next = removeLocationIn(e.equipment ?? [], locations, location);
+          return next === e.equipment ? e : { ...e, equipment: next };
+        }),
       });
     },
     applyGuessedAudiences: () => {
