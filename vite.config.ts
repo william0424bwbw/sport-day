@@ -11,8 +11,9 @@ export default defineConfig({
     react(),
     tailwindcss(),
     // PWA（I9）：可安裝到桌面、離線開啟、有新版本時提示更新
-    // - Service Worker 只快取網頁本身（HTML、JS、CSS、圖示）；/api 一律不快取，
+    // - Service Worker 只快取網頁本身（HTML、JS、CSS、圖示）；/api 不快取，
     //   離線時的賽程來自同步服務的本機快取（src/web/services/sync.ts）
+    // - 例外：道次表／選手名單附件（R2，同一個網址內容永遠不變）看過一次就快取，比賽當天操場沒網路也打得開
     // - registerType: 'prompt'：新版本不會自動套用（避免比賽中畫面突然重新整理），由使用者點「更新」
     VitePWA({
       registerType: 'prompt',
@@ -40,6 +41,17 @@ export default defineConfig({
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//],
         cleanupOutdatedCaches: true,
+        runtimeCaching: [
+          {
+            urlPattern: /\/api\/projects\/[^/]+\/attachments\/[^/]+$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'attachments',
+              expiration: { maxEntries: 200, maxAgeSeconds: 90 * 24 * 3600 },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
+        ],
       },
     }),
   ],

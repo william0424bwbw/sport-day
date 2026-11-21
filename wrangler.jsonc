@@ -20,6 +20,9 @@
       "migrations_dir": "migrations"
     }
   ],
+  // 道次表／選手名單附件（圖片、PDF）；bucket 由 scripts/r2-bucket.sh 建立（deploy.sh 每次部署前確認存在）。
+  // wrangler dev（本機開發、測試）會自動用本機模擬的 R2，存在 --persist-to 的資料夾。見 docs/attachments-r2.md
+  "r2_buckets": [{ "binding": "ATTACHMENTS", "bucket_name": "sport-day-attachments" }],
   // 每場運動會一個 Durable Object，負責 WebSocket 即時推送（§J）
   "durable_objects": {
     "bindings": [
