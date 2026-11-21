@@ -1,8 +1,11 @@
-// 後台登入：管理者密碼（看全部）或紀錄組密碼（只看成績登錄）。
+// 後台登入：管理者密碼（看全部）、紀錄組密碼（成績登錄、賽前準備）或各組的密碼（只看賽前準備）。
 // 管理者密碼和前台「設定」是同一個：存在這台裝置，由同步服務確認對不對。
-import { ClipboardList, KeyRound } from 'lucide-react';
+import { ClipboardList, KeyRound, ListChecks } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { useMeetName } from '../../hooks/useMeetName';
+import { prepGroupsOf } from '@shared/prepTodos';
+import { usePrepSession } from '../../stores/prep';
+import { useProject } from '../../stores/project';
 import { useRecordSession } from '../../stores/results';
 import { useSession } from '../../stores/session';
 import { lastAdminLockMessage } from '../../services/sync';
@@ -127,7 +130,7 @@ function RecordForm({ onSubmit }: { onSubmit: () => void }) {
       onSubmit={submit}
       icon={<ClipboardList className="size-5 text-blue-600" aria-hidden />}
       title="紀錄組登入"
-      hint="輸入管理者給的「紀錄組密碼」，只能登錄成績。輸入一次後，這台裝置會記住。"
+      hint="輸入管理者給的「紀錄組密碼」，可以登錄成績、勾紀錄組的賽前準備待辦。輸入一次後，這台裝置會記住。"
     >
       <label className="block">
         <span className="mb-1 block text-sm font-semibold text-slate-700">紀錄組密碼</span>
@@ -135,6 +138,63 @@ function RecordForm({ onSubmit }: { onSubmit: () => void }) {
       </label>
       {error && <ErrorText>{error}</ErrorText>}
       <Button type="submit" variant="primary" block disabled={busy || checking || !password.trim()}>
+        {busy || checking ? '確認中…' : '登入'}
+      </Button>
+    </Panel>
+  );
+}
+
+/** 各組的密碼（賽前準備）：選自己這一組、輸入管理者給的密碼 */
+function PrepGroupForm({ onSubmit }: { onSubmit: () => void }) {
+  const settings = useProject((s) => s.settings);
+  const groups = prepGroupsOf(settings);
+  const checking = usePrepSession((s) => s.checking);
+  const [groupId, setGroupId] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const chosen = groups.some((g) => g.id === groupId) ? groupId : (groups[0]?.id ?? '');
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!password.trim() || !chosen) return;
+    setBusy(true);
+    setError(null);
+    onSubmit();
+    try {
+      const ok = await usePrepSession.getState().login(chosen, password);
+      if (!ok) setError('密碼不對，或管理者還沒有設定這一組的密碼');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : '無法確認密碼');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Panel
+      testId="prep-login"
+      onSubmit={submit}
+      icon={<ListChecks className="size-5 text-emerald-600" aria-hidden />}
+      title="各組登入"
+      hint="選你的組別，輸入管理者給這一組的密碼，可以勾自己這一組的待辦。輸入一次後，這台裝置會記住。"
+    >
+      <label className="block">
+        <span className="mb-1 block text-sm font-semibold text-slate-700">組別</span>
+        <select value={chosen} onChange={(e) => setGroupId(e.target.value)} className={inputCls} data-testid="prep-login-group">
+          {groups.map((g) => (
+            <option key={g.id} value={g.id}>
+              {g.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label className="block">
+        <span className="mb-1 block text-sm font-semibold text-slate-700">組別密碼</span>
+        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" className={inputCls} />
+      </label>
+      {error && <ErrorText>{error}</ErrorText>}
+      <Button type="submit" variant="primary" block disabled={busy || checking || !password.trim() || !chosen}>
         {busy || checking ? '確認中…' : '登入'}
       </Button>
     </Panel>
@@ -149,7 +209,21 @@ export function AdminChecking() {
  * 還沒登入：兩種密碼都可以；needAdmin = 紀錄組打開管理者才能看的區塊。
  * checking = 正在確認這台裝置記住的密碼：先顯示「確認中」；使用者自己按了登入之後就不再切換，表單才不會被清掉。
  */
-export function AdminLogin({ needAdmin, checking, action }: { needAdmin?: boolean; checking?: boolean; action?: ReactNode }) {
+export function AdminLogin({
+  needAdmin,
+  checking,
+  action,
+  who = '紀錄組',
+  prepGroup,
+}: {
+  needAdmin?: boolean;
+  checking?: boolean;
+  action?: ReactNode;
+  /** needAdmin 時，目前登入的身分（紀錄組、各組名稱） */
+  who?: string;
+  /** 打開的是賽前準備：多一個「各組登入」 */
+  prepGroup?: boolean;
+}) {
   const [tried, setTried] = useState(false);
   const onSubmit = () => setTried(true);
   const meetName = useMeetName();
@@ -159,7 +233,7 @@ export function AdminLogin({ needAdmin, checking, action }: { needAdmin?: boolea
       <div className="mx-auto mt-4 max-w-md space-y-4" data-testid="need-admin">
         <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900">
           <p className="font-bold">這一頁需要管理者密碼</p>
-          <p>紀錄組只能使用「成績登錄」。</p>
+          <p>{who === '紀錄組' ? '紀錄組只能使用「賽前準備」和「成績登錄」。' : `${who}只能使用「賽前準備」。`}</p>
           {action && <div className="mt-3">{action}</div>}
         </div>
         <AdminForm onSubmit={onSubmit} />
@@ -174,7 +248,8 @@ export function AdminLogin({ needAdmin, checking, action }: { needAdmin?: boolea
         </h2>
       )}
       <p className="text-sm text-slate-600">後台給大會工作人員使用。請選一種身分登入：</p>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={prepGroup ? 'grid gap-4 sm:grid-cols-2 lg:grid-cols-3' : 'grid gap-4 sm:grid-cols-2'}>
+        {prepGroup && <PrepGroupForm onSubmit={onSubmit} />}
         <AdminForm onSubmit={onSubmit} />
         <RecordForm onSubmit={onSubmit} />
       </div>

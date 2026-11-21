@@ -45,6 +45,15 @@ import { copyToPractice, readPracticeInfo } from './practice.ts';
 import { readIntegrityIssues } from './integrity.ts';
 import { clientIp, guardCheck, guardFail, tooManyAttempts, type GuardScope } from './login-guard.ts';
 import type { DataKind } from '../shared/realtime.ts';
+import { ADMIN_ACTOR, prepOpSchema, prepPasswordPutSchema, RECORD_GROUP_ID, type PrepActor } from '../shared/prepTodos.ts';
+import {
+  applyPrepOpToDb,
+  checkPrepPassword,
+  getPrepPasswordMeta,
+  readPrepGroups,
+  readPrepTodos,
+  setPrepPassword,
+} from './prep.ts';
 import {
   deleteBaseMap,
   deleteImage,
@@ -105,6 +114,57 @@ function recordPasswordOk(request: Request, env: Env, projectId: string): Promis
   return cached;
 }
 
+/** 賽前準備的組別密碼標頭（組別 id、密碼；密碼用 encodeURIComponent 編碼） */
+const PREP_GROUP_HEADER = 'X-Prep-Group';
+const PREP_PASSWORD_HEADER = 'X-Prep-Password';
+
+function prepCredentialOf(request: Request): { groupId: string; password: string } | null {
+  const groupId = request.headers.get(PREP_GROUP_HEADER) ?? '';
+  const raw = request.headers.get(PREP_PASSWORD_HEADER) ?? '';
+  if (!groupId || !raw) return null;
+  let password = raw;
+  try {
+    password = decodeURIComponent(raw);
+  } catch {
+    // 保留原字串
+  }
+  return { groupId, password };
+}
+
+/** 同一個請求的組別密碼只查一次 D1 */
+const prepCheckCache = new WeakMap<Request, Promise<boolean>>();
+
+/** 帶的組別密碼是否正確（組別要還在設定裡；沒帶 = false） */
+function prepPasswordOk(request: Request, env: Env, projectId: string): Promise<boolean> {
+  let cached = prepCheckCache.get(request);
+  if (!cached) {
+    const cred = prepCredentialOf(request);
+    cached =
+      cred && ID_RE.test(cred.groupId)
+        ? (async () =>
+            (await readPrepGroups(env.DB, projectId)).some((g) => g.id === cred.groupId) &&
+            checkPrepPassword(env.DB, projectId, cred.groupId, cred.password))()
+        : Promise.resolve(false);
+    prepCheckCache.set(request, cached);
+  }
+  return cached;
+}
+
+/**
+ * 賽前準備：誰在看。null = 沒有權限（導師、工作人員、裁判看不到）。
+ * who = 'admin'（管理者）、組別 id（組別密碼；紀錄組密碼 = 紀錄組，前提是設定裡還有紀錄組）、
+ * 或 null（紀錄組密碼但設定裡已經沒有紀錄組：只能看）。
+ */
+async function prepViewer(request: Request, env: Env, projectId: string): Promise<{ who: PrepActor | null } | null> {
+  if (isAdmin(request, env)) return { who: ADMIN_ACTOR };
+  if (await prepPasswordOk(request, env, projectId)) return { who: prepCredentialOf(request)!.groupId };
+  if (await recordPasswordOk(request, env, projectId)) {
+    const hasRecord = (await readPrepGroups(env.DB, projectId)).some((g) => g.id === RECORD_GROUP_ID);
+    return { who: hasRecord ? RECORD_GROUP_ID : null };
+  }
+  return null;
+}
+
 /** 紀錄組：管理者，或帶了正確的紀錄組密碼 */
 async function isRecorder(request: Request, env: Env, projectId: string): Promise<boolean> {
   if (isAdmin(request, env)) return true;
@@ -127,12 +187,22 @@ async function guardCredentials(request: Request, env: Env, url: URL): Promise<R
   if (bearer) {
     scope = 'admin';
     ok = isAdmin(request, env);
-  } else {
-    if (!recordPasswordOf(request)) return null;
+  } else if (recordPasswordOf(request)) {
     const pm = url.pathname.match(/^\/api\/projects\/([^/]+)\//);
     if (!pm || !ID_RE.test(pm[1])) return null;
     scope = `p:${pm[1]}`;
     ok = await recordPasswordOk(request, env, pm[1]);
+  } else {
+    // 賽前準備的組別密碼：自己的範圍，錯的次數不和紀錄組密碼混在一起；同一個錯密碼重複送只算一次
+    const cred = prepCredentialOf(request);
+    if (!cred) return null;
+    const pm = url.pathname.match(/^\/api\/projects\/([^/]+)\//);
+    if (!pm || !ID_RE.test(pm[1])) return null;
+    const prepScope: GuardScope = `prep:${pm[1]}`;
+    const ip = clientIp(request);
+    const good = await prepPasswordOk(request, env, pm[1]);
+    const lockMs = good ? await guardCheck(env, prepScope, ip) : await guardFail(env, prepScope, ip, `${cred.groupId}:${cred.password}`);
+    return lockMs > 0 ? tooManyAttempts(lockMs) : null;
   }
   const ip = clientIp(request);
   const lockMs = ok ? await guardCheck(env, scope, ip) : await guardFail(env, scope, ip, bearer || recordPasswordOf(request));
@@ -215,6 +285,17 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (r) {
     if (!ID_RE.test(r[1])) return json({ error: 'not_found' }, 404);
     return handleRoster(request, env, ctx, r[1], Boolean(r[2]));
+  }
+
+  // 賽前準備（後台「賽前準備」頁；導師、工作人員、裁判看不到）：
+  //  GET /api/projects/:id/prep-todos                 待辦清單＋我是誰（管理者、組別 id；只能看 = null）
+  //  PUT /api/projects/:id/prep-todos                 一次一個動作 { op: add | toggle | edit | delete, … }
+  //  GET /api/projects/:id/prep-passwords             各組是否設定了密碼（限管理者）
+  //  PUT /api/projects/:id/prep-passwords/:groupId    設定或停用某一組的密碼 { password: string | null }（限管理者）
+  const pp = url.pathname.match(/^\/api\/projects\/([^/]+)\/(prep-todos|prep-passwords)(?:\/([^/]+))?$/);
+  if (pp) {
+    if (!ID_RE.test(pp[1])) return json({ error: 'not_found' }, 404);
+    return handlePrep(request, env, ctx, pp[1], pp[2] as 'prep-todos' | 'prep-passwords', pp[3]);
   }
 
   // /api/projects/:id/draws（抽籤分組）、/api/projects/:id/draws/undo（復原上一次儲存）
@@ -392,6 +473,45 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   }
 
   return json({ error: 'method_not_allowed' }, 405);
+}
+
+/** 賽前準備：各組待辦（一次一個動作，權限檢查在 prep.ts 的 SQL 裡）與組別密碼 */
+async function handlePrep(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  id: string,
+  route: 'prep-todos' | 'prep-passwords',
+  param: string | undefined,
+): Promise<Response> {
+  const method = request.method;
+  if (route === 'prep-passwords') {
+    if (method !== 'GET' && method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    if (method === 'GET') {
+      if (param !== undefined) return json({ error: 'not_found' }, 404);
+      return json({ groups: await getPrepPasswordMeta(env.DB, id) });
+    }
+    if (param === undefined || !ID_RE.test(param) || param === ADMIN_ACTOR) return json({ error: 'not_found' }, 404);
+    const parsed = await parseJsonBody(request, prepPasswordPutSchema, BODY_LIMITS.small, '密碼需要 6～64 個字');
+    if (parsed instanceof Response) return parsed;
+    await setPrepPassword(env.DB, id, param, parsed.data.password);
+    return json({ ok: true, groups: await getPrepPasswordMeta(env.DB, id) });
+  }
+
+  if (param !== undefined) return json({ error: 'not_found' }, 404);
+  if (method !== 'GET' && method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
+  const viewer = await prepViewer(request, env, id);
+  if (!viewer) return json({ error: 'unauthorized', message: '需要管理者密碼、紀錄組密碼或各組的密碼' }, 401);
+  if (method === 'GET') return json({ todos: await readPrepTodos(env.DB, id), who: viewer.who });
+
+  if (viewer.who === null) return json({ error: 'forbidden', message: '只能看，不能修改' }, 403);
+  const parsed = await parseJsonBody(request, prepOpSchema, BODY_LIMITS.small);
+  if (parsed instanceof Response) return parsed;
+  const result = await applyPrepOpToDb(env.DB, id, parsed.data, viewer.who, Date.now());
+  if (!result.ok) return json({ error: result.error, message: result.message }, result.status);
+  notifyData(env, ctx, id, 'prep');
+  return json({ ok: true, todos: await readPrepTodos(env.DB, id), who: viewer.who });
 }
 
 /** 選手名單：GET 所有人（依設定遮名）；PUT 依班級取代、POST /undo 復原，限管理者 */

@@ -37,7 +37,7 @@ export async function openAsAdmin(page: Page, path = '/') {
 }
 
 /** 後台的區塊（網址 /admin/<區塊>） */
-export type AdminSection = 'classes' | 'roster' | 'draw' | 'record' | 'awards' | 'tables' | 'settings';
+export type AdminSection = 'prep' | 'classes' | 'roster' | 'draw' | 'record' | 'awards' | 'tables' | 'settings';
 
 /** 以管理者身分直接打開後台的某個區塊（query 例如 '?unit=…'），回傳後台頁面 */
 export async function openAdmin(page: Page, section: AdminSection = 'classes', query = '') {

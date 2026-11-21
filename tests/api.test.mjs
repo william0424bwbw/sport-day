@@ -91,6 +91,13 @@ export async function runApiTests({ base, token, snapshotFile }) {
   t.check('PUT 帶空的 settings 時清除設定', s3.settings === undefined, JSON.stringify(s3.settings));
   const tooLong = await put('t-settings', { ...fixture, settings: { contact: 'x'.repeat(201) } });
   t.check('聯絡窗口超過 200 字 → 400', tooLong.status === 400);
+  // 賽前準備的組別（名稱、組長、權責）：存得進去、讀回相同；名稱超過 20 字擋下
+  const prepGroups = [{ id: 'competition', name: '競賽組', leader: '王老師', duty: '賽程與場地' }, { id: 'grp-1', name: '獎狀組' }];
+  await put('t-settings', { ...fixture, settings: { prepGroups } });
+  const s4 = await get('t-settings');
+  t.check('賽前準備組別寫入後讀回相同', !firstDiff(prepGroups, s4.settings?.prepGroups ?? null), JSON.stringify(s4.settings));
+  const longGroup = await put('t-settings', { ...fixture, settings: { prepGroups: [{ id: 'g', name: 'x'.repeat(21) }] } });
+  t.check('賽前準備組別名稱超過 20 字 → 400', longGroup.status === 400);
 
   // 不同專案互不影響
   await put('t-other', { venues: [], dates: [], events: [{ id: 'only', title: '另一個專案' }] });
@@ -1000,6 +1007,101 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const same = [];
     for (let i = 0; i < 30; i++) same.push((await check('stale-pw', `${P}-same`)).status);
     t.check('密碼限制：同一個錯密碼重複 30 次都是 401（不會鎖）', same.every((x) => x === 401), same.join(','));
+  }
+
+  // 賽前準備：各組待辦（一次一個動作）與組別密碼。各組只能勾、加自己這一組；管理者全部都可以；紀錄組密碼 = 紀錄組
+  {
+    const P = `t-prep-${Date.now()}`;
+    const adminJson = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const RPW = 'record-prep-1';
+    const CPW = 'competition-1';
+    const SPW = 'results-pw-1';
+    const asGroup = (groupId, pw) => ({ 'X-Prep-Group': groupId, 'X-Prep-Password': encodeURIComponent(pw) });
+    const asRecord = { 'X-Record-Password': encodeURIComponent(RPW) };
+    const todos = (headers = {}) => api(`/api/projects/${P}/prep-todos`, { headers });
+    const op = (body, headers) => api(`/api/projects/${P}/prep-todos`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+    const setGroupPw = (groupId, password, headers = adminJson) =>
+      api(`/api/projects/${P}/prep-passwords/${groupId}`, { method: 'PUT', headers, body: JSON.stringify({ password }) });
+
+    await put(P, fixture);
+    await api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: RPW }) });
+
+    // 組別密碼：只有管理者能設定、查看
+    t.check('賽前準備：沒帶密碼設定組別密碼 → 401', (await setGroupPw('competition', CPW, { 'Content-Type': 'application/json' })).status === 401);
+    t.check('賽前準備：紀錄組不能設定組別密碼 → 401', (await setGroupPw('competition', CPW, { 'Content-Type': 'application/json', ...asRecord })).status === 401);
+    t.check('賽前準備：組別密碼太短 → 400', (await setGroupPw('competition', '123')).status === 400);
+    t.check('賽前準備：管理者設定競賽組、成績組密碼', (await setGroupPw('competition', CPW)).ok && (await setGroupPw('results', SPW)).ok);
+    const meta = await (await api(`/api/projects/${P}/prep-passwords`, { headers: adminJson })).json();
+    t.check('賽前準備：管理者看得到哪幾組設了密碼', meta.groups?.competition?.set === true && meta.groups?.results?.set === true && !meta.groups?.record);
+    t.check('賽前準備：各組看不到密碼狀態 → 401', (await api(`/api/projects/${P}/prep-passwords`, { headers: asGroup('competition', CPW) })).status === 401);
+
+    // 讀取：導師、工作人員（沒帶密碼）看不到
+    t.check('賽前準備：沒帶密碼讀待辦 → 401', (await todos()).status === 401);
+    t.check('賽前準備：組別密碼錯 → 401', (await todos(asGroup('competition', 'wrong-pw-1'))).status === 401);
+    t.check('賽前準備：密碼對但組別不對 → 401', (await todos(asGroup('results', CPW))).status === 401);
+    const asComp = await (await todos(asGroup('competition', CPW))).json();
+    t.check('賽前準備：競賽組密碼讀得到，身分是競賽組', Array.isArray(asComp.todos) && asComp.who === 'competition', JSON.stringify(asComp));
+    t.check('賽前準備：紀錄組密碼 = 紀錄組', (await (await todos(asRecord)).json()).who === 'record');
+    t.check('賽前準備：管理者 = admin', (await (await todos(adminJson)).json()).who === 'admin');
+
+    // 動作
+    t.check('賽前準備：沒帶密碼做動作 → 401', (await op({ op: 'add', id: 'x1', text: '借發令槍', groupId: 'competition' }, {})).status === 401);
+    t.check('賽前準備：不認得的動作 → 400', (await op({ op: 'move', id: 'x1' }, adminJson)).status === 400);
+    t.check('賽前準備：文字超過 100 字 → 400', (await op({ op: 'add', id: 'x1', text: 'x'.repeat(101), groupId: null }, adminJson)).status === 400);
+    t.check('賽前準備：競賽組加自己這一組 → 200', (await op({ op: 'add', id: 'c1', text: '借發令槍', groupId: 'competition' }, asGroup('competition', CPW))).ok);
+    const crossAdd = await op({ op: 'add', id: 'c2', text: '幫成績組加', groupId: 'results' }, asGroup('competition', CPW));
+    t.check('賽前準備：競賽組加到成績組 → 403', crossAdd.status === 403 && (await crossAdd.json()).message === '只能勾自己這一組的項目');
+    t.check('賽前準備：各組不能加到管理組 → 403', (await op({ op: 'add', id: 'c3', text: '管理組的', groupId: null }, asGroup('competition', CPW))).status === 403);
+    t.check('賽前準備：管理者加到紀錄組、成績組、管理組',
+      (await op({ op: 'add', id: 'r1', text: '匯入名單', groupId: 'record' }, adminJson)).ok &&
+      (await op({ op: 'add', id: 's1', text: '確認積分規則', groupId: 'results' }, adminJson)).ok &&
+      (await op({ op: 'add', id: 'm1', text: '存一份正式版本', groupId: null }, adminJson)).ok);
+
+    const crossTick = await op({ op: 'toggle', id: 'r1', done: true }, asGroup('results', SPW));
+    t.check('賽前準備：成績組不能勾紀錄組 → 403', crossTick.status === 403);
+    t.check('賽前準備：紀錄組密碼不能勾成績組 → 403', (await op({ op: 'toggle', id: 's1', done: true }, asRecord)).status === 403);
+    t.check('賽前準備：紀錄組密碼勾紀錄組 → 200', (await op({ op: 'toggle', id: 'r1', done: true }, asRecord)).ok);
+    t.check('賽前準備：管理組只有管理者能勾 → 403', (await op({ op: 'toggle', id: 'm1', done: true }, asGroup('competition', CPW))).status === 403);
+    t.check('賽前準備：各組不能刪管理者加的 → 403', (await op({ op: 'delete', id: 's1' }, asGroup('results', SPW))).status === 403);
+    t.check('賽前準備：不存在的項目打勾 → 404', (await op({ op: 'toggle', id: 'nope', done: true }, adminJson)).status === 404);
+
+    // 兩組同時打勾：各改各的一列，兩個勾都在
+    const [a, b] = await Promise.all([
+      op({ op: 'toggle', id: 'c1', done: true }, asGroup('competition', CPW)),
+      op({ op: 'toggle', id: 's1', done: true }, asGroup('results', SPW)),
+    ]);
+    const after = (await (await todos(adminJson)).json()).todos;
+    const doneOf = (id) => after.find((x) => x.id === id);
+    t.check('賽前準備：兩組同時打勾，兩個都保留', a.ok && b.ok && doneOf('c1')?.done && doneOf('s1')?.done && doneOf('r1')?.done,
+      JSON.stringify(after));
+    t.check('賽前準備：記下誰勾的', doneOf('c1')?.doneBy === 'competition' && doneOf('s1')?.doneBy === 'results' && doneOf('r1')?.doneBy === 'record');
+    t.check('賽前準備：競賽組刪自己加的 → 200', (await op({ op: 'delete', id: 'c1' }, asGroup('competition', CPW))).ok);
+    t.check('賽前準備：管理者刪別組的 → 200', (await op({ op: 'delete', id: 's1' }, adminJson)).ok);
+
+    // 停用組別密碼後就不能登入
+    t.check('賽前準備：停用成績組密碼', (await setGroupPw('results', null)).ok);
+    t.check('賽前準備：停用後成績組密碼 → 401', (await todos(asGroup('results', SPW))).status === 401);
+
+    // 組別密碼錯的次數有自己的限制（prep:<專案>），同一個錯密碼只算一次。用另一個專案，前面錯的次數不算進來
+    const L = `${P}-lock`;
+    const lockTodos = (headers) => api(`/api/projects/${L}/prep-todos`, { headers });
+    await put(L, fixture);
+    await api(`/api/projects/${L}/prep-passwords/competition`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: CPW }) });
+    await api(`/api/projects/${L}/record-password`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: RPW }) });
+    const same = [];
+    for (let i = 0; i < 25; i++) same.push((await lockTodos(asGroup('competition', 'stale-pw-1'))).status);
+    t.check('賽前準備：同一個錯的組別密碼重複 25 次都是 401（不會鎖）', same.every((x) => x === 401), same.join(','));
+    const wrong = [];
+    for (let i = 0; i < 18; i++) wrong.push((await lockTodos(asGroup('competition', `bad-${i}-pw`))).status);
+    t.check('賽前準備：組別密碼再連錯 18 次（共 19 次）都是 401', wrong.every((x) => x === 401), wrong.join(','));
+    t.check('賽前準備：鎖定前正確的組別密碼可以用', (await lockTodos(asGroup('competition', CPW))).status === 200);
+    t.check('賽前準備：組別密碼第 20 次錯 → 429', (await lockTodos(asGroup('competition', 'bad-19-pw'))).status === 429);
+    t.check('賽前準備：鎖定中正確的組別密碼也 429', (await lockTodos(asGroup('competition', CPW))).status === 429);
+    t.check('賽前準備：組別密碼鎖定不影響紀錄組密碼', (await lockTodos(asRecord)).status === 200);
   }
 
   return t.summary();
