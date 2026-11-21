@@ -3,17 +3,16 @@
 import { AlertTriangle, CheckCircle2, ChevronRight, Loader2 } from 'lucide-react';
 import { Link } from 'react-router';
 import { prepGroupsOf } from '@shared/prepTodos';
-import { usePrepTodos } from '../../stores/prep';
 import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
 import { remainingText } from './prep';
 import { adminPath } from './sections';
-import { usePrepChecklist } from './usePrepChecklist';
+import { usePrepChecklist, usePrepTodoList } from './usePrepChecklist';
 
 export function PrepSummary() {
   const check = usePrepChecklist();
   const settings = useProject((s) => s.settings);
-  const todos = usePrepTodos((s) => s.todos);
+  const todos = usePrepTodoList();
   if (!check || check.viewer !== 'admin') return null;
   const remaining = remainingText(check.items, todos, prepGroupsOf(settings));
   const loading = check.items.some((i) => i.state === 'loading');

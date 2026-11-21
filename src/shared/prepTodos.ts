@@ -24,6 +24,11 @@ export interface PrepTodo {
   /** 誰加的（各組只能改、刪自己加的） */
   addedBy: PrepActor;
   createdAt: number;
+  /**
+   * 畫面用（不存）：依賽程自動列出的項目（例如每張檢錄表）。
+   * new = 還沒有人勾過、雲端還沒有這一列（第一次勾時先新增再打勾）；saved = 雲端已經有了。自動項目不能改、刪。
+   */
+  auto?: 'new' | 'saved';
 }
 
 export interface PrepGroup {
@@ -61,8 +66,8 @@ export const RECORD_GROUP_ID = 'record';
 /** 預設的組別（沒設定過時用；改過才存） */
 // 一環扣一環：競賽組把比賽跑起來 → 紀錄組登錄名次 → 成績組算成績、頒獎 → 公告組對外說
 export const DEFAULT_PREP_GROUPS: readonly PrepGroup[] = [
-  { id: 'competition', name: '競賽組', duty: '比賽怎麼跑：賽程與場地、裁判分工、器材、檢錄' },
-  { id: RECORD_GROUP_ID, name: '紀錄組', duty: '名單和名次：選手名單、抽籤分組、登錄成績、核對名次' },
+  { id: 'competition', name: '競賽組', duty: '比賽怎麼跑：賽程與場地、裁判分工、器材、檢錄、催各班交名單' },
+  { id: RECORD_GROUP_ID, name: '紀錄組', duty: '名單和名次：匯入名單、抽籤分組、登錄成績、核對名次' },
   { id: 'results', name: '成績組', duty: '成績算出來之後：積分規則、晉級與決賽道次、成績公布、總錦標、頒獎名單' },
   { id: 'announce', name: '公告組（司令台）', duty: '對外說的話：公告、廣播稿、司令台流程、頒獎唱名' },
 ];
@@ -70,7 +75,7 @@ export const DEFAULT_PREP_GROUPS: readonly PrepGroup[] = [
 /** 各組的建議待辦（還沒加的才顯示；按「加入」才存）。key = 預設組別 id；admin = 管理組 */
 export const PREP_SUGGESTIONS: Readonly<Record<string, readonly string[]>> = {
   admin: ['設定各組密碼並交給組長', '存一份正式版本（定稿）', '確認救護站與醫護人員', '運動會前一天最後確認各組進度'],
-  competition: ['確認每個賽程的場地、裁判、器材都排好', '印好檢錄表與選手名單', '借發令槍與子彈', '在練習場走一次當天流程'],
+  competition: ['確認每個賽程的場地、裁判、器材都排好', '印好選手名單', '借發令槍與子彈', '在練習場走一次當天流程'],
   record: ['匯入各班選手名單', '完成抽籤分組（含大隊接力顏色與人數）', '在練習場試登錄一次成績（含拍照）', '確認名次有上來、名次正確'],
   results: [
     '確認積分規則與每項取幾名',

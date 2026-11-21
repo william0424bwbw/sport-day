@@ -27,7 +27,7 @@ import {
 } from './prep';
 import { PrepGroupEditor } from './PrepGroupEditor';
 import { GroupTodoBlock, ProgressBar } from './PrepGroups';
-import { usePrepChecklist } from './usePrepChecklist';
+import { usePrepChecklist, usePrepTodoList } from './usePrepChecklist';
 
 const NUMERALS = ['①', '②', '③', '④', '⑤', '⑥'];
 
@@ -38,7 +38,7 @@ export function PrepPage() {
   const check = usePrepChecklist();
   const settings = useProject((s) => s.settings);
   const projectId = useSession((s) => s.projectId);
-  const todos = usePrepTodos((s) => s.todos);
+  const todos = usePrepTodoList();
   const who = usePrepTodos((s) => s.who);
   const prepGroupId = usePrepSession((s) => (s.verified ? s.groupId : ''));
   const [filterState, setFilterState] = useState<GroupKey | null>(null);

@@ -26,7 +26,8 @@ import { toast } from '../../ui/Toast';
 import { percentOf, type GroupBlock, type Progress } from './prep';
 
 export function ProgressBar({ progress, label, big, testId }: { progress: Progress; label: string; big?: boolean; testId?: string }) {
-  const pct = percentOf(progress);
+  // 還沒有任何項目：進度條空著，不要看起來像「全部完成」
+  const pct = progress.total > 0 ? percentOf(progress) : 0;
   const done = progress.total > 0 && progress.done === progress.total;
   return (
     <div className="flex items-center gap-3">
@@ -41,7 +42,7 @@ export function ProgressBar({ progress, label, big, testId }: { progress: Progre
         <div className={cn('h-full rounded-full transition-all', done ? 'bg-emerald-500' : 'bg-violet-500')} style={{ width: `${pct}%` }} />
       </div>
       <span className={cn('shrink-0 font-bold tabular-nums', big ? 'text-base text-slate-900' : 'text-sm text-slate-600')} data-testid={testId}>
-        {progress.done} / {progress.total}
+        {progress.total > 0 ? `${progress.done} / ${progress.total}` : '還沒有項目'}
       </span>
     </div>
   );
@@ -70,7 +71,7 @@ export function GroupTodoBlock({ block, who, groups }: { block: GroupBlock; who:
   const have = new Set(block.todos.map((t) => t.text.trim()));
   const suggestions = (PREP_SUGGESTIONS[suggestionKey(block.groupId)] ?? []).filter((s) => !have.has(s));
   // 還沒有待辦：自動顯示建議（不會自動存）；有了之後按「看建議」才顯示
-  const suggestionsOpen = canTick && suggestions.length > 0 && (showSuggestions ?? block.todos.length === 0);
+  const suggestionsOpen = canTick && suggestions.length > 0 && (showSuggestions ?? block.todos.every((t) => t.auto));
   const complete = block.progress.total > 0 && block.progress.done === block.progress.total;
 
   const add = async (text: string) => {
@@ -89,6 +90,17 @@ export function GroupTodoBlock({ block, who, groups }: { block: GroupBlock; who:
     const error = prepTodoTextError(editing.text);
     if (error) return toast(error, 'error');
     if (await run({ op: 'edit', id: editing.id, text: editing.text.trim() })) setEditing(null);
+  };
+
+  /** 打勾：依賽程自動列出、雲端還沒有的項目先新增再打勾 */
+  const toggle = async (t: PrepTodo) => {
+    const tick = { op: 'toggle' as const, id: t.id, done: !t.done };
+    if (t.auto !== 'new') return void (await run(tick));
+    try {
+      await usePrepTodos.getState().applyAll([{ op: 'add', id: t.id, text: t.text, groupId: t.groupId }, tick]);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '沒辦法儲存', 'error');
+    }
   };
 
   const remove = async (t: PrepTodo) => {
@@ -133,13 +145,14 @@ export function GroupTodoBlock({ block, who, groups }: { block: GroupBlock; who:
       {block.todos.length > 0 && (
         <ul className="mt-3 space-y-2">
           {block.todos.map((t) => {
-            const canChange = who !== null && canChangeTodo(t, who);
+            const canChange = who !== null && !t.auto && canChangeTodo(t, who);
             const by = t.done ? actorName(t.doneBy, groups) : '';
             return (
               <li
                 key={t.id}
                 data-testid="prep-todo"
                 data-done={t.done ? 'true' : 'false'}
+                data-auto={t.auto ? 'true' : undefined}
                 className={cn('flex min-h-11 items-center gap-2 rounded-xl border px-2 py-1', t.done ? 'border-emerald-200 bg-white' : 'border-amber-300 bg-amber-50')}
               >
                 {editing?.id === t.id ? (
@@ -178,13 +191,18 @@ export function GroupTodoBlock({ block, who, groups }: { block: GroupBlock; who:
                         type="checkbox"
                         checked={t.done}
                         disabled={!canTick}
-                        onChange={() => void run({ op: 'toggle', id: t.id, done: !t.done })}
+                        onChange={() => void toggle(t)}
                         data-testid="prep-todo-check"
                         className="size-5 shrink-0 accent-emerald-600"
                       />
                       <span className="min-w-0">
                         <span className={cn('break-words', t.done ? 'text-slate-500 line-through' : 'font-semibold text-slate-900')}>{t.text}</span>
                         {by && <span className="ml-1.5 text-xs text-slate-400">（{by}勾的）</span>}
+                        {t.auto && (
+                          <span className="ml-1.5 rounded bg-slate-100 px-1 text-[11px] font-semibold text-slate-500" title="依賽程自動列出，賽程改了會跟著變">
+                            自動列出
+                          </span>
+                        )}
                       </span>
                     </label>
                     {canChange && (

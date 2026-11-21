@@ -101,6 +101,8 @@ interface PrepTodosStore {
   load: () => Promise<void>;
   /** 做一個動作：畫面先改，雲端回來後以雲端為準；失敗時重新讀取並丟出錯誤 */
   apply: (op: PrepOp) => Promise<void>;
+  /** 好幾個動作一起做（畫面一次改好，再依序送出） */
+  applyAll: (ops: PrepOp[]) => Promise<void>;
 }
 
 export const usePrepTodos = create<PrepTodosStore>()((set, get) => ({
@@ -122,14 +124,20 @@ export const usePrepTodos = create<PrepTodosStore>()((set, get) => ({
     }
   },
 
-  apply: async (op) => {
+  apply: (op) => get().applyAll([op]),
+
+  applyAll: async (ops) => {
     const { todos, who } = get();
     if (!who) throw new Error('只能看，不能修改');
+    // 先全部套用在畫面上（例：自動列出的檢錄表第一次勾 = 新增＋打勾，畫面馬上打勾），再依序送出。
     // 不能做的動作（別組的、已經滿了）在這裡就丟出錯誤，不送出
-    set({ todos: applyPrepOp(todos, op, who, Date.now()) });
+    const now = Date.now();
+    set({ todos: ops.reduce((list, op) => applyPrepOp(list, op, who, now), todos) });
     try {
-      const res = await putPrepOp(projectId(), prepAuth(), op);
-      set({ todos: res.todos ?? [], who: res.who ?? who });
+      // 全部送完才換成雲端的清單（中途的清單還沒有後面的動作，畫面會閃一下）
+      let res: Awaited<ReturnType<typeof putPrepOp>> | null = null;
+      for (const op of ops) res = await putPrepOp(projectId(), prepAuth(), op);
+      if (res) set({ todos: res.todos ?? [], who: res.who ?? who });
     } catch (err) {
       void get().load();
       throw err;

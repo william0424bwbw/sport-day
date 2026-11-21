@@ -13,7 +13,11 @@ import { useProject } from '../../stores/project';
 import { useRecordSession, useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
 import { useSession } from '../../stores/session';
+import { checkInSheets } from '@shared/sheets';
+import { prepGroupsOf, type PrepTodo } from '@shared/prepTodos';
+import { useSheetInput } from '../results/sheetData';
 import { buildChecklist, type CheckItem, type SnapshotLike } from './checklist';
+import { withCheckInTodos } from './prep';
 
 export type PrepViewer = 'admin' | 'group' | 'recorder';
 
@@ -129,4 +133,12 @@ export function usePrepChecklist(): PrepChecklist | null {
 
   if (!viewer) return null;
   return { items, viewer, busy, reload };
+}
+
+/** 各組待辦（雲端的）加上依賽程自動列出的項目（每張檢錄表一項，見 prep.ts 的 withCheckInTodos） */
+export function usePrepTodoList(): PrepTodo[] {
+  const todos = usePrepTodos((s) => s.todos);
+  const settings = useProject((s) => s.settings);
+  const input = useSheetInput();
+  return useMemo(() => withCheckInTodos(todos, checkInSheets(input), prepGroupsOf(settings)), [todos, input, settings]);
 }

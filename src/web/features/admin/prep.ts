@@ -5,6 +5,8 @@ import {
   ADMIN_GROUP_DUTY,
   ADMIN_GROUP_NAME,
   groupOfTodo,
+  PREP_ID_MAX,
+  PREP_TODO_TEXT_MAX,
   RECORD_GROUP_ID,
   type PrepGroup,
   type PrepTodo,
@@ -37,7 +39,8 @@ export const CHECK_GROUP: Readonly<Record<CheckId, string | null>> = {
   eventVenues: 'competition',
   venueConflicts: 'competition',
   referees: 'competition',
-  roster: RECORD_GROUP_ID,
+  // 催各班交名單：競賽組（2026-11-21 使用者決定）
+  roster: 'competition',
   draws: RECORD_GROUP_ID,
   bigRelay: RECORD_GROUP_ID,
   scoring: 'results',
@@ -181,4 +184,41 @@ export function remainingText(items: readonly CheckItem[], todos: readonly PrepT
     .filter((g) => g.remaining > 0)
     .map((g) => `${g.name} ${g.remaining}`);
   return `還有 ${total} 項待處理${parts.length ? `（${parts.join('、')}）` : ''}`;
+}
+
+// ---- 依賽程自動列出的待辦：每張檢錄表一項（競賽組） ----
+
+/** 自動項目的編號：checkin-<賽程 id>（編號只能有英數、-、_，其他字元換成 _） */
+export const CHECKIN_TODO_PREFIX = 'checkin-';
+export const checkInTodoId = (eventId: string) => (CHECKIN_TODO_PREFIX + eventId.replace(/[^A-Za-z0-9_-]/g, '_')).slice(0, PREP_ID_MAX);
+/** 檢錄表歸哪一組（預設組別的 id；這一組被刪掉時歸管理組） */
+export const CHECKIN_GROUP_ID = 'competition';
+
+/** 一張檢錄表（shared/sheets.ts 的 CheckInSheet 用到的部分） */
+export interface CheckInSheetRef {
+  eventId: string;
+  title: string;
+  day: string;
+  time: string;
+}
+
+/**
+ * 把每張檢錄表變成競賽組的一項待辦（印好一張勾一張）：
+ * - 雲端已經有的（有人勾過）沿用打勾狀態；還沒有的先列出來、不存（第一次勾才存）
+ * - 賽程已經刪掉、不再有檢錄表的舊項目不列
+ * - 文字依目前的賽程（改了賽程名稱、時間會跟著變）
+ */
+export function withCheckInTodos(todos: readonly PrepTodo[], sheets: readonly CheckInSheetRef[], groups: readonly PrepGroup[]): PrepTodo[] {
+  const groupId = groups.some((g) => g.id === CHECKIN_GROUP_ID) ? CHECKIN_GROUP_ID : null;
+  const saved = new Map(todos.filter((t) => t.id.startsWith(CHECKIN_TODO_PREFIX)).map((t) => [t.id, t]));
+  const normal = todos.filter((t) => !t.id.startsWith(CHECKIN_TODO_PREFIX));
+  const auto = sheets.map((sh): PrepTodo => {
+    const id = checkInTodoId(sh.eventId);
+    const text = `印好檢錄表：${sh.title}（${[sh.day, sh.time].filter(Boolean).join(' ')}）`.slice(0, PREP_TODO_TEXT_MAX);
+    const t = saved.get(id);
+    return t
+      ? { ...t, text, auto: 'saved' }
+      : { id, text, groupId, done: false, addedBy: ADMIN_ACTOR, createdAt: 0, auto: 'new' };
+  });
+  return [...normal, ...auto];
 }

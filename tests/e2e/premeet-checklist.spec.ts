@@ -52,6 +52,9 @@ async function openPhase(phase: Locator) {
 
 const phaseOf = (scope: Locator, id: string) => scope.locator(`[data-testid="prep-phase"][data-phase="${id}"]`);
 const groupOf = (scope: Locator, key: string) => scope.locator(`[data-testid="prep-group"][data-group="${key}"]`);
+/** 自己加的待辦（不含依賽程自動列出的檢錄表） */
+const ownTodos = (group: Locator) => group.locator('[data-testid="prep-todo"]:not([data-auto])');
+const autoTodos = (group: Locator) => group.locator('[data-testid="prep-todo"][data-auto]');
 
 test('「班級」頁只有一行摘要（含各組剩幾項），點了到賽前準備', async ({ page }) => {
   const app = await openAdmin(page, 'classes');
@@ -84,14 +87,14 @@ test('自動檢查依階段列出、標上負責的組別，點一項到對應�
   await expect(basics.locator('[data-check="recordPassword"]')).toHaveAttribute('data-state', 'todo', { timeout: 15_000 });
   await expect(basics.getByTestId('premeet-item').first()).toHaveAttribute('data-state', 'todo');
 
-  // ③ 選手名單：603 還沒交（紀錄組）
+  // ③ 選手名單：603 還沒交（競賽組負責催）
   const rosterPhase = phaseOf(prep, 'roster');
   await expect(rosterPhase.getByTestId('prep-phase-progress')).toContainText('0 / 1', { timeout: 15_000 });
   const roster = rosterPhase.locator('[data-testid="premeet-item"][data-check="roster"]');
   await expect(roster).toHaveAttribute('data-state', 'todo');
   await expect(roster.getByTestId('premeet-count')).toHaveText('1');
   await expect(roster.getByTestId('premeet-details')).toContainText('603');
-  await expect(roster.getByTestId('premeet-group')).toHaveText('紀錄組');
+  await expect(roster.getByTestId('premeet-group')).toHaveText('競賽組');
 
   // 點擊區至少 44px（手機好按）
   const box = await roster.getByRole('link').boundingBox();
@@ -130,11 +133,12 @@ test('各組進度與篩選：只看某一組，記在這台裝置', async ({ pa
 
   await prep.locator('[data-testid="prep-filter-chip"][data-group="record"]').click();
   await expect(prep.locator('[data-testid="prep-filter-chip"][data-group="record"]')).toHaveAttribute('aria-pressed', 'true');
-  // 只剩紀錄組負責的檢查（名單、抽籤）和紀錄組的待辦
+  // 只剩紀錄組負責的檢查（抽籤；催交名單歸競賽組）和紀錄組的待辦
   await expect(prep.getByTestId('prep-group')).toHaveCount(1);
   await expect(groupOf(prep, 'record')).toBeVisible();
   await expect(prep.locator('[data-check="meetName"]')).toHaveCount(0);
-  await expect(prep.locator('[data-check="roster"]')).toHaveCount(1);
+  await expect(prep.locator('[data-check="roster"]')).toHaveCount(0);
+  await expect(prep.locator('[data-check="draws"]')).toHaveCount(1);
 
   await page.reload();
   await expect(app.locator('[data-testid="prep-filter-chip"][data-group="record"]')).toHaveAttribute('aria-pressed', 'true', { timeout: 15_000 });
@@ -157,7 +161,7 @@ test('管理者：建議按「加入」才存，可以打勾、修改、刪除�
   expect(before.todos).toEqual([]);
 
   await suggestions.getByRole('button', { name: '加入「借發令槍與子彈」' }).click();
-  const item = comp.getByTestId('prep-todo');
+  const item = ownTodos(comp);
   await expect(item).toHaveCount(1);
   await expect(item).toContainText('借發令槍與子彈');
   await expect(item).toHaveAttribute('data-done', 'false');
@@ -172,13 +176,16 @@ test('管理者：建議按「加入」才存，可以打勾、修改、刪除�
   await item.filter({ hasText: '借發令槍與子彈' }).getByTestId('prep-todo-check').check();
   await expect(item.filter({ hasText: '借發令槍與子彈' })).toHaveAttribute('data-done', 'true');
   await expect(item.filter({ hasText: '借發令槍與子彈' })).toContainText('管理者勾的');
-  await expect(comp.getByTestId('prep-group-progress')).toContainText('1 / 2');
+  // 進度：自己加的 2 項＋依賽程自動列出的檢錄表（還沒勾）
+  const sheets = await autoTodos(comp).count();
+  await expect(comp.getByTestId('prep-group-progress')).toContainText(`1 / ${sheets + 2}`);
 
   // 修改
   const loud = item.filter({ hasText: '借大聲公' });
   await loud.getByTestId('prep-todo-edit').click();
-  await loud.getByTestId('prep-todo-edit-input').fill('借大聲公兩支');
-  await loud.getByTestId('prep-todo-edit-save').click();
+  // 進入修改後文字變成輸入框，用 hasText 找不到這一列了：直接找正在修改的輸入框（一次只會有一個）
+  await comp.getByTestId('prep-todo-edit-input').fill('借大聲公兩支');
+  await comp.getByTestId('prep-todo-edit-save').click();
   await expect(comp).toContainText('借大聲公兩支');
 
   // 存到雲端（和賽程分開存，不會動到賽程資料）
@@ -191,14 +198,14 @@ test('管理者：建議按「加入」才存，可以打勾、修改、刪除�
   expect((await readProject(page)).settings?.prepTodos).toBeUndefined();
 
   // 刪除（要確認）
-  await comp.getByTestId('prep-todo').filter({ hasText: '借大聲公兩支' }).getByTestId('prep-todo-delete').click();
+  await ownTodos(comp).filter({ hasText: '借大聲公兩支' }).getByTestId('prep-todo-delete').click();
   const confirm = page.getByRole('dialog').filter({ has: page.getByRole('heading', { name: '刪除這項待辦？' }) });
   await confirm.getByRole('button', { name: '刪除', exact: true }).click();
-  await expect(comp.getByTestId('prep-todo')).toHaveCount(1);
+  await expect(ownTodos(comp)).toHaveCount(1);
 
   // 重新打開：清單還在
   await page.reload();
-  await expect(groupOf(app, 'competition').getByTestId('prep-todo')).toHaveCount(1, { timeout: 15_000 });
+  await expect(ownTodos(groupOf(app, 'competition'))).toHaveCount(1, { timeout: 15_000 });
 });
 
 test('管理者在「管理組別」設定組長、權責和組別密碼', async ({ page }) => {
@@ -253,14 +260,39 @@ test('各組用組別密碼登入：只能勾自己這一組，別組的只能�
   await expect(rec.getByTestId('prep-todo-input')).toHaveCount(0);
   await expect(groupOf(prep, 'admin').getByTestId('prep-todo-input')).toHaveCount(0);
 
-  await comp.getByTestId('prep-todo-check').check();
-  await expect(comp.getByTestId('prep-todo')).toHaveAttribute('data-done', 'true');
+  await ownTodos(comp).getByTestId('prep-todo-check').check();
+  await expect(ownTodos(comp)).toHaveAttribute('data-done', 'true');
   await expect
     .poll(async () => {
       const res = await (await page.request.get(api('/prep-todos'), { headers: admin })).json();
       return (res.todos as { id: string; done: boolean; doneBy?: string }[]).find((t) => t.id === 'e2e-c1');
     }, { timeout: 15_000 })
     .toMatchObject({ done: true, doneBy: 'competition' });
+
+  // 檢錄表依賽程自動列出（每張一項）：第一次勾才存到雲端，不能改、刪；別組（紀錄組）不會有
+  // 打勾後做完的排到後面：用文字固定是哪一張
+  const sheetText = (await autoTodos(comp).first().getByTestId('prep-todo-text').or(autoTodos(comp).first()).first().innerText()).split('（')[0];
+  const sheet = autoTodos(comp).filter({ hasText: sheetText });
+  await expect(sheet).toContainText('印好檢錄表：');
+  await expect(sheet).toContainText('自動列出');
+  await expect(sheet.getByTestId('prep-todo-edit')).toHaveCount(0);
+  await expect(sheet.getByTestId('prep-todo-delete')).toHaveCount(0);
+  await expect(autoTodos(rec)).toHaveCount(0);
+  const sheetCount = await autoTodos(comp).count();
+  expect(sheetCount).toBeGreaterThan(0);
+  const before = (await (await page.request.get(api('/prep-todos'), { headers: admin })).json()) as { todos: { id: string }[] };
+  expect(before.todos.some((t) => t.id.startsWith('checkin-'))).toBe(false);
+  await sheet.getByTestId('prep-todo-check').check();
+  await expect(sheet).toHaveAttribute('data-done', 'true');
+  await expect(sheet).toContainText('競賽組勾的');
+  await expect
+    .poll(async () => {
+      const res = await (await page.request.get(api('/prep-todos'), { headers: admin })).json();
+      return (res.todos as { id: string; done: boolean; doneBy?: string; groupId: string }[]).filter((t) => t.id.startsWith('checkin-'));
+    }, { timeout: 15_000 })
+    .toEqual([expect.objectContaining({ done: true, doneBy: 'competition', groupId: 'competition' })]);
+  // 進度：自己加的 1 項＋檢錄表 sheetCount 項，勾了 2 項
+  await expect(comp.getByTestId('prep-group-progress')).toContainText(`2 / ${sheetCount + 1}`);
 
   // 管理者才讀得到的項目顯示「只有管理者看得到」；自動檢查不能點過去
   const final = phaseOf(prep, 'final');
