@@ -127,8 +127,11 @@ describe('rundownRows / toCsv', () => {
 });
 
 describe('JSON 備份', () => {
+  // 匯入也用寫入規則檢查：場地要存在（上面的 e3 故意指到不存在的場地 Z，測細流表）
+  const importable: ProjectData = { ...data, events: data.events.map((e) => (e.id === 'e3' ? { ...e, venueIds: ['B'] } : e)) };
+
   it('匯出後再匯入，資料不變', () => {
-    const result = parseBackupJson(toBackupJson(data));
+    const result = parseBackupJson(toBackupJson(importable));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.data.events.map((e) => e.id)).toEqual(['e2', 'e1', 'e3']);
@@ -138,7 +141,7 @@ describe('JSON 備份', () => {
   });
 
   it('接受開頭有 BOM 的檔案（Windows 記事本存檔）', () => {
-    expect(parseBackupJson(String.fromCharCode(0xfeff) + toBackupJson(data)).ok).toBe(true);
+    expect(parseBackupJson(String.fromCharCode(0xfeff) + toBackupJson(importable)).ok).toBe(true);
   });
 
   it('格式錯誤時回傳中文錯誤訊息', () => {
@@ -150,7 +153,8 @@ describe('JSON 備份', () => {
     expect(err('[]')).toBe('檔案內容不是運動會排程備份');
     expect(err('{"venues":[]}')).toContain('dates');
     expect(err('{"dates":[],"events":[{"id":"x"},{"id":"x"}]}')).toContain('id 重複');
-    expect(err('{"dates":[],"events":[{"title":"沒有 id"}]}')).toContain('events.0.id');
+    expect(err('{"dates":[],"events":[{"title":"沒有 id"}]}')).toContain('第 1 個賽程「沒有 id」的編號');
+    expect(parseBackupJson(toBackupJson(data))).toMatchObject({ ok: false, error: expect.stringContaining('場地不存在') });
   });
 
   it('dateStamp：本地日期', () => {

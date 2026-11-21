@@ -363,7 +363,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     }
     const parsed = projectDataSchema.safeParse(body);
     if (!parsed.success) {
-      return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+      return json({ error: 'invalid_payload', message: describeIssues(parsed.error, body) }, 400);
     }
 
     const baseVersion = parseBaseVersion(request);

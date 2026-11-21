@@ -5,8 +5,31 @@ import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 // Zod schema：Worker 檢查 PUT 內容、前端檢查匯入的 JSON。
 // 一律 .passthrough() / looseObject：保留資料表沒有對應欄位的屬性（存進 extra），不丟資料。
 
-const id = z.union([z.string().min(1), z.number()]).transform(String);
+// 上限都比正式資料（31 項賽程、最長標題 26 字、裁判欄 16 字）大很多，只擋明顯不對的資料；
+// 收緊前先用 bash scripts/check-schema.sh 確認正式資料過得了（deploy.sh 每次部署前也會跑）。
+const id = z.union([z.string().min(1).max(64), z.number()]).transform(String);
 const num = z.number().finite();
+/** 一天之內的分鐘數（0 = 00:00，1440 = 24:00） */
+const minuteOfDay = num.min(0, { message: '時間不能早於 00:00' }).max(1440, { message: '時間不能晚於 24:00' });
+const text = (max: number) => z.string().max(max, { message: `最多 ${max} 個字` });
+const list = <T extends z.ZodType>(item: T, max: number) => z.array(item).max(max, { message: `最多 ${max} 筆` });
+
+/** 上限（前端也可以用：超過時在編輯畫面就先提醒） */
+export const LIMITS = {
+  events: 500,
+  venues: 100,
+  dates: 60,
+  title: 80,
+  refereeRole: 40,
+  refereeName: 100,
+  referees: 30,
+  equipmentItem: 60,
+  equipment: 50,
+  note: 500,
+  attachments: 20,
+  /** 附件 data URL 最多幾個字（D1 一個欄位最多 2MB） */
+  attachmentDataUrl: 1_900_000,
+} as const;
 
 /** 校園地圖上的圈（見 shared/venueInfo.ts） */
 export const mapMarkerSchema = z.looseObject({
@@ -18,8 +41,8 @@ export const mapMarkerSchema = z.looseObject({
 
 export const venueSchema = z.looseObject({
   id,
-  name: z.string().optional(),
-  subtitle: z.string().optional(),
+  name: text(60).optional(),
+  subtitle: text(100).optional(),
   checkInPlace: z.string().max(CHECK_IN_PLACE_MAX).optional(),
   mapMarker: mapMarkerSchema.optional(),
   checkInMarker: mapMarkerSchema.optional(),
@@ -27,62 +50,73 @@ export const venueSchema = z.looseObject({
 
 export const commandSlotSchema = z.looseObject({
   id,
-  type: z.string().optional(),
-  startMin: num.optional(),
-  endMin: num.optional(),
-  staff: z.string().optional(),
-  content: z.string().optional(),
+  type: text(40).optional(),
+  startMin: minuteOfDay.optional(),
+  endMin: minuteOfDay.optional(),
+  staff: text(200).optional(),
+  content: text(LIMITS.note).optional(),
 });
 
 export const daySchema = z.looseObject({
   id,
-  label: z.string().optional(),
-  category: z.string().optional(),
+  label: text(60).optional(),
+  category: text(40).optional(),
   commandDeckEnabled: z.boolean().optional(),
   generalStaff: z
     .looseObject({
-      hosts: z.string().optional(),
-      recorders: z.string().optional(),
-      stageControl: z.string().optional(),
+      hosts: text(200).optional(),
+      recorders: text(200).optional(),
+      stageControl: text(200).optional(),
     })
     .optional(),
-  commandSlots: z.array(commandSlotSchema).optional(),
+  commandSlots: list(commandSlotSchema, 200).optional(),
 });
 
 export const refereeSchema = z.looseObject({
-  role: z.string().optional(),
-  name: z.string().optional(),
+  role: text(LIMITS.refereeRole).optional(),
+  name: text(LIMITS.refereeName).optional(),
 });
 
 export const attachmentSchema = z.looseObject({
-  name: z.string().optional(),
-  type: z.string().optional(),
-  dataUrl: z.string().optional(),
+  name: text(200).optional(),
+  type: text(40).optional(),
+  dataUrl: z
+    .string()
+    .max(LIMITS.attachmentDataUrl, { message: '附件太大（PDF 請小於 1.3MB，或轉成圖片）' })
+    .refine((u) => u === '' || u.startsWith('data:'), { message: '附件格式不對' })
+    .optional(),
 });
 
-export const eventSchema = z.looseObject({
-  id,
-  dateId: z.string().optional(),
-  venueIds: z.array(z.string()).optional(),
-  startMin: num.optional(),
-  endMin: num.optional(),
-  checkInOffsetMin: num.optional(),
-  checkInPlace: z.string().max(CHECK_IN_PLACE_MAX).optional(),
-  checkInMarker: mapMarkerSchema.optional(),
-  linkPrev: z.boolean().optional(),
-  title: z.string().optional(),
-  color: z.string().optional(),
-  referees: z.array(refereeSchema).optional(),
-  volunteerCount: num.optional(),
-  volunteerTask: z.string().optional(),
-  studentCount: num.optional(),
-  studentTask: z.string().optional(),
-  equipment: z.array(z.string()).optional(),
-  laneNote: z.string().optional(),
-  attachments: z.array(attachmentSchema).optional(),
-  actualStartMin: num.nullable().optional(),
-  actualEndMin: num.nullable().optional(),
-});
+export const eventSchema = z
+  .looseObject({
+    id,
+    dateId: z.string().max(64).optional(),
+    venueIds: list(z.string().max(64), 50).optional(),
+    startMin: minuteOfDay.optional(),
+    endMin: minuteOfDay.optional(),
+    checkInOffsetMin: num.min(0, { message: '檢錄提早不能是負數' }).max(240, { message: '檢錄提早最多 240 分鐘' }).optional(),
+    checkInPlace: z.string().max(CHECK_IN_PLACE_MAX).optional(),
+    checkInMarker: mapMarkerSchema.optional(),
+    linkPrev: z.boolean().optional(),
+    title: text(LIMITS.title).optional(),
+    color: text(40).optional(),
+    referees: list(refereeSchema, LIMITS.referees).optional(),
+    volunteerCount: num.min(0).max(999).optional(),
+    volunteerTask: text(200).optional(),
+    studentCount: num.min(0).max(999).optional(),
+    studentTask: text(200).optional(),
+    equipment: list(text(LIMITS.equipmentItem), LIMITS.equipment).optional(),
+    laneNote: text(LIMITS.note).optional(),
+    attachments: list(attachmentSchema, LIMITS.attachments).optional(),
+    actualStartMin: minuteOfDay.nullable().optional(),
+    actualEndMin: minuteOfDay.nullable().optional(),
+    audienceIds: list(z.string().max(64), 30).optional(),
+  })
+  .superRefine((ev, ctx) => {
+    if (typeof ev.startMin === 'number' && typeof ev.endMin === 'number' && ev.endMin < ev.startMin) {
+      ctx.addIssue({ code: 'custom', path: ['endMin'], message: '結束時間早於開始時間' });
+    }
+  });
 
 /** 檢查同一類資料內 id 不重複（否則 D1 主鍵衝突、整次儲存失敗） */
 function uniqueIds<T extends { id: string }>(label: string) {
@@ -106,8 +140,17 @@ const announcementSchema = z.looseObject({
   createdAt: z.number(),
 });
 
+/** 積木清單（裁判職務、常用器材）：每個最多 max 字，最多 100 個 */
+const blockList = (max: number) => list(z.string().max(max, { message: `每個最多 ${max} 個字` }), 100);
+
 export const projectSettingsSchema = z.looseObject({
   contact: z.string().max(200).optional(),
+  /** 受眾積木（見 shared/blocks.ts） */
+  audiences: list(z.looseObject({ id: z.string().min(1).max(64), label: text(40) }), 50).optional(),
+  refereeRoles: blockList(LIMITS.refereeRole).optional(),
+  equipmentPresets: blockList(LIMITS.equipmentItem).optional(),
+  /** 顯示設定（見 shared/visibility.ts）：身分 → 欄位 → 是否顯示 */
+  visibility: z.record(z.string().max(20), z.record(z.string().max(40), z.boolean())).optional(),
   /** 器材的位置積木（見 shared/equipment.ts）：名稱不能有全形冒號（冒號用來分開位置和器材） */
   equipmentLocations: z
     .array(z.string().min(1).max(40).refine((s) => !s.includes('：'), { message: '位置名稱不能有「：」' }))
@@ -177,18 +220,81 @@ export const projectSettingsSchema = z.looseObject({
 export const projectDataSchema = z
   .looseObject({
     settings: projectSettingsSchema.optional(),
-    venues: z.array(venueSchema).default([]).superRefine(uniqueIds('venues')),
-    dates: z.array(daySchema).default([]).superRefine(uniqueIds('dates')),
-    events: z.array(eventSchema).superRefine(uniqueIds('events')),
+    venues: list(venueSchema, LIMITS.venues).default([]).superRefine(uniqueIds('venues')),
+    dates: list(daySchema, LIMITS.dates).default([]).superRefine(uniqueIds('dates')),
+    events: list(eventSchema, LIMITS.events).superRefine(uniqueIds('events')),
   })
   .superRefine((data, ctx) => {
     const slots = data.dates.flatMap((d) => d.commandSlots ?? []);
     uniqueIds<{ id: string }>('commandSlots')(slots, ctx);
+    // 賽程指到不存在的比賽日或場地：存了也不會出現在畫面上，等於資料不見
+    const dateIds = new Set(data.dates.map((d) => d.id));
+    const venueIds = new Set(data.venues.map((v) => v.id));
+    data.events.forEach((ev, i) => {
+      if (ev.dateId && !dateIds.has(ev.dateId)) {
+        ctx.addIssue({ code: 'custom', path: ['events', i, 'dateId'], message: '比賽日不存在（可能已被刪除）' });
+      }
+      (ev.venueIds ?? []).forEach((v, j) => {
+        if (!venueIds.has(v)) {
+          ctx.addIssue({ code: 'custom', path: ['events', i, 'venueIds', j], message: '場地不存在（可能已被刪除）' });
+        }
+      });
+    });
   });
 
 export type ProjectDataInput = z.input<typeof projectDataSchema>;
 
-/** 把 Zod 錯誤轉成一行中文訊息 */
-export function describeIssues(error: z.ZodError): string {
-  return error.issues.map((i) => (i.path.length ? `${i.path.join('.')}：${i.message}` : i.message)).join('；');
+const FIELD_LABELS: Record<string, string> = {
+  id: '編號',
+  title: '名稱',
+  startMin: '開始時間',
+  endMin: '結束時間',
+  actualStartMin: '實際開始時間',
+  actualEndMin: '實際結束時間',
+  checkInOffsetMin: '檢錄提早',
+  checkInPlace: '檢錄地點',
+  dateId: '比賽日',
+  venueIds: '場地',
+  referees: '裁判',
+  role: '職務',
+  name: '名稱',
+  equipment: '器材',
+  laneNote: '道次備註',
+  attachments: '附件',
+  dataUrl: '檔案',
+  label: '名稱',
+  category: '分類',
+  commandSlots: '司令台時段',
+  staff: '人員',
+  content: '內容',
+};
+const LIST_LABELS: Record<string, string> = { events: '賽程', venues: '場地', dates: '比賽日' };
+const MAX_DESCRIBED = 5;
+
+/** 錯誤位置的中文說法：events.3.endMin → 第 4 個賽程「60M」的結束時間 */
+function describePath(path: PropertyKey[], data: unknown): string {
+  if (!path.length) return '';
+  const [head, index, ...rest] = path;
+  const listLabel = typeof head === 'string' ? LIST_LABELS[head] : undefined;
+  if (!listLabel) return path.map(String).join('.');
+  if (typeof index !== 'number') return listLabel;
+  const items = (data as Record<string, unknown> | null | undefined)?.[head as string];
+  const item = (Array.isArray(items) ? items[index] : undefined) as { title?: unknown; name?: unknown; label?: unknown } | undefined;
+  const nameOf = item?.title ?? item?.name ?? item?.label;
+  const who = `第 ${index + 1} 個${listLabel}${typeof nameOf === 'string' && nameOf.trim() ? `「${nameOf.trim()}」` : ''}`;
+  const field = rest
+    .filter((p): p is string => typeof p === 'string')
+    .map((p) => FIELD_LABELS[p] ?? p)
+    .join('的');
+  return field ? `${who}的${field}` : who;
+}
+
+/** 把 Zod 錯誤轉成一行中文訊息；有傳原始資料時寫出是哪一項（例如「第 4 個賽程「60M」的結束時間：結束時間早於開始時間」） */
+export function describeIssues(error: z.ZodError, data?: unknown): string {
+  const parts = error.issues.slice(0, MAX_DESCRIBED).map((i) => {
+    const where = describePath(i.path, data);
+    return where ? `${where}：${i.message}` : i.message;
+  });
+  if (error.issues.length > MAX_DESCRIBED) parts.push(`另外還有 ${error.issues.length - MAX_DESCRIBED} 個問題`);
+  return parts.join('；');
 }

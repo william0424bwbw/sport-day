@@ -99,14 +99,6 @@
       "studentTask": "拉皮尺",
       "equipment": ["立定跳遠墊 x8組"],
       "laneNote": "分 4 站同時測驗"
-    },
-    {
-      "id": "ev-4",
-      "dateId": "deleted-day",
-      "venueIds": ["Z"],
-      "startMin": 700,
-      "endMin": 730.5,
-      "title": "指向不存在的比賽日與場地"
     }
   ]
 }

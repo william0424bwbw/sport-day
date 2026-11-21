@@ -141,7 +141,7 @@ export function parseBackupJson(text: string): ImportResult {
     return { ok: false, error: '檔案缺少比賽日（dates）或賽程（events）' };
   }
   const parsed = projectDataSchema.safeParse(raw);
-  if (!parsed.success) return { ok: false, error: describeIssues(parsed.error) };
+  if (!parsed.success) return { ok: false, error: describeIssues(parsed.error, raw) };
   return { ok: true, data: parsed.data as unknown as ProjectData };
 }
 

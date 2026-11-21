@@ -27,6 +27,18 @@ export async function runApiTests({ base, token, snapshotFile }) {
   t.check('events 不是陣列 → 400', (await put('t-bad', { events: {} })).status === 400);
   const dup = await put('t-bad', { events: [{ id: 'x' }, { id: 'x' }] });
   t.check('events id 重複 → 400', dup.status === 400, (await dup.json()).message);
+  // 寫入規則（src/shared/schema.ts）：時間範圍、參照、長度；錯誤訊息寫出是哪一項
+  const withEvent = (patch) => ({ ...fixture, events: [...fixture.events, { id: 'ev-bad', dateId: 'd1', venueIds: ['A'], startMin: 600, endMin: 630, title: '壞資料', ...patch }] });
+  const badTime = await put('t-bad', withEvent({ endMin: 590 }));
+  const badTimeMsg = (await badTime.json()).message;
+  t.check('結束早於開始 → 400，訊息寫出賽程名稱', badTime.status === 400 && badTimeMsg.includes('「壞資料」的結束時間') && badTimeMsg.includes('結束時間早於開始時間'), badTimeMsg);
+  t.check('時間超過 24:00 → 400', (await put('t-bad', withEvent({ endMin: 2000 }))).status === 400);
+  const badRef = await put('t-bad', withEvent({ dateId: 'deleted-day', venueIds: ['Z'] }));
+  const badRefMsg = (await badRef.json()).message;
+  t.check('指到不存在的比賽日、場地 → 400', badRef.status === 400 && badRefMsg.includes('比賽日不存在') && badRefMsg.includes('場地不存在'), badRefMsg);
+  t.check('標題太長 → 400', (await put('t-bad', withEvent({ title: '長'.repeat(81) }))).status === 400);
+  t.check('附件不是 data URL → 400', (await put('t-bad', withEvent({ attachments: [{ name: 'a', type: 'image', dataUrl: 'https://x' }] }))).status === 400);
+  t.check('t-bad 被擋下時沒有寫入任何資料', (await get('t-bad')) === null);
   t.check('不合法的專案代碼 → 404', (await api('/api/projects/bad%20id')).status === 404);
   t.check('不存在的專案 → null', (await get('t-not-exist')) === null);
 
@@ -45,6 +57,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
   edited.events = [edited.events[2], edited.events[0]];      // 刪掉兩筆並調換順序
   edited.events[1].referees = [{ role: '新職稱', name: '新老師' }];
   edited.venues = edited.venues.slice(0, 1);
+  for (const ev of edited.events) ev.venueIds = [edited.venues[0].id]; // 刪掉的場地不能再被賽程指到（寫入規則）
   edited.dates[1].commandSlots = [];
   await put('t-fixture', edited);
   const back2 = await get('t-fixture');
@@ -88,6 +101,8 @@ export async function runApiTests({ base, token, snapshotFile }) {
   // ---- 只寫有變動的部分：帶 X-Base-Version 存檔時，每一種修改讀回來都要和送出的完全相同 ----
   {
     let cur = structuredClone(fixture);
+    // 下面的步驟要 4 筆賽程；第 4 筆的分鐘有小數（舊資料曾經出現過）
+    cur.events.push({ id: 'ev-4', dateId: 'd1', venueIds: ['A'], startMin: 700, endMin: 730.5, title: '第四筆' });
     let ver = (await (await putV('t-diff', cur, 'none')).json()).updatedAt;
     const steps = [
       ['改一個賽程的標題', (p) => { p.events[1].title = '只改這筆'; }],
@@ -100,7 +115,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
       ['刪掉一筆、新增一筆', (p) => { p.events.splice(1, 1); p.events.push({ id: 'ev-new', dateId: 'd1', venueIds: ['A', 'B'], startMin: 600, endMin: 630, title: '新的' }); }],
       ['刪掉後再加回同一個 id', (p) => { p.events.push({ id: 'ev-1', dateId: 'd2', venueIds: ['S'], startMin: 700, endMin: 720, title: '加回來' }); p.events = p.events.filter((e, i, a) => a.findIndex((x) => x.id === e.id) === i); }],
       ['改場地', (p) => { p.venues[1].name = '新場地名'; p.venues[1].mapMarker = { mapId: 'm1', x: 0.2, y: 0.3, r: 0.05 }; }],
-      ['刪場地、場地換順序', (p) => { p.venues = [p.venues[2], p.venues[0]]; }],
+      ['刪場地、場地換順序', (p) => { const gone = p.venues[1].id; p.venues = [p.venues[2], p.venues[0]]; for (const e of p.events) e.venueIds = (e.venueIds || []).map((v) => (v === gone ? p.venues[1].id : v)); }],
       ['改司令台', (p) => { p.dates[1].commandSlots = [p.dates[1].commandSlots[1]]; p.dates[0].commandSlots = [{ id: 'slot-x', type: 'speech', startMin: 480, endMin: 490, content: '新增' }]; }],
       ['改比賽日與工作人員', (p) => { p.dates[2].label = '改名'; p.dates[2].generalStaff = { hosts: '主持人' }; }],
       ['只改設定', (p) => { p.settings = { contact: '聯絡人', meetName: '測試' }; }],

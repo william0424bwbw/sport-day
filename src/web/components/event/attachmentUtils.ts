@@ -5,8 +5,8 @@ import type { Attachment } from '@shared/types';
 export const IMAGE_MAX_DIM = 1280;
 /** JPEG 品質（與舊版相同） */
 export const JPEG_QUALITY = 0.78;
-/** PDF 大小上限（與舊版相同） */
-export const PDF_MAX_BYTES = 1.8 * 1024 * 1024;
+/** PDF 大小上限：轉成 data URL 會變大約 4/3 倍，要小於 D1 一個欄位的 2MB（見 shared/schema.ts 的 LIMITS.attachmentDataUrl） */
+export const PDF_MAX_BYTES = 1.3 * 1024 * 1024;
 
 /** 等比例縮小到長邊不超過 maxDim（不放大） */
 export function fitWithin(width: number, height: number, maxDim = IMAGE_MAX_DIM): { width: number; height: number } {
@@ -78,7 +78,7 @@ export async function fileToAttachment(file: File): Promise<ReadResult> {
   try {
     if (kind === 'pdf') {
       if (file.size > PDF_MAX_BYTES) {
-        return { ok: false, error: `PDF 檔案超過 1.8MB，建議轉為圖片或壓縮後上傳：${file.name}` };
+        return { ok: false, error: `PDF 檔案超過 1.3MB，建議轉為圖片或壓縮後上傳：${file.name}` };
       }
       return { ok: true, attachment: { name: file.name, type: 'pdf', dataUrl: await readAsDataUrl(file) } };
     }

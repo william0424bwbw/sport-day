@@ -39,7 +39,7 @@ test('細流表：預覽、範圍切換、匯出 CSV、列印只印細流表', a
   await expect(rundown.getByTestId('rundown-day')).toHaveCount(1);
   await rundown.getByRole('button', { name: '全部日期' }).click();
   await expect(rundown.getByTestId('rundown-day')).toHaveCount(3);
-  await expect(rundown.getByTestId('rundown-row')).toHaveCount(3); // ev-4 指向不存在的比賽日，不列出
+  await expect(rundown.getByTestId('rundown-row')).toHaveCount(3);
   await expect(rundown).toContainText('100M + 60M 徑賽決賽');
 
   const [download] = await Promise.all([page.waitForEvent('download'), rundown.getByRole('button', { name: /匯出 Excel/ }).click()]);
