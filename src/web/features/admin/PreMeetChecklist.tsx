@@ -1,10 +1,11 @@
 // 後台首頁（班級）最上方的「賽前檢查清單」：自動檢查還有哪些事沒做好，每一項可以點過去處理。
-// 檢查邏輯在 checklist.ts（純函式）；這裡負責讀名單、抽籤、成績、紀錄組密碼狀態、版本紀錄。
+// 檢查邏輯在 checklist.ts（純函式）；這裡負責讀名單、抽籤、成績、紀錄組密碼狀態、版本紀錄、雲端資料檢查。
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Loader2, MinusCircle, RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { isPracticeId } from '@shared/practice';
-import { fetchSnapshots, getRecordPasswordMeta } from '../../services/api';
+import type { IntegrityIssue } from '@shared/types';
+import { fetchIntegrityIssues, fetchSnapshots, getRecordPasswordMeta } from '../../services/api';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
 import { useResults } from '../../stores/results';
@@ -28,10 +29,20 @@ export function PreMeetChecklist() {
   const units = useResults((s) => s.units);
   const [passwordSet, setPasswordSet] = useState<boolean | null>(null);
   const [snapshots, setSnapshots] = useState<SnapshotLike[] | null>(null);
+  const [integrityIssues, setIntegrityIssues] = useState<IntegrityIssue[] | null>(null);
   const [showDone, setShowDone] = useState(false);
   const [busy, setBusy] = useState(false);
+  const cloudVersion = useSession((s) => s.sync.updatedAt);
 
-  /** 讀檢查需要的資料（名單、抽籤、成績用共用的 store；密碼狀態、版本紀錄另外讀） */
+  /** 雲端資料檢查（賽程指到已刪除的比賽日、場地）；讀不到（離線）時顯示「讀取中」，不當成有問題 */
+  const loadIntegrity = useCallback(async () => {
+    if (!token) return;
+    await fetchIntegrityIssues(projectId, token)
+      .then(setIntegrityIssues)
+      .catch(() => setIntegrityIssues(null));
+  }, [token, projectId]);
+
+  /** 讀檢查需要的資料（名單、抽籤、成績用共用的 store；密碼狀態、版本紀錄、雲端資料檢查另外讀） */
   const load = useCallback(
     async (force: boolean) => {
       if (!token) return;
@@ -50,16 +61,22 @@ export function PreMeetChecklist() {
           .then(setSnapshots)
           .catch(() => setSnapshots(null)),
       );
+      if (force) tasks.push(loadIntegrity());
       await Promise.allSettled(tasks);
       setBusy(false);
     },
-    [token, projectId],
+    [token, projectId, loadIntegrity],
   );
 
   useEffect(() => {
     // 下一個 microtask 才開始讀，避免在 effect 裡同步 setState
     void Promise.resolve().then(() => load(false));
   }, [load]);
+
+  // 雲端資料檢查：打開時讀一次，之後雲端每存一次檔（版本號變了）再讀一次，修好後會自動變成完成
+  useEffect(() => {
+    void Promise.resolve().then(loadIntegrity);
+  }, [loadIntegrity, cloudVersion]);
 
   const items = useMemo(
     () =>
@@ -75,8 +92,9 @@ export function PreMeetChecklist() {
         results: resultsLoaded ? units : null,
         recordPasswordSet: passwordSet,
         snapshots,
+        integrityIssues,
       }),
-    [projectId, venues, days, events, settings, rosterLoaded, entries, drawsLoaded, codes, resultsLoaded, units, passwordSet, snapshots],
+    [projectId, venues, days, events, settings, rosterLoaded, entries, drawsLoaded, codes, resultsLoaded, units, passwordSet, snapshots, integrityIssues],
   );
 
   if (!token) return null;

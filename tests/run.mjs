@@ -45,6 +45,16 @@ try {
   wrangler(['d1', 'execute', 'sport-day-db', '--local', '--persist-to', PERSIST, '--command',
     "INSERT INTO projects (id, updated_at) VALUES ('t-legacy', 1000); " +
     "INSERT INTO venues (project_id, id, sort_order, name) VALUES ('t-legacy', 'v-old', 0, '啟用前的場地');"]);
+  // 模擬「賽程指到已刪除的比賽日、場地」（給資料完整性檢查測試用；寫入規則擋得下，只能直接寫進資料庫）。
+  // 資料庫本身的規則（trigger）擋下時，API 測試會略過這一項
+  try {
+    wrangler(['d1', 'execute', 'sport-day-db', '--local', '--persist-to', PERSIST, '--command',
+      "INSERT INTO projects (id, updated_at) VALUES ('t-integrity', 1000); " +
+      "INSERT INTO events (project_id, id, sort_order, day_id, title) VALUES ('t-integrity', 'ev-x', 0, 'gone-day', '壞掉的賽程'); " +
+      "INSERT INTO event_venues (project_id, event_id, sort_order, venue_id) VALUES ('t-integrity', 'ev-x', 0, 'gone-venue');"]);
+  } catch {
+    console.log('  （資料庫規則擋下了壞資料，略過資料完整性檢查的壞資料測試）');
+  }
 
   console.log('▶ 啟動 wrangler dev');
   dev = spawn(process.execPath, [wranglerBin, 'dev', '--port', String(PORT), '--persist-to', PERSIST,

@@ -3,7 +3,7 @@
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import type { FinalLane } from '@shared/finalAdvance';
 import type { RosterEntry } from '@shared/roster';
-import type { ProjectData, ProjectResponse } from '@shared/types';
+import type { IntegrityIssue, ProjectData, ProjectResponse } from '@shared/types';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
 
 /** API 回應錯誤（status 0 = 網路錯誤、連不上） */
@@ -174,6 +174,13 @@ export function authHeaders(auth?: Auth): Record<string, string> {
 export async function fetchSnapshots(id: string, token: string): Promise<SnapshotMeta[]> {
   const res = await request<{ snapshots: SnapshotMeta[] }>(`${projectPath(id)}/snapshots`, { headers: authHeader(token) });
   return Array.isArray(res?.snapshots) ? res.snapshots : [];
+}
+
+/** 資料庫檢查出的問題（賽程指到已刪除的比賽日、場地；管理者）；正常是空陣列 */
+export async function fetchIntegrityIssues(id: string, token: string): Promise<IntegrityIssue[]> {
+  const res = await request<{ issues: IntegrityIssue[] }>(`${projectPath(id)}/integrity`, { headers: authHeader(token) });
+  if (!Array.isArray(res?.issues)) throw new ApiError(200, '雲端回應格式錯誤');
+  return res.issues;
 }
 
 /** 替版本取名（name = null 取消命名） */

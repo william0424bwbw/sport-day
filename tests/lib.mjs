@@ -1,4 +1,4 @@
-// 測試共用工具（不需額外套件）
+// 測試共用工具（不需額外套件；檢查寫入規則時借用專案裡已有的 esbuild）
 
 export const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
@@ -118,4 +118,34 @@ export function openSocket(url, { timeout = 5000 } = {}) {
       });
     });
   });
+}
+
+// 寫入規則（src/shared/schema.ts 的 projectDataSchema）：用來檢查「讀回來的資料」也符合寫入規則。
+// 測試是 .mjs，不能直接 import TypeScript：和 scripts/check-schema.sh 一樣用 esbuild 打包成一個暫存檔再載入。
+export async function loadWriteSchema() {
+  const { build } = await import('esbuild');
+  const { mkdtempSync, rmSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { pathToFileURL, fileURLToPath } = await import('node:url');
+  const dir = mkdtempSync(join(tmpdir(), 'sport-day-schema-'));
+  const outfile = join(dir, 'schema.mjs');
+  try {
+    await build({
+      entryPoints: [fileURLToPath(new URL('../src/shared/schema.ts', import.meta.url))],
+      bundle: true,
+      platform: 'node',
+      format: 'esm',
+      outfile,
+      logLevel: 'warning',
+    });
+    const { projectDataSchema, describeIssues } = await import(pathToFileURL(outfile).href);
+    // 回傳 '' = 符合；否則是哪裡不合的中文說明
+    return (data) => {
+      const r = projectDataSchema.safeParse(data);
+      return r.success ? '' : describeIssues(r.error, data);
+    };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
