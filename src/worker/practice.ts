@@ -2,8 +2,10 @@
 // 只會「讀」正式專案；所有寫入、刪除都限定在練習場的 project_id。沒有反方向（練習場 → 正式）的功能。
 //
 // 複製：賽程（場地、日期、賽程、司令台、設定）、選手名單、抽籤結果、校園地圖、場地／賽程地圖、紀錄組密碼
-// 不複製：成績、成績照片、成績修改紀錄、清除成績的封存、名單匯入紀錄、抽籤儲存紀錄、版本紀錄、賽前準備的待辦（組別密碼跟著 project_secrets 複製）
+// 不複製：成績、成績照片、成績修改紀錄、清除成績的封存、名單匯入紀錄、抽籤儲存紀錄、版本紀錄、賽前準備的待辦（組別密碼跟著 project_secrets 複製）、
+// 獎狀名單連結（練習場要用的話另外產生；代碼的雜湊含專案代碼，複製過去也不能用）
 // 圖片在資料庫內用 INSERT … SELECT 複製（不經過 Worker 記憶體）。
+import { AWARD_LINK_SECRET } from './awardLink.ts';
 import { projectWriteStatements, pruneStatements, readProject, readVersion, snapshotStatements } from './db.ts';
 
 /** 練習場要整個清掉的資料表（賽程本身的表由 projectWriteStatements 清掉再寫入） */
@@ -61,7 +63,8 @@ export async function copyToPractice(db: D1Database, officialId: string, practic
   const copyKeys = Object.keys(COPY_TABLES) as (keyof typeof COPY_TABLES)[];
   const copy = copyKeys.map((k) => {
     const [table, cols] = COPY_TABLES[k];
-    return db.prepare(`INSERT INTO ${table} (project_id, ${cols}) SELECT ?1, ${cols} FROM ${table} WHERE project_id = ?2`)
+    const skip = k === 'secrets' ? ` AND name <> '${AWARD_LINK_SECRET}'` : '';
+    return db.prepare(`INSERT INTO ${table} (project_id, ${cols}) SELECT ?1, ${cols} FROM ${table} WHERE project_id = ?2${skip}`)
       .bind(practiceId, officialId);
   });
   // 練習場的版本紀錄也記一筆（之後在練習場改錯可以還原到剛複製好的狀態）

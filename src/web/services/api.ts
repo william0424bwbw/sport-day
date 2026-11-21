@@ -1,5 +1,6 @@
 // API client：與網頁同網域的 /api/...（Worker 提供）
 
+import { AWARD_TOKEN_HEADER, type AwardListData } from '@shared/awardList';
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import type { FinalLane } from '@shared/finalAdvance';
 import type { RosterEntry } from '@shared/roster';
@@ -459,6 +460,33 @@ export async function setRecordPassword(id: string, password: string | null, tok
     headers: { 'Content-Type': 'application/json', ...authHeader(token) },
     body: JSON.stringify({ password }),
   });
+}
+
+// ---- 獎狀名單連結（給印獎狀的老師；產生、換新、停用限管理者） ----
+
+export interface AwardLinkMeta {
+  enabled: boolean;
+  updatedAt: number | null;
+}
+
+/** 獎狀名單連結的狀態（管理者；不含連結代碼） */
+export function getAwardLinkMeta(id: string, token: string): Promise<AwardLinkMeta> {
+  return request(`${projectPath(id)}/award-link`, { headers: authHeader(token) });
+}
+
+/** 產生或換一個獎狀名單連結（舊連結馬上失效）；連結代碼只有這次拿得到 */
+export function createAwardLink(id: string, token: string): Promise<AwardLinkMeta & { token: string }> {
+  return request(`${projectPath(id)}/award-link`, { method: 'POST', headers: authHeader(token) });
+}
+
+/** 停用獎狀名單連結 */
+export function disableAwardLink(id: string, token: string): Promise<AwardLinkMeta> {
+  return request(`${projectPath(id)}/award-link`, { method: 'DELETE', headers: authHeader(token) });
+}
+
+/** 讀獎狀名單（印獎狀的老師打開連結時；連結代碼放標頭） */
+export function fetchAwardList(id: string, awardToken: string): Promise<AwardListData> {
+  return request(`${projectPath(id)}/award-list`, { headers: { [AWARD_TOKEN_HEADER]: awardToken } });
 }
 
 /** 檢查紀錄組密碼；對 → true，錯 → false（連不上等其他錯誤照樣丟出） */
