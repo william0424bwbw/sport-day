@@ -14,7 +14,9 @@
 
 ```sql
 result_units  (project_id, unit_id, status 'draft'|'published', rule_id TEXT NULL, qualify_n INTEGER NULL,
-               rows TEXT JSON, updated_at, updated_by 'record'|'admin', published_at NULL, PK(project_id, unit_id))
+               rows TEXT JSON, updated_at, updated_by 'record'|'admin', published_at NULL,
+               lanes_published_at NULL,   -- 0013：決賽道次公布的時間（見「決賽抽籤與公布道次」）
+               PK(project_id, unit_id))
 result_log    (id AUTOINCREMENT, project_id, unit_id, at, by, previous TEXT JSON)   -- 每次寫入前的舊內容，不讓資料無聲消失
 result_photos (project_id, id TEXT, unit_id, mime, data BLOB, size, created_at, PK(project_id, id))
 project_secrets (project_id, name, value, updated_at, PK(project_id, name))       -- 紀錄組密碼的雜湊（不放 settings，settings 所有人都讀得到）
@@ -43,14 +45,15 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 | GET | `/api/projects/:id/record-password` | 管理者 | `{ set: boolean, updatedAt: number \| null }` |
 | PUT | `/api/projects/:id/record-password` | 管理者 | `{ password: string(4–64) \| null }`，null = 停用 |
 | GET | `/api/projects/:id/record-check` | — | 帶 `X-Record-Password`，對 → 200 `{ ok: true }`，錯 → 401 |
-| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[], finalLanes }`；一般人只拿到 published；紀錄組、管理者拿到全部。`finalLanes`（所有人）：預賽已公布、決賽還是草稿的決賽組道 `{ [決賽單位]: { key, heat, lane }[] }`，只有 key、組、道（年級賽程的「本班晉級決賽」用，shared/finalAdvance.ts） |
+| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[], finalLanes }`；一般人只拿到 published；紀錄組、管理者拿到全部。`finalLanes`（所有人都一樣）：預賽已公布、決賽還是草稿、**管理者按了「公布決賽道次」**的決賽組道 `{ [決賽單位]: { key, heat, lane }[] }`，只有 key、組、道（年級賽程的「本班晉級決賽」用，shared/finalAdvance.ts） |
 | PUT | `/api/projects/:id/results/:unitId` | 紀錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；標頭 `X-Base-Version`（見下面「存檔版本檢查」）；版本不同 → 409 `{ error: 'conflict', unit: ResultUnit \| null }`（不寫入）；已公布且不是管理者 → 403 `published`；版本格式不對 → 400 |
 | POST | `/api/projects/:id/results/:unitId/publish` | 管理者 | `{ published: boolean }` |
+| POST | `/api/projects/:id/results/:unitId/lanes` | 管理者 | 公布／取消公布決賽道次 `{ published: boolean }` → `{ unit }`；不是決賽 → 400 `not_final`；還沒有這個單位 → 404 |
 | POST | `/api/projects/:id/results/:unitId/photos` | 紀錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id, unitUpdatedAt }`（還沒有這個單位時會建立空的單位；unitUpdatedAt 是它的版本，存成績時帶這個） |
 | GET | `/api/projects/:id/photos/:photoId` | 公布後所有人；之前紀錄組／管理者 | 圖片 |
 | DELETE | `/api/projects/:id/photos/:photoId` | 紀錄組（未公布）／管理者 | |
 
-`ResultUnit`：`{ id, status, ruleId, qualifyN, rows, photos: { id, size, createdAt }[], updatedAt, updatedBy, publishedAt }`
+`ResultUnit`：`{ id, status, ruleId, qualifyN, rows, photos: { id, size, createdAt }[], updatedAt, updatedBy, publishedAt, lanesPublishedAt }`
 
 ### 存檔版本檢查（N3，worker/results.ts 的 writeUnit）
 
@@ -77,6 +80,25 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 - `updateFinalRoster`：保留原本的列（已排組道、已輸入成績都不動），移除 `removable`，新晉級者加在最後（組道空白）；`keptWithResults` 不刪，表格標「不再晉級」由管理者決定。
 - 決賽編輯畫面不一致時顯示紅色提醒與「更新決賽名單（保留已排道次與已輸入成績）」按鈕（更新後要再按「儲存」）。
 - 成績記錄表列印（單一項目、整個年級、競賽表格匯出）前用 `staleFinalNotice` 顯示提醒。
+
+### 決賽抽籤與公布道次（migration 0013、shared/finalDraw.ts）
+
+流程：星期五預賽跑完 → 紀錄組登錄成績 → 管理者公布預賽 → 組長（管理者）在決賽的成績登錄畫面按「決賽抽籤」→ 確認後按「公布決賽道次」→ 導師才看到組道。
+
+- 決賽編輯畫面（UnitEditor，管理者、有預賽的徑賽決賽）有「決賽道次」區塊（`final-lanes-panel`）：
+  - **決賽抽籤**／**重抽**（`final-draw`）：`drawFinalLanes` 把決賽名單洗亂後分組、分道，和抽籤分組的「電腦抽」共用 `heatLaneSlots`（每組道數 = 設定的 `drawLanes`；人數超過就分多組、平均分、前面的組多一人；只有一組時不寫組）。只改畫面（還沒儲存），可重抽，也可以在表格的「組-道」直接改。
+  - 不能抽（`finalDrawBlocked`）：決賽成績已公布、已經有任何決賽成績或狀態（避免打亂比完的紀錄；要改道次直接改表格）、還沒有決賽名單。預賽改過、名單不一致時先換成目前的晉級者再抽；預賽最後名額同分還沒決定時先提醒。
+  - **公布決賽道次**（`final-lanes-publish`）：先檢查沒有道次、同組同道（`finalLaneIssues`，有的話提醒），還沒儲存就先儲存，再 `POST /lanes { published: true }`。
+  - **取消公布道次**（`final-lanes-unpublish`）：導師改回看不到組道；排好的道次留著。
+- **抽籤展示（投影用）**：`/admin/draw-show?unit=<決賽單位>`（features/results/FinalDrawShow.tsx；決賽編輯畫面的「抽籤展示（投影用）」進入，限管理者）。深色舞台、大字（最小 24px），全校老師集會投影或螢幕錄影用：
+  - 「開始抽籤」→ 結果先用 `finalDrawShow`（= `drawFinalLanes`，可注入亂數）決定好並**馬上存成草稿道次**，動畫只是呈現；依名單順序（預賽名次）一位一位揭曉：數字滾動約 1.2 秒停在抽到的組道、跑道格亮起。「下一位」手動、「自動播放」、「全部揭曉」。最後顯示完整決賽道次表。
+  - 「重抽」要確認；「公布決賽道次」／「取消公布道次」同上。道次已公布時開始抽籤會先取消公布。
+  - 姓名一律遮名（`maskName`），班級完整；接力寫「代表隊」。「全螢幕」用 requestFullscreen（不支援就忽略）。prefers-reduced-motion 時不滾動，改成淡入。
+- 公開規則（`publicFinalLanes`）：決賽草稿的組道只有在「預賽已公布」**而且**「道次已公布（`lanes_published_at` 不是 NULL）」時才放進 `finalLanes`。之前導師只看到晉級名單（由已公布的預賽算出），道次待抽籤。決賽成績公布後整個單位公開，道次一起公開。
+- 道次已公布後再改道次並儲存，導師看到的會跟著更新（推送不標 draft）；道次還沒公布時的儲存只通知紀錄組、管理者。
+- 公布／取消公布道次：只改這個單位的 `lanes_published_at`（成績、`updatedAt` 不變，不會讓別人存檔衝突），舊內容存進 result_log。D1 寫入約 3 列（result_units 1 列 + result_log 1 列與索引）；已經是這個狀態就不寫入。預賽已公布時推送一般人也要更新。
+- 檢錄名單、成績記錄表等列印用完整的單位（管理者、紀錄組讀得到草稿），不受公開規則影響。
+- 清除全部成績的封存（result_clear_units）也有這個欄位；備份還原（scripts/lib/import-competition.mjs）會照備份把道次公布狀態改回來。
 
 ## 計算（shared/results.ts，純函式）
 

@@ -1,8 +1,9 @@
 // 一個項目（例：六男 60M 預賽）的成績輸入：照紙本一格一格打成績 → 自動排名、預賽晉級 → 拍照上傳蓋章成績單 → 儲存。
 // Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。已公布的項目紀錄組只能看（管理者可以改）。
 // 「列印成績記錄表」印這個項目的紙本（現場手寫＋蓋章用）。
-import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, Lock, Printer, RefreshCw, Save, Trash2, Users } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, EyeOff, Lock, Megaphone, Presentation, Printer, RefreshCw, Save, Shuffle, Trash2, Users } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
 import {
   finalRosterDiff,
   heatIdOf,
@@ -16,10 +17,12 @@ import {
   updateFinalRoster,
   type UnitDef,
 } from '@shared/results';
-import { STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
-import { formatDrawCode, parseDrawCode } from '@shared/draw';
+import { DEFAULT_QUALIFY_N, STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
+import { formatDrawCode, lanesOf, parseDrawCode } from '@shared/draw';
+import { drawFinalLanes, finalDrawBlocked, finalLaneIssues } from '@shared/finalDraw';
 import { ApiError, ResultConflictError, type Auth } from '../../services/api';
 import { useDraws } from '../../stores/draws';
+import { useProject } from '../../stores/project';
 import { useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
 import { useSession } from '../../stores/session';
@@ -82,6 +85,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   // 畫面上的內容：換項目、讀到雲端內容（含儲存後）時換成雲端的內容
   //   baseVersion = 這份內容是依哪個雲端版本開始改的（存檔時帶給伺服器，別人剛存過會回 409）
   //   edited = 使用者動過（動過才存草稿）；differ = 合併時兩邊都有、不同的列（標黃色）
+  //   drawn = 剛按了「決賽抽籤」、還沒儲存（顯示抽籤結果的說明）
   const projectId = useSession((s) => s.projectId);
   const token = `${def.id}-${results.version}-${drawsVersion}-${rosterLoaded}`;
   const fresh = () => ({
@@ -91,6 +95,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     baseVersion: (saved?.updatedAt ?? null) as number | null,
     edited: false,
     differ: [] as string[],
+    drawn: false,
   });
   const [state, setState] = useState(fresh);
   if (state.token !== token) setState(fresh());
@@ -175,32 +180,35 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   /** 存檔時帶的版本；雲端只有照片、還沒有成績的單位沒有內容會被蓋掉，用它目前的版本 */
   const baseFor = (v: number | null) => v ?? (saved && !saved.rows.length ? saved.updatedAt : null);
 
-  const doSave = async (saveRows: ResultRow[], saveQualifyN: number, baseVersion: number | null) => {
+  const doSave = async (saveRows: ResultRow[], saveQualifyN: number, baseVersion: number | null): Promise<boolean> => {
     setBusy(true);
     try {
       await results.save(def.id, { rows: normRows(saveRows), ...(isHeat ? { qualifyN: saveQualifyN } : {}) }, auth, baseFor(baseVersion));
       clearResultDraft(projectId, def.id);
       setConflict(null);
       toast(`已儲存 ${def.label}`, 'success');
+      return true;
     } catch (err) {
       if (err instanceof ResultConflictError) setConflict({ unit: err.unit });
       else if (err instanceof ApiError && err.status === 403) toast('已公布，要修改請找管理者', 'error');
       else toast(err instanceof Error ? err.message : '儲存失敗', 'error');
+      return false;
     } finally {
       setBusy(false);
     }
   };
 
-  const save = async () => {
+  /** 儲存；成功 = true（有看不懂的成績、使用者選不存 = false） */
+  const save = async (): Promise<boolean> => {
     if (invalid) {
       const ok = await confirmDialog({
         title: '有成績看不懂',
         message: `有 ${invalid} 格成績看不懂（${hint}），不會排名。如果紙本就是這樣寫，可以先儲存，之後再改。`,
         confirmText: '仍要儲存',
       });
-      if (!ok) return;
+      if (!ok) return false;
     }
-    await doSave(rows, qualifyN, current.baseVersion);
+    return doSave(rows, qualifyN, current.baseVersion);
   };
 
   // ---- 存檔衝突（別人剛存過）----
@@ -219,7 +227,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     const version = cloud?.updatedAt ?? null;
     results.acceptRemote(def.id, cloud);
     const nextToken = `${def.id}-${useResults.getState().version}-${drawsVersion}-${rosterLoaded}`;
-    setState({ token: nextToken, rows: merged.rows, qualifyN, baseVersion: version, edited: true, differ: merged.differ });
+    setState({ token: nextToken, rows: merged.rows, qualifyN, baseVersion: version, edited: true, differ: merged.differ, drawn: false });
     setConflict(null);
     if (merged.differ.length) {
       toast(`已合併。黃色的 ${merged.differ.length} 列兩邊不一樣，先用了你的輸入，請對照紙本確認後再按「儲存」`, 'info');
@@ -245,6 +253,91 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     if (!heatUnit) return;
     setRows((rs) => updateFinalRoster(def.item, heatUnit, rs));
     toast('已更新決賽名單（還沒儲存）：新晉級的人道次是空白，請排好道次後按「儲存」', 'info');
+  };
+
+  // ---- 決賽抽籤、公布決賽道次（管理者；有預賽的徑賽決賽）----
+  //   抽籤只改畫面上的組道（還沒儲存）→ 可重抽、可在表格改 → 「公布決賽道次」= 儲存 + 公開給導師
+  const settings = useProject((s) => s.settings);
+  const laneCount = lanesOf(settings);
+  const showFinalLanes = isAdmin && laneEditable;
+  const unitPublished = saved?.status === 'published';
+  const lanesPublished = Boolean(saved?.lanesPublishedAt);
+  const hasLanes = rows.some((r) => r.lane !== null);
+  const drawBlocked = finalDrawBlocked(saved, rows);
+  const runDraw = async () => {
+    if (drawBlocked) return;
+    const notes: string[] = [];
+    if (hasLanes && !current.drawn) notes.push('重新抽籤會換掉目前排好的組道。');
+    if (lanesPublished) notes.push('道次已經公布給導師了：抽完按「公布決賽道次」後，導師看到的道次會換成新的。');
+    const tie = heatUnit ? qualifiers(def.item, heatUnit.rows, heatUnit.qualifyN ?? DEFAULT_QUALIFY_N).tieAtCutoff : [];
+    if (tie.length) notes.push(`預賽最後一個晉級名額有 ${tie.length} 人同分還沒決定，他們不會抽到道次（決定後要再抽一次）。`);
+    if (notes.length) {
+      const ok = await confirmDialog({ title: '決賽抽籤', message: paragraphs(notes), confirmText: '抽籤' });
+      if (!ok) return;
+    }
+    // 預賽改過、決賽名單不一致：先換成目前的晉級者再抽（還沒有決賽成績，不會刪到成績）
+    const list = heatUnit && rosterDiff ? updateFinalRoster(def.item, heatUnit, rows) : rows;
+    setState((s) => ({ ...s, rows: drawFinalLanes(list, laneCount), edited: true, drawn: true }));
+    toast('已抽好決賽道次（還沒儲存，導師還看不到）', 'info');
+  };
+  const publishLanes = async () => {
+    const issues = finalLaneIssues(rows);
+    const warn: string[] = [];
+    if (issues.missing.length) warn.push(`還沒有道次：${issues.missing.map((k) => whoText(rows.find((r) => r.key === k), k)).join('、')}`);
+    if (issues.duplicate.length) warn.push(`同一組同一道：${issues.duplicate.map((k) => whoText(rows.find((r) => r.key === k), k)).join('、')}`);
+    const ok = await confirmDialog({
+      title: '公布決賽道次',
+      message: paragraphs([
+        ...warn,
+        `公布後，導師的年級賽程會顯示晉級選手的決賽組道（不會顯示成績）。${warn.length ? '確定要照現在的內容公布？' : ''}`,
+      ]),
+      confirmText: '公布決賽道次',
+    });
+    if (!ok) return;
+    // 還沒儲存（剛抽籤、改過道次、或名單還沒存過）先儲存
+    if ((dirty || !saved?.rows.length) && !(await save())) return;
+    setBusy(true);
+    try {
+      await results.publishLanes(def.id, true);
+      toast('已公布決賽道次，導師的年級賽程會顯示組道', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '公布失敗', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+  /** 抽籤展示（投影用的全螢幕頁）：還沒儲存的修改會放棄，先確認 */
+  const navigate = useNavigate();
+  const openDrawShow = async () => {
+    if (dirty) {
+      const ok = await confirmDialog({
+        title: '還沒儲存',
+        message: '畫面上的修改還沒儲存，打開抽籤展示會放棄這些修改（抽籤展示會重新抽、自動存檔）。',
+        confirmText: '放棄修改並打開',
+        danger: true,
+      });
+      if (!ok) return;
+      clearResultDraft(projectId, def.id);
+    }
+    navigate(`/admin/draw-show?unit=${encodeURIComponent(def.id)}`);
+  };
+  const unpublishLanes = async () => {
+    const ok = await confirmDialog({
+      title: '取消公布道次',
+      message: '取消後，導師的年級賽程不再顯示決賽組道（改回「道次待抽籤」）。已排好的道次會留著。',
+      confirmText: '取消公布',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await results.publishLanes(def.id, false);
+      toast('已取消公布決賽道次', 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '取消公布失敗', 'error');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -363,6 +456,90 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
         <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="unit-note">
           {base.note}
         </p>
+      )}
+      {showFinalLanes && rows.length > 0 && (
+        <section
+          className="space-y-2 rounded-xl border border-indigo-200 bg-indigo-50/60 p-3"
+          data-testid="final-lanes-panel"
+          data-lanes-published={unitPublished || lanesPublished ? 'true' : 'false'}
+          aria-label="決賽抽籤與公布道次"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-sm font-bold text-slate-800">決賽道次</h3>
+            <span
+              data-testid="final-lanes-status"
+              className={cn(
+                'rounded-full px-2 py-0.5 text-xs font-bold',
+                unitPublished || lanesPublished ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900',
+              )}
+            >
+              {unitPublished
+                ? '決賽成績已公布，道次一起公開'
+                : lanesPublished
+                  ? `已公布（${draftTimeText(saved!.lanesPublishedAt!)}），導師看得到組道`
+                  : '還沒公布，導師只看到晉級名單'}
+            </span>
+          </div>
+          {!unitPublished && (
+            <p className="text-xs leading-relaxed text-slate-600">
+              按「決賽抽籤」由電腦把晉級的人分到各組、各道（每組 {laneCount} 道，超過就分多組；道數在「抽籤分組」設定）。
+              抽完先看結果，不滿意可以重抽，或在表格的「組-道」直接修改；確定後按「公布決賽道次」，導師的年級賽程才會顯示組道。
+              {heatUnit?.status !== 'published' && ' 預賽成績也要公布，導師才看得到。'}
+            </p>
+          )}
+          {current.drawn && dirty && (
+            <p className="rounded-lg bg-white px-2.5 py-1.5 text-sm font-semibold text-indigo-900" role="status" data-testid="final-draw-result">
+              已抽好（下面表格的「組-道」），還沒儲存、導師還看不到。可以再按「重抽」，或直接改表格；確定後按「公布決賽道次」。
+            </p>
+          )}
+          {lanesPublished && !unitPublished && dirty && !current.drawn && (
+            <p className="text-sm font-semibold text-amber-800" data-testid="final-lanes-dirty">
+              道次改過還沒儲存：按「儲存」或「公布決賽道次」後，導師看到的道次才會更新。
+            </p>
+          )}
+          {drawBlocked && !unitPublished && (
+            <p className="text-xs leading-relaxed text-slate-600" data-testid="final-draw-blocked">
+              {drawBlocked}
+            </p>
+          )}
+          {!unitPublished && (
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="success"
+                icon={<Presentation className="size-4" />}
+                onClick={() => void openDrawShow()}
+                disabled={busy || drawBlocked !== null}
+                data-testid="final-draw-show"
+              >
+                抽籤展示（投影用）
+              </Button>
+              <Button
+                icon={<Shuffle className="size-4" />}
+                onClick={() => void runDraw()}
+                disabled={busy || drawBlocked !== null}
+                data-testid="final-draw"
+              >
+                {hasLanes ? '重抽' : '決賽抽籤'}
+              </Button>
+              {(!lanesPublished || dirty) && (
+                <Button
+                  variant="primary"
+                  icon={<Megaphone className="size-4" />}
+                  onClick={() => void publishLanes()}
+                  disabled={busy || !hasLanes}
+                  data-testid="final-lanes-publish"
+                >
+                  公布決賽道次
+                </Button>
+              )}
+              {lanesPublished && (
+                <Button icon={<EyeOff className="size-4" />} onClick={() => void unpublishLanes()} disabled={busy} data-testid="final-lanes-unpublish">
+                  取消公布道次
+                </Button>
+              )}
+            </div>
+          )}
+        </section>
       )}
 
       {rows.length > 0 && (
@@ -702,5 +879,16 @@ function LaneInput({ row, label, onChange }: { row: ResultRow; label: string; on
         bad ? 'border-red-400 bg-red-50 text-red-800' : 'border-slate-300 bg-white text-slate-800',
       )}
     />
+  );
+}
+
+/** 確認對話框的多段文字（一段一行） */
+function paragraphs(lines: string[]) {
+  return (
+    <div className="space-y-1.5">
+      {lines.map((line) => (
+        <p key={line}>{line}</p>
+      ))}
+    </div>
   );
 }

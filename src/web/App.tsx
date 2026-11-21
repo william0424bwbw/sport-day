@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
 import { MapViewerHost } from './components/venue/VenueMaps';
 import { AdminApp } from './features/admin/AdminApp';
+import { FinalDrawShowPage } from './features/results/FinalDrawShow';
 import { useAutoAudiences } from './hooks/useAutoAudiences';
 import { useIsDesktop } from './hooks/useIsDesktop';
 import { useVenueImagesLoader } from './hooks/useVenueImagesLoader';
@@ -40,6 +41,8 @@ export function App() {
   else if (under(pathname, '/admin'))
     page = (
       <Routes>
+        {/* 決賽抽籤展示（投影用、全螢幕；管理者）：/admin/draw-show?unit=6-60M-男-final */}
+        <Route path="/admin/draw-show" element={<FinalDrawShowPage />} />
         <Route path="/admin/:section?" element={<AdminApp />} />
         <Route path="*" element={<Navigate to={`/admin${search}`} replace />} />
       </Routes>

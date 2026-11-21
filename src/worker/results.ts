@@ -73,6 +73,7 @@ interface UnitRow {
   updated_at: number;
   updated_by: ResultWriter;
   published_at: number | null;
+  lanes_published_at: number | null;
 }
 
 interface PhotoMetaRow {
@@ -101,16 +102,18 @@ const toUnit = (r: UnitRow, photos: ResultPhoto[]): ResultUnit => ({
   updatedAt: r.updated_at,
   updatedBy: r.updated_by,
   publishedAt: r.published_at,
+  lanesPublishedAt: r.lanes_published_at ?? null,
 });
 
 /** 存進 result_log 的舊內容（不含照片） */
 const logJson = (r: UnitRow) => JSON.stringify({ ...toUnit(r, []), photos: undefined });
 
-const UNIT_COLS = 'unit_id, status, rule_id, qualify_n, "rows" AS rows, updated_at, updated_by, published_at';
+const UNIT_COLS = 'unit_id, status, rule_id, qualify_n, "rows" AS rows, updated_at, updated_by, published_at, lanes_published_at';
 
 /**
  * 全部單位；includeDrafts = false 時只有已公布的（照片也只列已公布單位的）。
- * finalLanes：預賽已公布的草稿決賽的組道（只有 key、組、道；導師的年級賽程顯示本班晉級者的決賽道次），所有人都有。
+ * finalLanes：預賽已公布、管理者按了「公布決賽道次」的草稿決賽的組道（只有 key、組、道；
+ * 導師的年級賽程顯示本班晉級者的決賽道次），所有人都一樣（管理者、紀錄組也是；他們在成績登錄看完整的單位）。
  */
 export async function readResults(
   db: D1Database,
@@ -130,7 +133,9 @@ export async function readResults(
   const all = units.results as unknown as UnitRow[];
   return {
     units: all.filter((u) => includeDrafts || u.status === 'published').map((u) => toUnit(u, byUnit.get(u.unit_id) ?? [])),
-    finalLanes: publicFinalLanes(all.map((u) => ({ id: u.unit_id, status: u.status, rows: parseRows(u.rows) }))),
+    finalLanes: publicFinalLanes(
+      all.map((u) => ({ id: u.unit_id, status: u.status, rows: parseRows(u.rows), lanesPublishedAt: u.lanes_published_at })),
+    ),
   };
 }
 
@@ -155,13 +160,63 @@ export async function unitStatus(db: D1Database, projectId: string, unitId: stri
   return row?.status ?? null;
 }
 
-/**
- * 這個草稿單位的變動一般人也要知道（推送時不標 draft）：預賽已公布的決賽，組道會出現在 finalLanes。
- */
-export async function draftAffectsPublic(db: D1Database, projectId: string, unitId: string): Promise<boolean> {
+/** 決賽單位對應的預賽已公布（不是決賽、沒有預賽 = false） */
+async function heatPublishedFor(db: D1Database, projectId: string, unitId: string): Promise<boolean> {
   const p = parseUnitId(unitId);
   if (!p || p.round !== 'final') return false;
   return (await unitStatus(db, projectId, `${p.grade}-${p.item}-${p.gender}-heat`)) === 'published';
+}
+
+/**
+ * 這個草稿單位的變動一般人也要知道（推送時不標 draft）：
+ * 預賽已公布、道次也已公布的決賽，組道會出現在 finalLanes（道次還沒公布時改道次、抽籤，一般人看不到，不必通知）。
+ */
+export async function draftAffectsPublic(db: D1Database, projectId: string, unitId: string): Promise<boolean> {
+  const row = await db
+    .prepare('SELECT lanes_published_at FROM result_units WHERE project_id = ?1 AND unit_id = ?2')
+    .bind(projectId, unitId)
+    .first<{ lanes_published_at: number | null }>();
+  if (!row?.lanes_published_at) return false;
+  return heatPublishedFor(db, projectId, unitId);
+}
+
+export type PublishFinalLanesResult =
+  | { ok: true; unit: ResultUnit; affectsPublic: boolean }
+  /** 不是決賽單位 */
+  | { ok: false; error: 'not_final' }
+  /** 雲端還沒有這個決賽單位（先抽籤、儲存，才能公布道次） */
+  | { ok: false; error: 'not_found' };
+
+/**
+ * 公布／取消公布決賽道次（管理者）：只改這個決賽單位的 lanes_published_at（成績、版本 updatedAt 都不動），
+ * 舊內容存進 result_log。已經是這個狀態就不寫入（公布時間不變）。
+ * D1 寫入：result_units 1 列 + result_log 1 列（含索引 idx_result_log_unit 約 2 列），共約 3 列；已是這個狀態 = 0 列。
+ * affectsPublic：決賽成績還沒公布、預賽已公布（finalLanes 會因此改變，一般人要重新讀取）。
+ */
+export async function publishFinalLanes(
+  db: D1Database,
+  projectId: string,
+  unitId: string,
+  published: boolean,
+): Promise<PublishFinalLanesResult> {
+  if (parseUnitId(unitId)?.round !== 'final') return { ok: false, error: 'not_final' };
+  const prev = await readUnitRow(db, projectId, unitId);
+  if (!prev) return { ok: false, error: 'not_found' };
+  if (Boolean(prev.lanes_published_at) !== published) {
+    const now = Date.now();
+    await db.batch([
+      logStatement(db, projectId, unitId, 'admin', prev, now),
+      db
+        .prepare('UPDATE result_units SET lanes_published_at = ?3 WHERE project_id = ?1 AND unit_id = ?2')
+        .bind(projectId, unitId, published ? now : null),
+    ]);
+  }
+  const row = await readUnitRow(db, projectId, unitId);
+  return {
+    ok: true,
+    unit: toUnit(row!, await readUnitPhotos(db, projectId, unitId)),
+    affectsPublic: row!.status !== 'published' && (await heatPublishedFor(db, projectId, unitId)),
+  };
 }
 
 const logStatement = (db: D1Database, projectId: string, unitId: string, by: ResultWriter, prev: UnitRow, now: number) =>

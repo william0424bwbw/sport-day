@@ -2,8 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, PROJECT_ID, seedProject } from './helpers';
 
 // 導師的年級賽程：決賽項目下面列「本班晉級決賽」的選手和決賽道次。
-// 預賽還沒公布 → 「預賽成績公布後顯示」；公布後列晉級者（道次待排）；管理者排好決賽道次（草稿）→ 顯示組道；
-// 本班沒人晉級 → 「本班沒有選手晉級決賽」。導師讀不到未公布的成績（API 只給 key、組、道）。姓名都是假的。
+// 預賽還沒公布 → 「預賽成績公布後顯示」；公布後列晉級者（道次待抽籤）；管理者抽籤／排好決賽道次（草稿）還不顯示，
+// 按了「公布決賽道次」才顯示組道；
+// 本班沒人晉級 → 整筆決賽收起來（清單最後「已隱藏 N 個…」，點開顯示「本班沒有選手晉級決賽」）。導師讀不到未公布的成績（API 只給 key、組、道）。姓名都是假的。
 
 const admin = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
 const api = (path: string) => `/api/projects/${PROJECT_ID}${path}`;
@@ -22,8 +23,15 @@ async function clearGrade6(page: Page) {
     if (!u.id.startsWith('6-')) continue;
     const id = encodeURIComponent(u.id);
     if (u.status === 'published') await page.request.post(api(`/results/${id}/publish`), { headers: admin, data: { published: false } });
+    if (u.id.endsWith('-final')) await page.request.post(api(`/results/${id}/lanes`), { headers: admin, data: { published: false } });
     await page.request.put(api(`/results/${id}`), { headers: admin, data: { rows: [], qualifyN: null } });
   }
+}
+
+/** 公布／取消公布決賽道次（管理者） */
+async function publishLanes(page: Page, unitId: string, published: boolean) {
+  const res = await page.request.post(api(`/results/${encodeURIComponent(unitId)}/lanes`), { headers: admin, data: { published } });
+  expect(res.ok()).toBe(true);
 }
 
 async function saveUnit(page: Page, unitId: string, rows: ReturnType<typeof row>[], publish: boolean, qualifyN: number | null = null) {
@@ -75,17 +83,34 @@ test('預賽公布後列本班晉級者；排了決賽道次才顯示組道', as
   await expect(list.getByTestId('final-advance-person')).toHaveCount(1);
   await expect(list).toContainText('王○一');
   await expect(list).not.toContainText('李○二');
-  await expect(list.getByTestId('final-lane-pending')).toHaveText('道次待排');
+  await expect(list.getByTestId('final-lane-pending')).toHaveText('道次待抽籤');
 
-  // 管理者排決賽道次（草稿，還沒有決賽成績）→ 導師看得到組道
+  // 管理者排好決賽道次（草稿，還沒按「公布決賽道次」）→ 導師還看不到組道
   await saveUnit(page, '6-60M-男-final', [row(RUNNERS[0].id, '601', '', 1, 3), row(RUNNERS[2].id, '602', '', 1, 4)], false);
+  await page.reload();
+  await expect(finalRow(page).getByTestId('final-advance').getByTestId('final-lane-pending')).toBeVisible();
+  await expect(finalRow(page)).not.toContainText('第1組第3道');
+
+  // 管理者按「公布決賽道次」→ 導師看得到組道
+  await publishLanes(page, '6-60M-男-final', true);
   await page.reload();
   await expect(finalRow(page).getByTestId('final-advance').getByTestId('draw-badge')).toHaveText('第1組第3道');
   await testInfo.attach('final-advance', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
 
-  // 603 沒人晉級
+  // 603 沒人晉級：整筆決賽先收起來，清單最後註明，點開才看得到
   await page.getByTestId('grade-classes').selectOption('603');
+  await expect(finalRow(page)).toHaveCount(0);
+  const toggle = page.getByTestId('hidden-finals-toggle');
+  // 測試資料另有一筆不分年級的「100M + 60M 徑賽決賽」，也會一起收起來
+  await expect(toggle).toHaveText(/^已隱藏 \d+ 個本班沒有晉級的決賽（點一下顯示）$/);
+  await toggle.click();
   await expect(finalRow(page).getByTestId('final-advance-none')).toHaveText('本班沒有選手晉級決賽');
+  await toggle.click();
+  await expect(finalRow(page)).toHaveCount(0);
+  // 只選年級（整個年級）不隱藏
+  await page.getByTestId('grade-classes').selectOption('');
+  await expect(finalRow(page)).toHaveCount(1);
+  await expect(page.getByTestId('hidden-finals-toggle')).toHaveCount(0);
 
   // 簡易賽程表也有
   await page.getByTestId('grade-classes').selectOption('601');
@@ -93,18 +118,86 @@ test('預賽公布後列本班晉級者；排了決賽道次才顯示組道', as
   await expect(page.getByRole('dialog').getByTestId('final-advance').first()).toContainText('第1組第3道');
 });
 
-test('一般人讀成績 API：草稿決賽只拿到 key、組、道', async ({ page }) => {
+test('一般人讀成績 API：公布決賽道次後才拿到草稿決賽的 key、組、道', async ({ page }) => {
   const heat = [row(RUNNERS[0].id, '601', '8.1'), row(RUNNERS[2].id, '602', '8.3')];
   await saveUnit(page, '6-60M-男-final', [row(RUNNERS[0].id, '601', '7.99', 1, 3)], false);
-  // 預賽還沒公布：不公開
+  // 預賽還沒公布：道次公布了也不公開
   await saveUnit(page, '6-60M-男-heat', heat, false, 2);
+  await publishLanes(page, '6-60M-男-final', true);
   let res = (await (await page.request.get(api('/results'))).json()) as { units: { id: string }[]; finalLanes: Record<string, unknown> };
   expect(res.units.some((u) => u.id.startsWith('6-60M'))).toBe(false);
   expect(res.finalLanes['6-60M-男-final']).toBeUndefined();
 
+  // 預賽公布、道次還沒公布：只有晉級名單（由預賽算），沒有組道
+  await publishLanes(page, '6-60M-男-final', false);
   await saveUnit(page, '6-60M-男-heat', heat, true, 2);
+  res = (await (await page.request.get(api('/results'))).json()) as typeof res;
+  expect(res.units.some((u) => u.id === '6-60M-男-heat')).toBe(true);
+  expect(res.finalLanes['6-60M-男-final']).toBeUndefined();
+
+  // 公布決賽道次：只拿到 key、組、道
+  await publishLanes(page, '6-60M-男-final', true);
   res = (await (await page.request.get(api('/results'))).json()) as typeof res;
   expect(res.units.some((u) => u.id === '6-60M-男-final')).toBe(false);
   expect(res.finalLanes['6-60M-男-final']).toEqual([{ key: RUNNERS[0].id, heat: 1, lane: 3 }]);
   expect(JSON.stringify(res)).not.toContain('7.99');
+});
+
+test('管理者在決賽按「決賽抽籤」：先看結果、可重抽，按「公布決賽道次」後導師才看到', async ({ page, browser }, testInfo) => {
+  const mobile = testInfo.project.name === 'mobile';
+  // 預賽（取 3 名）並公布：601 王晉一、602 陳晉三、603 林晉四晉級
+  const heat = [row(RUNNERS[0].id, '601', '8.1'), row(RUNNERS[1].id, '601', '9.5'), row(RUNNERS[2].id, '602', '8.3'), row(RUNNERS[3].id, '603', '8.6')];
+  await saveUnit(page, '6-60M-男-heat', heat, true, 3);
+
+  await page.addInitScript((t) => localStorage.setItem('sport-day:v1:adminToken', t), ADMIN_TOKEN);
+  await page.goto(`/admin/record?role=admin&unit=${encodeURIComponent('6-60M-男-final')}`);
+  const editor = page.getByTestId('unit-editor');
+  const panel = editor.getByTestId('final-lanes-panel');
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByTestId('final-lanes-status')).toContainText('還沒公布');
+  await expect(editor.getByTestId('result-table').locator('tbody tr')).toHaveCount(3);
+
+  // 抽籤：三個人都有組道（只有一組 → 只寫道次），還沒儲存
+  await panel.getByTestId('final-draw').click();
+  await expect(panel.getByTestId('final-draw-result')).toBeVisible();
+  for (const r of [RUNNERS[0], RUNNERS[2], RUNNERS[3]]) await expect(editor.getByTestId(`lane-${r.id}`)).toHaveValue(/^[1-5]$/);
+  await testInfo.attach('final-draw', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+
+  // 重抽（剛抽完、還沒儲存，不用確認）
+  await panel.getByTestId('final-draw').click();
+  await expect(panel.getByTestId('final-draw-result')).toBeVisible();
+
+  // 還沒公布：導師的 API 看不到組道
+  let res = (await (await page.request.get(api('/results'))).json()) as { finalLanes: Record<string, { key: string; lane: number }[]> };
+  expect(res.finalLanes['6-60M-男-final']).toBeUndefined();
+
+  // 公布決賽道次（先儲存再公布）
+  await panel.getByTestId('final-lanes-publish').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.getByTestId('final-lanes-status')).toContainText('已公布');
+  await expect(panel.getByTestId('final-lanes-unpublish')).toBeVisible();
+  res = (await (await page.request.get(api('/results'))).json()) as typeof res;
+  expect(res.finalLanes['6-60M-男-final']).toHaveLength(3);
+  const lane601 = res.finalLanes['6-60M-男-final'].find((l) => l.key === RUNNERS[0].id)!.lane;
+
+  // 導師的年級賽程顯示組道
+  // 導師用另一個瀏覽器（沒有管理者密碼）
+  const teacher = await (await browser.newContext()).newPage();
+  await openGrade(teacher, mobile, '601');
+  await expect(finalRow(teacher).getByTestId('final-advance').getByTestId('draw-badge')).toHaveText(`第${lane601}道`);
+  await testInfo.attach('final-lanes-teacher', { body: await teacher.screenshot({ fullPage: true }), contentType: 'image/png' });
+
+  // 取消公布道次 → 導師看不到（推送後自動刷新）
+  await panel.getByTestId('final-lanes-unpublish').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.getByTestId('final-lanes-status')).toContainText('還沒公布');
+  await expect(finalRow(teacher).getByTestId('final-advance').getByTestId('final-lane-pending')).toBeVisible({ timeout: 15_000 });
+
+  // 有決賽成績後不能再抽
+  const saved = (await (await page.request.get(api('/results'), { headers: admin })).json()) as { units: { id: string; rows: ReturnType<typeof row>[] }[] };
+  const finalRows = saved.units.find((u) => u.id === '6-60M-男-final')!.rows.map((r, i) => (i === 0 ? { ...r, mark: '8.0' } : r));
+  await saveUnit(page, '6-60M-男-final', finalRows, false);
+  await page.reload();
+  await expect(panel.getByTestId('final-draw')).toBeDisabled();
+  await expect(panel.getByTestId('final-draw-blocked')).toContainText('已經有決賽成績');
 });

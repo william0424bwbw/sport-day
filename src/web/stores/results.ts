@@ -8,6 +8,7 @@ import {
   checkRecordPassword,
   deleteResultPhoto,
   fetchResults,
+  publishFinalLanesApi,
   publishResultUnit,
   putResultUnit,
   uploadResultPhoto,
@@ -115,6 +116,8 @@ interface ResultsStore {
   acceptRemote: (unitId: string, unit: ResultUnit | null) => void;
   /** 公布／取消公布（管理者） */
   publish: (unitId: string, published: boolean) => Promise<ResultUnit>;
+  /** 公布／取消公布決賽道次（管理者；導師的年級賽程才看得到組道） */
+  publishLanes: (unitId: string, published: boolean) => Promise<ResultUnit>;
   uploadPhoto: (unitId: string, blob: Blob, auth?: Auth) => Promise<string>;
   deletePhoto: (unitId: string, photoId: string, auth?: Auth) => Promise<void>;
 }
@@ -172,6 +175,16 @@ export const useResults = create<ResultsStore>()((set, get) => ({
     if (!token) throw new Error('需要管理者密碼');
     const unit = await publishResultUnit(projectId(), unitId, published, token);
     // 只換狀態：不打斷正在輸入的內容
+    set((s) => ({ units: { ...s.units, [unitId]: unit } }));
+    return unit;
+  },
+
+  publishLanes: async (unitId, published) => {
+    const token = verifiedAdminToken();
+    if (!token) throw new Error('需要管理者密碼');
+    const unit = await publishFinalLanesApi(projectId(), unitId, published, token);
+    // 只換狀態（成績、版本不變）：不打斷正在輸入的內容
+    // finalLanes（年級賽程）由即時推送重新讀取時更新
     set((s) => ({ units: { ...s.units, [unitId]: unit } }));
     return unit;
   },

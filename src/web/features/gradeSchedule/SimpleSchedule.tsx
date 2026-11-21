@@ -30,6 +30,7 @@ export function SimpleScheduleDialog({
   groups,
   classCode = null,
   rosterEntries = [],
+  hiddenFinals = 0,
 }: {
   open: boolean;
   onClose: () => void;
@@ -39,6 +40,8 @@ export function SimpleScheduleDialog({
   /** 選了班級：每個項目下面列出本班選手 */
   classCode?: string | null;
   rosterEntries?: RosterEntry[];
+  /** 選了班級時隱藏的「本班沒有晉級的決賽」筆數（表格最後註明） */
+  hiddenFinals?: number;
 }) {
   // 預設標題：活動名稱＋年級／班級（沒填活動名稱時「五年級 運動會賽程表」）
   const meetName = useMeetName();
@@ -106,14 +109,14 @@ export function SimpleScheduleDialog({
 
         {/* 預覽：模擬 A4 紙張 */}
         <A4Preview testId="simple-preview">
-          <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} />
+          <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} />
         </A4Preview>
       </div>
 
       {open &&
         createPortal(
           <div id="print-root" className="hidden print:block">
-            <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} />
+            <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} />
           </div>,
           document.body,
         )}
@@ -122,7 +125,7 @@ export function SimpleScheduleDialog({
         createPortal(
           <div aria-hidden className="pointer-events-none fixed top-0 -left-[10000px] print:hidden">
             <div ref={imageRef} className="w-[210mm] bg-white p-[12mm]" data-testid="simple-image-source">
-              <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} />
+              <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} />
             </div>
           </div>,
           document.body,
@@ -138,12 +141,15 @@ export function SimpleScheduleSheet({
   groups,
   classCode = null,
   rosterEntries = [],
+  hiddenFinals = 0,
 }: {
   title: string;
   subtitle: string;
   groups: GradeDay[];
   classCode?: string | null;
   rosterEntries?: RosterEntry[];
+  /** 選了班級時隱藏的「本班沒有晉級的決賽」筆數（表格最後註明） */
+  hiddenFinals?: number;
 }) {
   const venues = useProject((s) => s.venues);
   const audiences = audiencesOf(useProject((s) => s.settings));
@@ -195,6 +201,11 @@ export function SimpleScheduleSheet({
           </section>
         ))}
       </div>
+      {hiddenFinals > 0 && (
+        <p className="mt-3 text-[12px] text-slate-500" data-testid="simple-hidden-finals">
+          已隱藏 {hiddenFinals} 個本班沒有晉級的決賽
+        </p>
+      )}
     </div>
   );
 }

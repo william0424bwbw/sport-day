@@ -547,3 +547,13 @@ export function fetchPracticeInfo(officialId: string, token: string): Promise<Pr
 export function resetPractice(officialId: string, token: string): Promise<PracticeCopyResult> {
   return request(`${projectPath(officialId)}/practice`, { method: 'POST', headers: authHeader(token) });
 }
+
+/** 公布／取消公布決賽道次（管理者；決賽抽籤確認後，導師才看得到組道） */
+export async function publishFinalLanesApi(id: string, unitId: string, published: boolean, token: string): Promise<ResultUnit> {
+  const res = await request<{ unit: ResultUnit }>(`${unitPath(id, unitId)}/lanes`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify({ published }),
+  });
+  return res.unit;
+}

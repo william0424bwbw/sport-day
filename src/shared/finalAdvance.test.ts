@@ -71,19 +71,24 @@ const input = (over: Partial<FinalAdvanceInput> = {}): FinalAdvanceInput => ({
 });
 
 describe('publicFinalLanes', () => {
-  it('只公開預賽已公布的草稿決賽，而且只有 key、組、道', () => {
+  // 管理者按了「公布決賽道次」的決賽
+  const lanesOut = (u: ResultUnit): ResultUnit => ({ ...u, lanesPublishedAt: 5 });
+
+  it('只公開預賽已公布、道次已公布的草稿決賽，而且只有 key、組、道', () => {
     const units = [
       unit('6-60M-男-heat', 'published', heatRows),
-      unit('6-60M-男-final', 'draft', [
-        row('601-60M-男-1', '601', '7.99', { heat: 1, lane: 3, place: 1 }),
-        row('602-60M-男-1', '602', '', { lane: null }),
-      ]),
-      // 預賽還沒公布：不公開
+      lanesOut(
+        unit('6-60M-男-final', 'draft', [
+          row('601-60M-男-1', '601', '7.99', { heat: 1, lane: 3, place: 1 }),
+          row('602-60M-男-1', '602', '', { lane: null }),
+        ]),
+      ),
+      // 預賽還沒公布：道次公布了也不公開
       unit('6-60M-女-heat', 'draft', []),
-      unit('6-60M-女-final', 'draft', [row('601-60M-女-1', '601', '', { heat: 1, lane: 2 })]),
+      lanesOut(unit('6-60M-女-final', 'draft', [row('601-60M-女-1', '601', '', { heat: 1, lane: 2 })])),
       // 決賽已公布：本來就讀得到，不放這裡
       unit('5-60M-男-heat', 'published', []),
-      unit('5-60M-男-final', 'published', [row('501-60M-男-1', '501', '8.0', { heat: 1, lane: 1 })]),
+      lanesOut(unit('5-60M-男-final', 'published', [row('501-60M-男-1', '501', '8.0', { heat: 1, lane: 1 })])),
     ];
     const out = publicFinalLanes(units);
     expect(out).toEqual({ '6-60M-男-final': [{ key: '601-60M-男-1', heat: 1, lane: 3 }] });
@@ -91,8 +96,18 @@ describe('publicFinalLanes', () => {
     expect(JSON.stringify(out)).not.toContain('7.99');
   });
 
+  it('道次還沒公布（抽籤中）：預賽已公布也不公開組道', () => {
+    const heat = unit('6-60M-男-heat', 'published', heatRows);
+    const final = unit('6-60M-男-final', 'draft', [row('601-60M-男-1', '601', '', { heat: 1, lane: 3 })]);
+    expect(publicFinalLanes([heat, final])).toEqual({});
+    // 取消公布道次（null）也一樣不公開
+    expect(publicFinalLanes([heat, { ...final, lanesPublishedAt: null }])).toEqual({});
+    // 按了「公布決賽道次」才公開
+    expect(publicFinalLanes([heat, lanesOut(final)])).toEqual({ '6-60M-男-final': [{ key: '601-60M-男-1', heat: 1, lane: 3 }] });
+  });
+
   it('沒有預賽單位（田賽）的決賽草稿不公開', () => {
-    expect(publicFinalLanes([unit('6-跳遠-男-final', 'draft', [row('601-跳遠-男-1', '601', '', { lane: 1 })])])).toEqual({});
+    expect(publicFinalLanes([lanesOut(unit('6-跳遠-男-final', 'draft', [row('601-跳遠-男-1', '601', '', { lane: 1 })]))])).toEqual({});
   });
 });
 

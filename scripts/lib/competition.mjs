@@ -53,6 +53,8 @@ export function content(kind, d) {
       qualifyN: u.qualifyN ?? null,
       rows: u.rows,
       photos: (u.photos ?? []).map((p) => p.id).sort(),
+      // 決賽道次是否已公布（只比有沒有公布，不比時間；舊版沒有這個欄位 = 沒公布）
+      lanesPublished: Boolean(u.lanesPublishedAt),
     }))
     .sort(byId);
 }

@@ -465,6 +465,53 @@ export async function runApiTests({ base, token, snapshotFile }) {
       t.check('版本檢查：公布後管理者帶正確版本 → 200', adminPub.status === 200 && (await markOfV()) === '13.9');
     }
 
+    // 決賽抽籤後公布道次：導師（一般人）只有在管理者按「公布決賽道次」後才在 finalLanes 看到組道
+    {
+      const H = '5-60M-女-heat';
+      const F = '5-60M-女-final';
+      const lanesOf = async () => (await (await resApi('results', 'GET')).json()).finalLanes?.[F];
+      const lanes = (published, auth = asAdmin) => resApi(`${unit(F)}/lanes`, 'POST', { published }, auth);
+      await resApi(unit(H), 'PUT', { rows: [row('501-60M-女-1', '501', '9.1'), row('502-60M-女-1', '502', '9.4')], qualifyN: 2 }, asRec);
+      await resApi(`${unit(H)}/publish`, 'POST', { published: true }, asAdmin);
+      t.check('決賽道次：還沒有決賽單位時公布 → 404', (await lanes(true)).status === 404);
+      const drawn = await (await resApi(unit(F), 'PUT', {
+        rows: [row('501-60M-女-1', '501', '', { heat: null, lane: 2 }), row('502-60M-女-1', '502', '', { heat: null, lane: 5 })],
+      }, asRec)).json();
+      t.check('決賽道次：抽籤存檔後還沒公布', drawn.unit?.lanesPublishedAt === null, JSON.stringify(drawn));
+      t.check('決賽道次：預賽已公布、道次還沒公布 → 一般人看不到組道', (await lanesOf()) === undefined);
+      t.check('決賽道次：沒帶密碼公布 → 401', (await lanes(true, {})).status === 401);
+      t.check('決賽道次：紀錄組不能公布', [401, 403].includes((await lanes(true, asRec)).status));
+      t.check('決賽道次：內容不對 → 400', (await resApi(`${unit(F)}/lanes`, 'POST', { published: 'yes' }, asAdmin)).status === 400);
+      t.check('決賽道次：預賽單位不能公布道次 → 400', (await resApi(`${unit(H)}/lanes`, 'POST', { published: true }, asAdmin)).status === 400);
+      t.check('決賽道次：GET → 405', (await resApi(`${unit(F)}/lanes`, 'GET', undefined, asAdmin)).status === 405);
+      const on = await (await lanes(true)).json();
+      t.check('決賽道次：管理者公布 → lanesPublishedAt，成績版本不變', typeof on.unit?.lanesPublishedAt === 'number'
+        && on.unit?.updatedAt === drawn.unit.updatedAt && on.unit?.status === 'draft', JSON.stringify(on));
+      t.check('決賽道次：公布後一般人看到 key、組、道', JSON.stringify(await lanesOf())
+        === JSON.stringify([{ key: '501-60M-女-1', heat: null, lane: 2 }, { key: '502-60M-女-1', heat: null, lane: 5 }]));
+      const again = await (await lanes(true)).json();
+      t.check('決賽道次：再公布一次，公布時間不變', again.unit?.lanesPublishedAt === on.unit.lanesPublishedAt, JSON.stringify(again));
+      // 公布後改道次（紀錄組存檔）：一般人看到的跟著更新，公布狀態保留
+      const moved = await (await resApi(unit(F), 'PUT', {
+        rows: [row('501-60M-女-1', '501', '', { heat: null, lane: 4 }), row('502-60M-女-1', '502', '', { heat: null, lane: 5 })],
+      }, asRec)).json();
+      t.check('決賽道次：公布後改道次，公布狀態保留', moved.unit?.lanesPublishedAt === on.unit.lanesPublishedAt, JSON.stringify(moved));
+      t.check('決賽道次：公布後改道次，一般人看到新的', (await lanesOf())?.[0]?.lane === 4);
+      const off = await (await lanes(false)).json();
+      t.check('決賽道次：取消公布 → null', off.unit?.lanesPublishedAt === null && off.unit?.rows?.[0]?.lane === 4, JSON.stringify(off));
+      t.check('決賽道次：取消公布後一般人看不到組道', (await lanesOf()) === undefined);
+      // 管理者、紀錄組讀到的單位有道次與公布狀態（列印檢錄名單、成績記錄表用）
+      const recUnit = (await (await resApi('results', 'GET', undefined, asRec)).json()).units?.find((u) => u.id === F);
+      t.check('決賽道次：紀錄組讀得到草稿決賽的道次', recUnit?.rows?.[0]?.lane === 4 && recUnit?.lanesPublishedAt === null, JSON.stringify(recUnit));
+      // 決賽成績公布：整個單位公開，道次一起公開（不放在 finalLanes）
+      await resApi(`${unit(F)}/publish`, 'POST', { published: true }, asAdmin);
+      const pubAll = await (await resApi('results', 'GET')).json();
+      t.check('決賽道次：決賽公布後一般人讀到整個單位（含道次）', pubAll.units?.find((u) => u.id === F)?.rows?.[0]?.lane === 4
+        && pubAll.finalLanes?.[F] === undefined, JSON.stringify(pubAll.finalLanes));
+      await resApi(`${unit(F)}/publish`, 'POST', { published: false }, asAdmin);
+      await resApi(`${unit(H)}/publish`, 'POST', { published: false }, asAdmin);
+    }
+
     // 名單：遮名模式下，紀錄組拿到全名但沒有匯入紀錄
     await put(P, { ...fixture, settings: { rosterNameMode: 'mask' } });
     await api(`/api/projects/${P}/roster`, {
@@ -672,6 +719,8 @@ export async function runApiTests({ base, token, snapshotFile }) {
     await putUnit(P, A, [row('601-60M-男-1', '601', '8.53')], asRec);
     await putUnit(P, B, [row('601-60M-男-1', '601', '8.21')]);
     await api(`/api/projects/${P}/results/${B}/publish`, { method: 'POST', headers: json, body: JSON.stringify({ published: true }) });
+    // 決賽道次公布狀態（lanes_published_at）也要跟著封存、復原
+    await api(`/api/projects/${P}/results/${B}/lanes`, { method: 'POST', headers: json, body: JSON.stringify({ published: true }) });
     const up = await (await api(`/api/projects/${P}/results/${B}/photos`, { method: 'POST', headers: { ...auth, 'Content-Type': 'image/jpeg' }, body: jpeg })).json();
     const before = await results();
 
@@ -718,6 +767,8 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('清除成績：復原 → 200', u1.ok && u1Body.restoredId === c1Body.clearId && u1Body.units === 2 && u1Body.photos === 1 && u1Body.setAside === null,
       JSON.stringify(u1Body));
     t.check('清除成績：復原後成績、公布狀態、照片都回來', JSON.stringify(await results()) === JSON.stringify(before));
+    t.check('清除成績：復原後決賽道次的公布狀態也回來',
+      typeof (await results()).find((u) => u.id === decodeURIComponent(B))?.lanesPublishedAt === 'number');
     t.check('清除成績：復原後公布的照片大家看得到', (await api(`/api/projects/${P}/photos/${up.id}`)).status === 200);
     const s2 = await status();
     t.check('清除成績：復原後標記已復原', typeof s2.lastClear?.restoredAt === 'number' && s2.units === 2, JSON.stringify(s2));
@@ -874,7 +925,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('密碼限制：鎖定前正確密碼仍可用', (await check(PW)).status === 200);
     t.check('密碼限制：成功不會清除計數（正確密碼前後都一樣）', (await check(PW)).status === 200);
 
-    const locked = await check('wrong-10');
+    const locked = await check('wrong-19');
     const lockedBody = await locked.json().catch(() => null);
     t.check('密碼限制：第 20 次錯 → 429 too_many_attempts', locked.status === 429 && lockedBody?.error === 'too_many_attempts', `${locked.status} ${JSON.stringify(lockedBody)}`);
     t.check('密碼限制：429 帶 retryAfter（秒，≤ 10 分鐘）與 Retry-After 標頭',
@@ -887,6 +938,11 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('密碼限制：/api/auth 不受專案鎖定影響',
       (await (await api('/api/auth', { headers: { Authorization: `Bearer ${token}` } })).json()).admin === true);
     t.check('密碼限制：其他專案不受影響（錯誤 → 401 不是 429）', (await check('wrong', `${P}-other`)).status === 401);
+
+    // 裝置記住了錯密碼、每次自動更新都帶著它：同一個錯密碼只算一次，不會把同一個網路的人都鎖住
+    const same = [];
+    for (let i = 0; i < 30; i++) same.push((await check('stale-pw', `${P}-same`)).status);
+    t.check('密碼限制：同一個錯密碼重複 30 次都是 401（不會鎖）', same.every((x) => x === 401), same.join(','));
   }
 
   return t.summary();

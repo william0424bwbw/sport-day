@@ -7,6 +7,7 @@ import { CalendarDays, Clock, MapPin, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { audiencesOf } from '@shared/blocks';
+import { withoutEvents } from '@shared/classSchedule';
 import { classesOfGrade, GRADES } from '@shared/competition';
 import type { RosterEntry } from '@shared/roster';
 import { checkInStart } from '@shared/schedule';
@@ -30,6 +31,7 @@ import { ResultsBoard } from '../resultBoard/ResultsBoard';
 import { useResultsRefresh } from '../resultBoard/useResultsRefresh';
 import { EventRosterList } from './EventRosterList';
 import { SimpleScheduleDialog } from './SimpleSchedule';
+import { useHiddenFinals } from './eventRosterView';
 import { useGradeView } from './useGradeView';
 import { MANY_VENUES, venueText } from './venueText';
 
@@ -57,7 +59,13 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
     ? [...new Set([...classesOfGrade(settings, grade), ...rosterEntries.filter((e) => e.grade === grade).map((e) => e.classCode)])].sort()
     : [];
   const classCode = savedClass && classes.includes(savedClass) ? savedClass : null;
-  const groups = audience ? gradeSchedule(dates, events, audience.id, range) : [];
+  const audienceId = audience?.id ?? null;
+  const allGroups = audienceId ? gradeSchedule(dates, events, audienceId, range) : [];
+  // 選了班級：預賽已公布、本班沒有人晉級的決賽先收起來（清單最後可以點開）；沒選班級時不隱藏
+  const hidden = useHiddenFinals(allGroups, rosterEntries, classCode);
+  const [showHidden, setShowHidden] = useState(false);
+  const hiddenCount = showHidden ? 0 : hidden.size;
+  const groups = showHidden ? allGroups : withoutEvents(allGroups, hidden);
   const total = groups.reduce((n, g) => n + g.events.length, 0);
   const [printing, setPrinting] = useState(false);
 
@@ -156,7 +164,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           先在上方選一個年級，就會依日期列出所有相關賽程
         </p>
-      ) : groups.length === 0 ? (
+      ) : allGroups.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500" data-testid="grade-empty">
           {range === ALL_RANGE ? `沒有${audience.label}的賽程` : `「${range}」沒有${audience.label}的賽程`}
         </p>
@@ -181,6 +189,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
             audienceLabel={classCode ?? audience.label}
             range={range}
             groups={groups}
+            hiddenFinals={hiddenCount}
             classCode={classCode}
             rosterEntries={rosterEntries}
           />
@@ -203,6 +212,20 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
               </ul>
             </section>
           ))}
+          {hidden.size > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowHidden((v) => !v)}
+              aria-expanded={showHidden}
+              data-testid="hidden-finals-toggle"
+              data-count={hidden.size}
+              className="flex min-h-11 w-full items-center justify-center rounded-xl px-3 text-xs text-slate-500 underline decoration-dotted underline-offset-4 hover:bg-slate-100"
+            >
+              {showHidden
+                ? `收起 ${hidden.size} 個本班沒有晉級的決賽`
+                : `已隱藏 ${hidden.size} 個本班沒有晉級的決賽（點一下顯示）`}
+            </button>
+          )}
         </>
       )}
     </div>

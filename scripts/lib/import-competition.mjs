@@ -6,7 +6,8 @@
 // 還原方式（都只用現有 API，內容和備份不同的部分才寫入，省 D1 寫入額度）：
 //   roster   PUT /roster（依班級整份取代）：班級 = 備份裡的班級 ∪ 目前有的班級，備份沒有的班級會被清空
 //   draws    PUT /draws（依年級整份取代）：每個有差異的年級一次
-//   results  每個有差異的單位 PUT /results/:unitId（rows、qualifyN、ruleId），再依備份的狀態 POST /publish
+//   results  每個有差異的單位 PUT /results/:unitId（rows、qualifyN、ruleId），再依備份的狀態 POST /publish、
+//            決賽道次的公布狀態 POST /lanes（公布時間會是還原的時間）
 //            目前有、備份沒有的單位：API 不能刪除單位，改成「清空成績、改回未公布」
 //            照片不會被還原或刪除（API 只能新增照片，id 會不同）；見 docs/data-safety.md
 import { content, contentHash, describe, readJsonFile, validate } from './competition.mjs';
@@ -94,18 +95,22 @@ async function planResults(want, now) {
   const wantIds = new Set(want.units.map((u) => u.id));
   const body = (u) => ({ rows: u.rows, qualifyN: u.qualifyN ?? null, ruleId: u.ruleId ?? null });
   const empty = { rows: [], qualifyN: null, ruleId: null };
+  // 決賽道次是否已公布（舊備份沒有這個欄位 = 沒公布）
+  const lanesOn = (u) => Boolean(u?.lanesPublishedAt);
   const tasks = [];
   for (const u of want.units) {
     const cur = nowBy.get(u.id);
     const writeRows = !cur || !same(body(u), body(cur));
     const publish = (cur?.status ?? 'draft') !== u.status ? u.status === 'published' : null;
-    if (writeRows || publish !== null) tasks.push({ id: u.id, put: writeRows ? body(u) : null, publish });
+    const lanes = lanesOn(cur) !== lanesOn(u) ? lanesOn(u) : null;
+    if (writeRows || publish !== null || lanes !== null) tasks.push({ id: u.id, put: writeRows ? body(u) : null, publish, lanes });
   }
   const extra = now.units.filter((u) => !wantIds.has(u.id));
   for (const u of extra) {
     const writeRows = !same(body(u), empty);
     const publish = u.status === 'published' ? false : null;
-    if (writeRows || publish !== null) tasks.push({ id: u.id, put: writeRows ? empty : null, publish });
+    const lanes = lanesOn(u) ? false : null;
+    if (writeRows || publish !== null || lanes !== null) tasks.push({ id: u.id, put: writeRows ? empty : null, publish, lanes });
   }
   const missingPhotos = want.units.flatMap((u) => (u.photos ?? []).filter((p) => !(nowBy.get(u.id)?.photos ?? []).some((q) => q.id === p.id)));
   console.log(
@@ -119,7 +124,11 @@ async function planResults(want, now) {
     const path = `/results/${encodeURIComponent(t.id)}`;
     if (t.put) await call('PUT', path, t.put);
     if (t.publish !== null) await call('POST', `${path}/publish`, { published: t.publish });
-    console.log(`  ✔ ${t.id}${t.put ? ' 成績' : ''}${t.publish === true ? ' 公布' : t.publish === false ? ' 取消公布' : ''}`);
+    if (t.lanes !== null) await call('POST', `${path}/lanes`, { published: t.lanes });
+    console.log(
+      `  ✔ ${t.id}${t.put ? ' 成績' : ''}${t.publish === true ? ' 公布' : t.publish === false ? ' 取消公布' : ''}` +
+        (t.lanes === true ? ' 公布決賽道次' : t.lanes === false ? ' 取消公布決賽道次' : ''),
+    );
   }
 }
 

@@ -42,6 +42,11 @@ export interface ResultUnit {
   updatedAt: number;
   updatedBy: 'record' | 'admin';
   publishedAt: number | null;
+  /**
+   * 決賽道次公布給所有人的時間（管理者按「公布決賽道次」；null = 還沒公布，導師看不到組道）。
+   * 只有決賽單位會用；舊版伺服器沒有這個欄位。見 docs/results.md「決賽抽籤與公布道次」。
+   */
+  lanesPublishedAt?: number | null;
 }
 
 const ITEM_ALT = RESULT_ITEMS.map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');

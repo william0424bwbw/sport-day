@@ -1,7 +1,9 @@
 // 每個賽程項目下面的本班選手（年級賽程、簡易賽程表共用）；抽過籤的徑賽加上「第幾組第幾道」；
 // 大隊接力只寫本班道次和顏色（「本班 第1組第3道・紅棒・黃衣」）。
 // 要等預賽成績的決賽：預賽公布後列「本班晉級決賽」的選手和決賽道次（FinalAdvanceList）。
-import { Trophy, Users } from 'lucide-react';
+// 頒獎梯次（標題有「頒獎」）：本班在這個梯次得獎、要上台領獎的人（ClassAwardList，只用已公布的決賽成績）。
+import { Medal, Trophy, Users } from 'lucide-react';
+import type { ClassAwardNotice } from '@shared/classSchedule';
 import { bigRelayColorTexts, bigRelayOf, gradeOfClass } from '@shared/competition';
 import { drawIdOfEntry, drawText, fieldOrderNo } from '@shared/draw';
 import { finalAdvanceSummary, type FinalAdvanceGroup } from '@shared/finalAdvance';
@@ -10,7 +12,16 @@ import type { ScheduleEvent } from '@shared/types';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
-import { advancerText, personText, slotText, useBigRelayDrawId, useEventRoster, useFinalAdvance } from './eventRosterView';
+import {
+  advancerText,
+  awardText,
+  personText,
+  slotText,
+  useBigRelayDrawId,
+  useClassAwards,
+  useEventRoster,
+  useFinalAdvance,
+} from './eventRosterView';
 
 function DrawBadge({ code, paper }: { code: string | null; paper: boolean }) {
   if (!code) return null;
@@ -44,7 +55,11 @@ export function EventRosterList({
   const advance = useFinalAdvance(event, entries, classCode);
   const codes = useDraws((s) => s.codes);
   const settings = useProject((s) => s.settings);
+  const awards = useClassAwards(event, entries, classCode);
   const paper = variant === 'paper';
+
+  // 頒獎梯次：本班領獎提醒（頒獎名單上不標誰上台，這裡提醒導師本班有誰要領獎）
+  if (awards) return <ClassAwardList notice={awards} paper={paper} />;
 
   if (!roster) {
     // 大隊接力：全班參加，只列本班道次
@@ -172,7 +187,7 @@ function FinalAdvanceList({ groups, paper }: { groups: FinalAdvanceGroup[]; pape
                   <DrawBadge code={a.laneText} paper={paper} />
                 ) : (
                   <span className={cn('whitespace-nowrap text-xs', paper ? 'text-slate-600' : 'text-slate-500')} data-testid="final-lane-pending">
-                    道次待排
+                    道次待抽籤
                   </span>
                 )}
               </span>
@@ -180,6 +195,48 @@ function FinalAdvanceList({ groups, paper }: { groups: FinalAdvanceGroup[]; pape
           </li>
         ))}
       </ul>
+    </div>
+  );
+}
+
+/**
+ * 頒獎梯次：本班領獎提醒。
+ *   有得獎：「本班得獎（要上台領獎）」＋一筆一行；還有沒公布的項目時加一行「還有 N 項成績未公布」。
+ *   沒有得獎、全部都公布了：「本班這梯次沒有得獎」（明確寫出來，導師才知道不是漏了）。
+ *   沒有得獎、還有沒公布的：「本班得獎：成績公布後顯示（還有 N 項未公布）」。
+ */
+function ClassAwardList({ notice, paper }: { notice: ClassAwardNotice; paper: boolean }) {
+  const note = cn(paper ? 'mt-0.5 text-[12px] text-slate-500' : 'mt-1 text-xs text-slate-500');
+  const { awards, unpublished } = notice;
+  if (awards.length === 0) {
+    return unpublished > 0 ? (
+      <p className={note} data-testid="class-awards-pending">
+        本班得獎：成績公布後顯示（還有 {unpublished} 項未公布）
+      </p>
+    ) : (
+      <p className={cn(note, 'font-semibold text-slate-600')} data-testid="class-awards-none">
+        本班這梯次沒有得獎
+      </p>
+    );
+  }
+  return (
+    <div className={cn(paper ? 'mt-0.5 text-[13px]' : 'mt-1.5 text-sm')} data-testid="class-awards">
+      <p className={cn('flex items-center gap-1 font-bold', paper ? 'text-[12px] text-slate-800' : 'text-xs text-amber-800')}>
+        {!paper && <Medal className="size-3.5" aria-hidden />}
+        本班得獎（要上台領獎）
+      </p>
+      <ul className={cn(paper ? 'space-y-0.5' : 'mt-0.5 space-y-0.5')}>
+        {awards.map((a) => (
+          <li key={`${a.unitId}|${a.entry?.id ?? a.place}`} className="font-semibold break-words text-slate-800" data-testid="class-award" data-unit={a.unitId}>
+            {awardText(a)}
+          </li>
+        ))}
+      </ul>
+      {unpublished > 0 && (
+        <p className={note} data-testid="class-awards-unpublished">
+          還有 {unpublished} 項成績未公布，公布後會列在這裡
+        </p>
+      )}
     </div>
   );
 }

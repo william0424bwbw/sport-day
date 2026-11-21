@@ -51,7 +51,8 @@ const toRecord = (r: ClearRow): ResultClearRecord => ({
   restoredAt: r.restored_at,
 });
 
-const UNIT_COLS = 'unit_id, status, rule_id, qualify_n, "rows", updated_at, updated_by, published_at';
+// 新增 result_units 欄位時要一起加在這裡（和 result_clear_units；migration 0013 加了 lanes_published_at）
+const UNIT_COLS = 'unit_id, status, rule_id, qualify_n, "rows", updated_at, updated_by, published_at, lanes_published_at';
 const PHOTO_COLS = 'id, unit_id, mime, data, size, created_at';
 /** 同一個交易裡剛新增的封存紀錄（AUTOINCREMENT，只會越來越大） */
 const NEWEST_CLEAR = '(SELECT MAX(id) FROM result_clears WHERE project_id = ?1)';

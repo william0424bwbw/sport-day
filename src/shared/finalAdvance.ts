@@ -1,8 +1,8 @@
 // 導師的年級賽程：決賽項目下面列「本班晉級決賽」的選手和決賽道次（純函式，前端與 Worker 共用）。
 // 只用已公布的資料：
 //   - 晉級者：預賽單位已公布 → 依預賽成績計算（和決賽名單產生方式相同）；決賽單位已公布 → 用決賽名單。
-//   - 決賽道次：管理者在決賽單位（草稿）排的組道。Worker 只在預賽已公布時，把草稿決賽的「key、組、道」
-//     公開給所有人（publicFinalLanes；不含成績、狀態、名次）。
+//   - 決賽道次：管理者在決賽單位（草稿）抽籤／排的組道。Worker 只在預賽已公布、而且管理者按了「公布決賽道次」時，
+//     把草稿決賽的「key、組、道」公開給所有人（publicFinalLanes；不含成績、狀態、名次）。
 // 田賽沒有預賽（只有決賽）：直接列名單，用依班級順序的編號當試跳／試擲順序。
 import { gradeOfClass } from './competition';
 import { drawIdOfEntry, fieldOrderNo, parseDrawCode } from './draw';
@@ -20,16 +20,18 @@ export interface FinalLane {
 }
 
 /**
- * 公開給所有人的決賽道次：決賽單位還是草稿、而且同年級同項目同性別的預賽單位已公布時，
+ * 公開給所有人的決賽道次：決賽單位還是草稿、同年級同項目同性別的預賽單位已公布、
+ * 而且管理者按了「公布決賽道次」（lanesPublishedAt）時，
  * 只取有排道次的列的 key、組、道（成績、狀態、名次、照片都不給）。
- * 決賽單位已公布的不放這裡（一般人本來就讀得到整個單位）。
+ * 道次還沒公布（抽籤中、管理者還在確認）的決賽不放這裡：導師只看到晉級名單（由已公布的預賽算出），道次待抽籤。
+ * 決賽單位已公布的不放這裡（一般人本來就讀得到整個單位，道次一起公開）。
  */
-export function publicFinalLanes(units: Pick<ResultUnit, 'id' | 'status' | 'rows'>[]): Record<string, FinalLane[]> {
+export function publicFinalLanes(units: Pick<ResultUnit, 'id' | 'status' | 'rows' | 'lanesPublishedAt'>[]): Record<string, FinalLane[]> {
   const status = new Map(units.map((u) => [u.id, u.status]));
   const out: Record<string, FinalLane[]> = {};
   for (const u of units) {
     const p = parseUnitId(u.id);
-    if (!p || p.round !== 'final' || u.status === 'published') continue;
+    if (!p || p.round !== 'final' || u.status === 'published' || !u.lanesPublishedAt) continue;
     if (status.get(unitIdOf(p.grade, p.item, p.gender, 'heat')) !== 'published') continue;
     const lanes = u.rows
       .filter((r) => typeof r.key === 'string' && Number.isInteger(r.lane) && (r.lane as number) > 0)

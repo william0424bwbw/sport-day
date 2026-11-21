@@ -233,24 +233,41 @@ export function checkDraws(blocks: DrawBlock[], codes: Record<string, string>, l
 export function randomDraw(block: DrawBlock, lanes: number, entries: RosterEntry[], random: () => number = Math.random): Record<string, string> {
   const classes = block.classes.filter((c) => cellHasEntrant(block, c, entries) !== false);
   const shuffled = shuffle(classes, random);
-  const heatCount = block.heats ? block.heats.length : Math.max(1, Math.ceil(shuffled.length / lanes));
-  const heatNos = block.heats ?? Array.from({ length: heatCount }, (_, i) => i + 1);
-  // 平均分組：前面的組多一人
-  const sizes = heatNos.map((_, i) => Math.floor(shuffled.length / heatCount) + (i < shuffled.length % heatCount ? 1 : 0));
   const out: Record<string, string> = {};
-  let k = 0;
-  heatNos.forEach((heat, i) => {
-    const size = Math.min(sizes[i], lanes);
-    const laneNos = shuffle(Array.from({ length: lanes }, (_, j) => j + 1), random).slice(0, size);
-    for (const lane of laneNos) {
-      const cls = shuffled[k++];
-      if (cls) out[drawId(cls, block.item, block.gender, block.slot)] = `${heat}-${lane}`;
-    }
+  heatLaneSlots(shuffled.length, lanes, random, block.heats).forEach((slot, k) => {
+    const cls = shuffled[k];
+    if (cls) out[drawId(cls, block.item, block.gender, block.slot)] = `${slot.heat}-${slot.lane}`;
   });
   return out;
 }
 
-function shuffle<T>(list: T[], random: () => number): T[] {
+/**
+ * 隨機組道：count 個（已經洗亂順序的）人或隊依序分到各組、各道。
+ * 組數 = heats 的數量（沒給 = 人數 ÷ 道數，無條件進位）；平均分組，前面的組多一人；每組在 1～lanes 道中隨機挑。
+ * 一組的人數超過道數時，超出的人沒有位子（回傳的格數比 count 少）。
+ * 電腦抽籤（randomDraw）、決賽抽籤（shared/finalDraw.ts）共用。
+ */
+export function heatLaneSlots(
+  count: number,
+  lanes: number,
+  random: () => number = Math.random,
+  heats?: number[] | null,
+): { heat: number; lane: number }[] {
+  const heatCount = heats ? heats.length : Math.max(1, Math.ceil(count / lanes));
+  const heatNos = heats ?? Array.from({ length: heatCount }, (_, i) => i + 1);
+  // 平均分組：前面的組多一人
+  const sizes = heatNos.map((_, i) => Math.floor(count / heatCount) + (i < count % heatCount ? 1 : 0));
+  const out: { heat: number; lane: number }[] = [];
+  heatNos.forEach((heat, i) => {
+    const size = Math.min(sizes[i], lanes);
+    const laneNos = shuffle(Array.from({ length: lanes }, (_, j) => j + 1), random).slice(0, size);
+    for (const lane of laneNos) out.push({ heat, lane });
+  });
+  return out;
+}
+
+/** 洗亂順序（random 可換成固定的亂數，測試用） */
+export function shuffle<T>(list: T[], random: () => number = Math.random): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
     const j = Math.floor(random() * (i + 1));

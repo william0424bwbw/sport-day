@@ -22,6 +22,7 @@ import {
   draftAffectsPublic,
   getRecordPasswordMeta,
   parseUnitBaseVersion,
+  publishFinalLanes,
   publishUnit,
   readPhoto,
   readPhotoInfo,
@@ -130,7 +131,7 @@ async function guardCredentials(request: Request, env: Env, url: URL): Promise<R
     ok = await recordPasswordOk(request, env, pm[1]);
   }
   const ip = clientIp(request);
-  const lockMs = ok ? await guardCheck(env, scope, ip) : await guardFail(env, scope, ip);
+  const lockMs = ok ? await guardCheck(env, scope, ip) : await guardFail(env, scope, ip, bearer || recordPasswordOf(request));
   return lockMs > 0 ? tooManyAttempts(lockMs) : null;
 }
 
@@ -276,12 +277,12 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
 
   // 成績登錄（docs/results.md）：
   //  /api/projects/:id/record-password、/api/projects/:id/record-check
-  //  /api/projects/:id/results、/api/projects/:id/results/:unitId(/publish|/photos)
+  //  /api/projects/:id/results、/api/projects/:id/results/:unitId(/publish|/photos|/lanes)
   //  /api/projects/:id/photos/:photoId
-  const rs = url.pathname.match(/^\/api\/projects\/([^/]+)\/(record-password|record-check|results|photos)(?:\/([^/]+)(?:\/(publish|photos))?)?$/);
+  const rs = url.pathname.match(/^\/api\/projects\/([^/]+)\/(record-password|record-check|results|photos)(?:\/([^/]+)(?:\/(publish|photos|lanes))?)?$/);
   if (rs) {
     if (!ID_RE.test(rs[1])) return json({ error: 'not_found' }, 404);
-    return handleResults(request, env, ctx, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as 'publish' | 'photos' | undefined);
+    return handleResults(request, env, ctx, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as ResultsAction | undefined);
   }
 
   // /api/projects/:id/practice：把正式專案複製到練習場（<id>-practice），取代練習場原本的資料；限管理者。
@@ -569,6 +570,7 @@ async function handleBaseMap(request: Request, env: Env, url: URL, id: string, m
 }
 
 type ResultsRoute = 'record-password' | 'record-check' | 'results' | 'photos';
+type ResultsAction = 'publish' | 'photos' | 'lanes';
 
 const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -595,7 +597,7 @@ async function handleResults(
   id: string,
   route: ResultsRoute,
   param: string | undefined,
-  action: 'publish' | 'photos' | undefined,
+  action: ResultsAction | undefined,
 ): Promise<Response> {
   const admin = isAdmin(request, env);
   const method = request.method;
@@ -674,6 +676,25 @@ async function handleResults(
     return json({ ok: true, unit: publishedUnit });
   }
 
+  // 公布／取消公布決賽道次：管理者（決賽抽籤、確認後才讓導師看到組道；見 docs/results.md）
+  if (action === 'lanes') {
+    if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+    if (!admin) return json({ error: 'unauthorized' }, 401);
+    const body = await readJson(request);
+    if (!body.ok) return json({ error: 'bad_json' }, 400);
+    const published = (body.body as { published?: unknown } | null)?.published;
+    if (typeof published !== 'boolean') return json({ error: 'invalid_payload', message: 'published 要是 true 或 false' }, 400);
+    const res = await publishFinalLanes(env.DB, id, unit.unitId, published);
+    if (!res.ok) {
+      return res.error === 'not_final'
+        ? json({ error: 'not_final', message: '只有決賽可以公布道次' }, 400)
+        : json({ error: 'not_found', message: '這個決賽還沒有名單，請先抽籤並儲存' }, 404);
+    }
+    // 預賽已公布：導師的年級賽程（finalLanes）會變，一般人也要重新讀取；不然只通知紀錄組、管理者
+    notifyData(env, ctx, id, 'results', !res.affectsPublic);
+    return json({ ok: true, unit: res.unit });
+  }
+
   // 寫成績、上傳照片：紀錄組；已公布只有管理者
   const expectedMethod = action === 'photos' ? 'POST' : 'PUT';
   if (method !== expectedMethod) return json({ error: 'method_not_allowed' }, 405);
@@ -707,7 +728,7 @@ async function handleResults(
   if (base === 'invalid') return json({ error: 'bad_base_version', message: 'X-Base-Version 格式不對' }, 400);
   const written = await writeUnit(env.DB, id, unit.unitId, parsed.data, by, base);
   if (written.ok) {
-    // 草稿只通知紀錄組、管理者；但預賽已公布的決賽（組道公開在 finalLanes）一般人也要更新
+    // 草稿只通知紀錄組、管理者；但預賽已公布、道次也已公布的決賽（組道公開在 finalLanes）一般人也要更新
     const draft = written.unit.status !== 'published' && !(await draftAffectsPublic(env.DB, id, unit.unitId));
     notifyData(env, ctx, id, 'results', draft);
     return json({ ok: true, unit: written.unit });

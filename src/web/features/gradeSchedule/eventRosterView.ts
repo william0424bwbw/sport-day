@@ -1,7 +1,12 @@
 // 每個賽程項目下面列本班選手：判斷要列誰、怎麼寫（EventRosterList 與匯出共用）
+// 也算頒獎梯次底下的本班領獎提醒、本班沒有晉級而要隱藏的決賽（見 shared/classSchedule.ts）。
+import { useMemo } from 'react';
+import { awardItemText, classAwardNotice, hiddenFinalIds, type ClassAward, type ClassAwardNotice } from '@shared/classSchedule';
+import { awardPlacesOf, awardSlotsOf, scoringRulesOf } from '@shared/competition';
 import { BIG_RELAY, drawId } from '@shared/draw';
 import { entriesForEvent, eventRosterMatch } from '@shared/eventRoster';
 import { classFinalAdvance, type FinalAdvanceGroup } from '@shared/finalAdvance';
+import type { GradeDay } from '@shared/gradeSchedule';
 import type { RosterEntry } from '@shared/roster';
 import type { ScheduleEvent } from '@shared/types';
 import { useDraws } from '../../stores/draws';
@@ -31,6 +36,53 @@ export function useFinalAdvance(event: ScheduleEvent, entries: RosterEntry[], cl
   if (!match?.waitsForHeats) return null;
   return classFinalAdvance({ match, classCode, entries, events, units, finalLanes, drawCodes });
 }
+
+/**
+ * 頒獎梯次底下的本班領獎提醒（只用已公布的決賽成績，見 shared/classSchedule.ts）。
+ * 沒選班級、不是頒獎梯次、或這個梯次沒有本班年級的項目時回傳 null。
+ */
+export function useClassAwards(event: ScheduleEvent, entries: RosterEntry[], classCode: string | null): ClassAwardNotice | null {
+  const events = useProject((s) => s.events);
+  const days = useProject((s) => s.dates);
+  const settings = useProject((s) => s.settings);
+  const units = useResults((s) => s.units);
+  return useMemo(() => {
+    if (!classCode || !(event.title || '').includes('頒獎')) return null;
+    return classAwardNotice({
+      event,
+      classCode,
+      entries,
+      events,
+      days,
+      units,
+      rules: scoringRulesOf(settings),
+      awardPlaces: awardPlacesOf(settings),
+      awardSlots: awardSlotsOf(settings),
+    });
+  }, [event, classCode, entries, events, days, units, settings]);
+}
+
+/**
+ * 選了班級時，本班沒有晉級的決賽（預賽已公布、本班沒有人晉級；見 shared/classSchedule.ts 的 hiddenFinalIds）。
+ * 沒選班級時是空的（不隱藏）。
+ */
+export function useHiddenFinals(groups: GradeDay[], entries: RosterEntry[], classCode: string | null): Set<string> {
+  const events = useProject((s) => s.events);
+  const units = useResults((s) => s.units);
+  const finalLanes = useResults((s) => s.finalLanes);
+  const drawCodes = useDraws((s) => s.codes);
+  return useMemo(() => {
+    if (!classCode) return new Set<string>();
+    return hiddenFinalIds(
+      groups.flatMap((g) => g.events),
+      { classCode, entries, events, units, finalLanes, drawCodes },
+    );
+  }, [groups, classCode, entries, events, units, finalLanes, drawCodes]);
+}
+
+/** 一筆得獎怎麼寫：「3號 王○明 60M 男 第2名」「本班接力隊 4×100接力 女 第1名」「大隊接力 第3名」 */
+export const awardText = (a: Pick<ClassAward, 'team' | 'item' | 'gender' | 'place' | 'entry'>) =>
+  [a.item === BIG_RELAY ? '' : advancerText(a), awardItemText(a), `第${a.place}名`].filter(Boolean).join(' ');
 
 /** 晉級者怎麼顯示：個人 = 座號 + 姓名；接力 = 本班接力隊 */
 export const advancerText = (a: { team: boolean; entry: RosterEntry | null }) => (a.team ? '本班接力隊' : a.entry ? personText(a.entry) : '（名單已變更）');
