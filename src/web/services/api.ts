@@ -7,6 +7,8 @@ import type { RosterEntry } from '@shared/roster';
 import type { PrepActor, PrepOp, PrepTodo } from '@shared/prepTodos';
 import type { IntegrityIssue, ProjectData, ProjectResponse } from '@shared/types';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
+import { CHANGE_LOG_PAGE, cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, RESTORE_FROM_HEADER, type ChangeLogPage } from '@shared/changeLog';
+import { KEYS, readString, writeString } from './storage';
 
 /** API 回應錯誤（status 0 = 網路錯誤、連不上） */
 export class ApiError extends Error {
@@ -109,6 +111,28 @@ export async function fetchVersion(id: string): Promise<number | null> {
 /** 存檔時帶上「這台裝置看到的雲端版本」；伺服器版本不同時回 409，不會蓋掉別人的修改 */
 export const BASE_VERSION_HEADER = 'X-Base-Version';
 
+// ---- 異動紀錄：裝置名稱、還原說明 ----
+
+/** 這台裝置的名稱（設定 → 異動紀錄；沒取 = null，紀錄上顯示「未命名裝置」） */
+export const readDeviceName = (): string | null => cleanLabel(readString(KEYS.deviceName), MAX_DEVICE_NAME);
+/** 設定裝置名稱（空白 = 清掉）；回傳整理後的名稱 */
+export function saveDeviceName(name: string): string | null {
+  const cleaned = cleanLabel(name, MAX_DEVICE_NAME);
+  writeString(KEYS.deviceName, cleaned);
+  return cleaned;
+}
+/** 有取名時帶上裝置名稱標頭（標頭只能放 ASCII，所以編碼） */
+function deviceHeader(): Record<string, string> {
+  const name = readDeviceName();
+  return name ? { [DEVICE_NAME_HEADER]: encodeURIComponent(name) } : {};
+}
+
+/** 下一次存檔是「還原版本」：異動紀錄會寫「還原到版本〔label〕」；存檔成功後清掉 */
+let restoreNote: string | null = null;
+export function markRestore(label: string): void {
+  restoreNote = cleanLabel(label, MAX_RESTORE_LABEL);
+}
+
 /**
  * 上傳整份賽程（需要管理者密碼），回傳新的版本號。
  * baseVersion = 這台裝置最後一次與雲端一致的版本（null = 雲端還沒有這個專案）。
@@ -116,16 +140,26 @@ export const BASE_VERSION_HEADER = 'X-Base-Version';
  */
 export async function putProject(id: string, data: ProjectData, token: string, baseVersion: number | null): Promise<number> {
   const body: ProjectData = { venues: data.venues, dates: data.dates, events: data.events, settings: data.settings ?? {} };
-  const res = await request<{ updatedAt: number }>(projectPath(id), {
-    method: 'PUT',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
-      [BASE_VERSION_HEADER]: baseVersion === null ? 'none' : String(baseVersion),
-    },
-    body: JSON.stringify(body),
-  });
-  return res.updatedAt;
+  const note = restoreNote;
+  try {
+    const res = await request<{ updatedAt: number }>(projectPath(id), {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        [BASE_VERSION_HEADER]: baseVersion === null ? 'none' : String(baseVersion),
+        ...deviceHeader(),
+        ...(note ? { [RESTORE_FROM_HEADER]: encodeURIComponent(note) } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+    if (restoreNote === note) restoreNote = null;
+    return res.updatedAt;
+  } catch (err) {
+    // 雲端有回應（例如 409 被擋下）：這次還原沒有存進去，之後的存檔不算還原；連不上（status 0）時留著等補傳
+    if (!(err instanceof ApiError && err.status === 0) && restoreNote === note) restoreNote = null;
+    throw err;
+  }
 }
 
 /** 檢查管理者密碼是否正確 */
@@ -154,7 +188,8 @@ export interface SnapshotMeta {
   namedAt?: number | null;
 }
 
-const authHeader = (token: string) => ({ Authorization: `Bearer ${token}` });
+/** 管理者密碼（加上裝置名稱，異動紀錄用） */
+const authHeader = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}`, ...deviceHeader() });
 
 /** 紀錄組密碼的標頭（值用 encodeURIComponent 編碼，標頭只能放 ASCII） */
 export const RECORD_PASSWORD_HEADER = 'X-Record-Password';
@@ -174,8 +209,8 @@ export const PREP_PASSWORD_HEADER = 'X-Prep-Password';
 /** 依身分產生標頭；有管理者密碼就不帶紀錄組密碼 */
 export function authHeaders(auth?: Auth): Record<string, string> {
   if (auth?.admin) return authHeader(auth.admin);
-  if (auth?.record) return { [RECORD_PASSWORD_HEADER]: encodeURIComponent(auth.record) };
-  if (auth?.prep) return { [PREP_GROUP_HEADER]: auth.prep.groupId, [PREP_PASSWORD_HEADER]: encodeURIComponent(auth.prep.password) };
+  if (auth?.record) return { [RECORD_PASSWORD_HEADER]: encodeURIComponent(auth.record), ...deviceHeader() };
+  if (auth?.prep) return { [PREP_GROUP_HEADER]: auth.prep.groupId, [PREP_PASSWORD_HEADER]: encodeURIComponent(auth.prep.password), ...deviceHeader() };
   return {};
 }
 
@@ -183,6 +218,14 @@ export function authHeaders(auth?: Auth): Record<string, string> {
 export async function fetchSnapshots(id: string, token: string): Promise<SnapshotMeta[]> {
   const res = await request<{ snapshots: SnapshotMeta[] }>(`${projectPath(id)}/snapshots`, { headers: authHeader(token) });
   return Array.isArray(res?.snapshots) ? res.snapshots : [];
+}
+
+/** 異動紀錄（管理者；新的在前）；before = 載入更多時上一頁的 next */
+export async function fetchChanges(id: string, token: string, before?: number | null): Promise<ChangeLogPage> {
+  const q = before ? `?before=${before}&limit=${CHANGE_LOG_PAGE}` : `?limit=${CHANGE_LOG_PAGE}`;
+  const res = await request<ChangeLogPage>(`${projectPath(id)}/changes${q}`, { headers: authHeader(token) });
+  if (!Array.isArray(res?.changes)) throw new ApiError(200, '雲端回應格式錯誤');
+  return { changes: res.changes, next: typeof res.next === 'number' ? res.next : null };
 }
 
 /** 資料庫檢查出的問題（賽程指到已刪除的比賽日、場地；管理者）；正常是空陣列 */

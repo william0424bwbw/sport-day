@@ -2,7 +2,7 @@
 // 命名版本：重要的里程碑（例如「11/20 賽程定稿」）可以取名，有名字的永久保留、不會被自動清掉
 import { BookmarkPlus, Download, Pencil, RotateCcw, X } from 'lucide-react';
 import { useState } from 'react';
-import { ApiError, fetchSnapshot, fetchSnapshots, nameSnapshot, type SnapshotMeta } from '../../services/api';
+import { ApiError, fetchSnapshot, fetchSnapshots, markRestore, nameSnapshot, type SnapshotMeta } from '../../services/api';
 import { projectSnapshot, useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -124,6 +124,8 @@ export function VersionHistory() {
         danger: true,
       });
       if (!ok) return;
+      // 異動紀錄：下一次存檔記成「還原到版本〔名稱或時間〕」
+      markRestore(meta.name ?? formatVersion(meta.createdAt));
       // 舊版本沒有 settings 時保留目前的聯絡窗口等設定
       useProject.getState().replaceAll({ ...data, settings: data.settings ?? current.settings }, 'local');
       const session = useSession.getState();

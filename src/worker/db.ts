@@ -265,7 +265,7 @@ export async function snapshotStatements(
 // 只有欄位（不是 extra）的 null 才當作沒有，避免把有差異的判斷成相同。
 
 /** 依 key 排序後輸出 JSON，物件屬性順序不同也算相同 */
-function stable(value: unknown): string {
+export function stable(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(stable).join(',')}]`;
   if (value && typeof value === 'object') {
     const obj = value as JsonObject;
@@ -293,8 +293,10 @@ const EVENT_COLUMNS = [
 ] as const;
 const EVENT_ARRAYS = ['venueIds', 'referees', 'equipment', 'attachments'] as const;
 
-const venueKey = (v: unknown) => stable(shape(v, VENUE_COLUMNS));
-function dayKey(d: unknown): string {
+/** 場地「寫進去再讀回來」的樣子（比對用；異動紀錄也用它比較各欄位） */
+export const normalizeVenue = (v: unknown): unknown => shape(v, VENUE_COLUMNS);
+/** 比賽日「寫進去再讀回來」的樣子（含司令台時段、工作人員） */
+export function normalizeDay(d: unknown): unknown {
   const day = shape(d, DAY_COLUMNS, ['commandSlots']) as JsonObject;
   if (day && typeof day === 'object') {
     if (day.generalStaff && typeof day.generalStaff === 'object') {
@@ -304,16 +306,23 @@ function dayKey(d: unknown): string {
     }
     if (Array.isArray(day.commandSlots)) day.commandSlots = day.commandSlots.map((s) => shape(s, SLOT_COLUMNS));
   }
-  return stable(day);
+  return day;
 }
-function eventKey(e: unknown): string {
+/** 賽程「寫進去再讀回來」的樣子（含場地、裁判、器材、附件） */
+export function normalizeEvent(e: unknown): unknown {
   const ev = shape(e, EVENT_COLUMNS, EVENT_ARRAYS) as JsonObject;
   if (ev && typeof ev === 'object') {
     ev.referees = (ev.referees as unknown[]).map((r) => shape(r, ['role', 'name']));
     ev.attachments = (ev.attachments as unknown[]).map((a) => shape(a, ['name', 'type', 'dataUrl']));
   }
-  return stable(ev);
+  return ev;
 }
+/** 設定「寫進去再讀回來」的樣子（聯絡窗口是欄位，空值不會讀回） */
+export const normalizeSettings = (s: unknown): unknown => shape(s ?? {}, ['contact']);
+
+const venueKey = (v: unknown) => stable(normalizeVenue(v));
+const dayKey = (d: unknown) => stable(normalizeDay(d));
+const eventKey = (e: unknown) => stable(normalizeEvent(e));
 
 /** 有變動、新增或刪除的 id（位置改變也算，因為 sort_order 要更新） */
 function changedIds(next: unknown[], current: JsonObject[], key: (x: unknown) => string): string[] {
@@ -352,6 +361,11 @@ export interface WriteOptions {
   baseVersion?: number | null;
   /** 目前的雲端版本號（新版本號一定比它大） */
   currentVersion: number | null;
+  /**
+   * 異動紀錄（src/worker/changeLog.ts 的 saveLogStatements）：拿存檔前的雲端資料（沒有 = null）和這次要寫的 JSON，
+   * 回傳要放進同一個交易的 SQL（沒有變動 = 空陣列）。用回呼是為了不讓 db.ts 和 changeLog.ts 互相引用。
+   */
+  log?: (current: ProjectRecord | null, payload: string, updatedAt: number) => D1PreparedStatement[];
 }
 
 /**
@@ -368,9 +382,10 @@ export async function writeProject(
   const base = opts.baseVersion ?? null;
   // 只寫有變動的部分：要檢查版本、而且讀到的就是裝置看到的那一版時才比對。
   // 同一個交易裡的 write_guard 保證寫入時雲端還是這一版（版本號只會變大），比對結果不會過時。
+  // 異動紀錄也要和存檔前的資料比對：雲端已經有這個專案就讀一次（不檢查版本的舊版前端、匯入腳本也一樣）
   let scope = FULL_SCOPE;
+  const current = opts.currentVersion !== null && (check || opts.log) ? await readProject(db, projectId) : null;
   if (check && base !== null && base === opts.currentVersion) {
-    const current = await readProject(db, projectId);
     if (current && current.updatedAt === base) scope = writeScope(payload, current);
   }
   const args: (string | number | null)[] = [projectId, payload, updatedAt, base, check, ...scopeArgs(scope)];
@@ -384,6 +399,7 @@ export async function writeProject(
     ...snapshot,
     ...(snapshot.length ? PRUNE_SQL.map((sql) => db.prepare(sql).bind(projectId, updatedAt)) : []),
     ...(snapshot.length ? BLOB_GC_SQL.map((sql) => db.prepare(sql)) : []),
+    ...(opts.log ? opts.log(current, payload, updatedAt) : []),
   ];
 
   // batch = 單一交易：任何一條失敗就整批回復

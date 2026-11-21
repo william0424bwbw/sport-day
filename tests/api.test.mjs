@@ -1199,6 +1199,87 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('獎狀名單：鎖定不影響其他專案', (await list('abcdefghijklmnopqrstuvwx', P)).status === 404);
   }
 
+  // ---- 異動紀錄（change_log，migration 0016）：有變動的存檔、公布成績等各記 1 筆；沒變動不記 ----
+  {
+    const C = 't-changes';
+    const device = '體育組長的手機';
+    const headers = (extra = {}) => ({
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${token}`,
+      'X-Device-Name': encodeURIComponent(device),
+      ...extra,
+    });
+    const save = (body, base, extra) =>
+      api(`/api/projects/${C}`, { method: 'PUT', headers: headers({ 'X-Base-Version': String(base), ...extra }), body: JSON.stringify(body) });
+    const changes = (query = '', auth = token) =>
+      api(`/api/projects/${C}/changes${query}`, { headers: auth ? { Authorization: `Bearer ${auth}` } : {} });
+    const list = async (query = '') => (await (await changes(query)).json()).changes ?? [];
+
+    t.check('異動紀錄：沒帶密碼 → 401', (await changes('', null)).status === 401);
+    t.check('異動紀錄：還沒有紀錄 → 空陣列', (await list()).length === 0);
+    let ver = (await (await save(fixture, 'none')).json()).updatedAt;
+    const first = await list();
+    t.check('異動紀錄：第一次存檔記 1 筆（建立賽程）',
+      first.length === 1 && first[0].summary?.created?.events === fixture.events.length && first[0].actor === 'admin' && first[0].device === device,
+      JSON.stringify(first));
+
+    const edited = structuredClone(fixture);
+    edited.events[0].startMin += 20;
+    edited.events[0].endMin += 20;
+    edited.events[0].venueIds = ['B'];
+    ver = (await (await save(edited, ver)).json()).updatedAt;
+    const second = await list();
+    const entry = second[0]?.summary?.entries?.[0];
+    t.check('異動紀錄：改賽程記下哪一筆、哪些欄位、時間改前改後',
+      second.length === 2 && entry?.id === fixture.events[0].id && entry?.action === 'edit'
+        && ['startMin', 'endMin', 'venueIds'].every((f) => entry.fields.includes(f))
+        && entry.values?.startMin?.[0] === fixture.events[0].startMin && entry.values?.startMin?.[1] === fixture.events[0].startMin + 20,
+      JSON.stringify(second[0]));
+
+    const noop = await save(edited, ver);
+    ver = (await noop.json()).updatedAt;
+    t.check('異動紀錄：沒有變動的存檔不記', noop.ok && (await list()).length === 2);
+
+    // 舊版前端（不帶版本號）也會記
+    const legacy = structuredClone(edited);
+    legacy.events[1].title = '舊版前端改的';
+    await api(`/api/projects/${C}`, { method: 'PUT', headers: headers(), body: JSON.stringify(legacy) });
+    ver = (await (await api(`/api/projects/${C}/version`)).json()).updatedAt;
+    t.check('異動紀錄：不帶版本號的存檔也記', (await list())[0]?.summary?.entries?.[0]?.title === '舊版前端改的');
+
+    // 還原版本：前端帶 X-Restore-From
+    await save(fixture, ver, { 'X-Restore-From': encodeURIComponent('11/20 賽程定稿') });
+    t.check('異動紀錄：還原版本記下版本名稱', (await list())[0]?.summary?.restoredFrom === '11/20 賽程定稿');
+
+    // 公布成績：記 1 筆
+    await api(`/api/projects/${C}/results/${encodeURIComponent('6-60M-男-final')}/publish`, { method: 'POST', headers: headers(), body: JSON.stringify({ published: true }) });
+    const pub = (await list())[0]?.summary;
+    t.check('異動紀錄：公布成績記 1 筆', pub?.type === 'results-publish' && pub.unitId === '6-60M-男-final' && pub.published === true, JSON.stringify(pub));
+
+    // 抽籤儲存：記 1 筆
+    const drawRes = await api(`/api/projects/${C}/draws`, { method: 'PUT', headers: headers(), body: JSON.stringify({ grade: 6, codes: {} }) });
+    t.check('異動紀錄：儲存抽籤記 1 筆', drawRes.ok && (await list())[0]?.summary?.type === 'draws-save', String(drawRes.status));
+
+    // 分頁：before、limit
+    const all = await list();
+    const page1 = await (await changes('?limit=2')).json();
+    const page2 = await (await changes(`?before=${page1.next}&limit=2`)).json();
+    t.check('異動紀錄：新的在前，分頁不重複',
+      all.length === 6 && page1.changes.length === 2 && page1.next === page1.changes[1].id
+        && page2.changes[0].id < page1.changes[1].id && page1.changes[0].id === all[0].id,
+      JSON.stringify({ n: all.length, page1: page1.changes.map((c) => c.id), next: page1.next, page2: page2.changes.map((c) => c.id) }));
+    t.check('異動紀錄：before 不是數字 → 400', (await changes('?before=abc')).status === 400);
+    t.check('異動紀錄：只能 GET', (await api(`/api/projects/${C}/changes`, { method: 'POST', headers: headers() })).status === 405);
+    const other = await (await api('/api/projects/t-changes-other/changes', { headers: { Authorization: `Bearer ${token}` } })).json();
+    t.check('異動紀錄：別的專案看不到', Array.isArray(other.changes) && other.changes.length === 0);
+    // 裝置名稱有換行、太長：整理後最多 30 字
+    const messy = structuredClone(fixture);
+    messy.events[0].title = '裝置名稱測試';
+    await api(`/api/projects/${C}`, { method: 'PUT', headers: headers({ 'X-Device-Name': encodeURIComponent(`手機\n${'長'.repeat(40)}`) }), body: JSON.stringify(messy) });
+    const dev = (await list())[0]?.device;
+    t.check('異動紀錄：裝置名稱去掉換行、最多 30 字', dev === `手機 ${'長'.repeat(27)}`, String(dev));
+  }
+
   return t.summary();
 }
 

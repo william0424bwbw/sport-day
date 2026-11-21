@@ -45,6 +45,8 @@ import { copyToPractice, readPracticeInfo } from './practice.ts';
 import { readIntegrityIssues } from './integrity.ts';
 import { checkAwardToken, createAwardLink, disableAwardLink, getAwardLinkMeta, readAwardList } from './awardLink.ts';
 import { AWARD_TOKEN_HEADER } from '../shared/awardList.ts';
+import { adminWho, listChanges, logChange, saveLogStatements } from './changeLog.ts';
+import { cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, RESTORE_FROM_HEADER } from '../shared/changeLog.ts';
 import { clientIp, guardCheck, guardFail, tooManyAttempts, type GuardScope } from './login-guard.ts';
 import type { DataKind } from '../shared/realtime.ts';
 import { ADMIN_ACTOR, prepOpSchema, prepPasswordPutSchema, RECORD_GROUP_ID, type PrepActor } from '../shared/prepTodos.ts';
@@ -89,6 +91,11 @@ function isAdmin(request: Request, env: Env): boolean {
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+
+/** 異動紀錄的裝置名稱（X-Device-Name；使用者自己取的，最多 30 字；沒帶 = null，畫面顯示「未命名裝置」） */
+const deviceOf = (request: Request): string | null => cleanLabel(request.headers.get(DEVICE_NAME_HEADER), MAX_DEVICE_NAME);
+/** 管理者做的動作（目前寫異動紀錄的動作都限管理者） */
+const adminChange = (request: Request) => adminWho(deviceOf(request));
 
 /** 紀錄組密碼的標頭；前端用 encodeURIComponent 編碼（標頭只能放 ASCII） */
 const RECORD_PASSWORD_HEADER = 'X-Record-Password';
@@ -349,6 +356,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (undo) {
       const restored = await undoLastClear(env.DB, rc[1]);
       if (!restored) return json({ error: 'not_found', message: '沒有可以復原的清除紀錄' }, 404);
+      await logChange(env.DB, rc[1], adminChange(request), { type: 'results-clear-undo', units: restored.units, photos: restored.photos });
       notifyData(env, ctx, rc[1], 'results');
       return json({ ok: true, ...restored });
     }
@@ -358,6 +366,9 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
       return json({ error: 'confirm_required', message: `請輸入「${CLEAR_CONFIRM_TEXT}」確認` }, 400);
     }
     const cleared = await clearAllResults(env.DB, rc[1]);
+    if (cleared.clearId !== null) {
+      await logChange(env.DB, rc[1], adminChange(request), { type: 'results-clear', units: cleared.units, photos: cleared.photos });
+    }
     notifyData(env, ctx, rc[1], 'results');
     return json({ ok: true, ...cleared });
   }
@@ -404,10 +415,11 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws
   //  /api/projects/:id/snapshots、/api/projects/:id/snapshots/:snapshotId（版本紀錄）
   //  /api/projects/:id/integrity（資料完整性檢查）
-  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots|integrity)(?:\/(\d{1,15}))?)?$/);
+  //  /api/projects/:id/changes?before=<id>&limit=50（異動紀錄）
+  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots|integrity|changes)(?:\/(\d{1,15}))?)?$/);
   if (!m || !ID_RE.test(m[1])) return json({ error: 'not_found' }, 404);
   const id = m[1];
-  const sub = m[2] as 'version' | 'ws' | 'snapshots' | 'integrity' | undefined;
+  const sub = m[2] as 'version' | 'ws' | 'snapshots' | 'integrity' | 'changes' | undefined;
   if (m[3] !== undefined && sub !== 'snapshots') return json({ error: 'not_found' }, 404);
 
   // 版本紀錄：只有管理者可以看（內容是完整資料）
@@ -424,6 +436,18 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (m[3] === undefined) return json({ snapshots: await listSnapshots(env.DB, id) });
     const snap = await readSnapshot(env.DB, id, Number(m[3]));
     return snap ? json(snap) : json({ error: 'not_found' }, 404);
+  }
+
+  // 異動紀錄（誰、什麼時候、改了什麼）：只讀，限管理者；新的在前，before = 載入更多（只列流水號比它小的）
+  if (sub === 'changes') {
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    const before = url.searchParams.get('before');
+    const limit = url.searchParams.get('limit');
+    if ((before !== null && !/^\d{1,15}$/.test(before)) || (limit !== null && !/^\d{1,3}$/.test(limit))) {
+      return json({ error: 'bad_request', message: 'before、limit 要是數字' }, 400);
+    }
+    return json(await listChanges(env.DB, id, before === null ? null : Number(before), limit === null ? undefined : Number(limit)));
   }
 
   // 資料完整性檢查（賽前檢查清單用）：指到已刪除比賽日、場地的賽程；只讀，限管理者
@@ -472,7 +496,10 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     let rowsWritten: number;
     try {
       if (currentVersion !== null) await ensureInitialSnapshot(env.DB, id);
-      ({ updatedAt, rowsWritten } = await writeProject(env.DB, id, parsed.data, { baseVersion, currentVersion }));
+      // 異動紀錄：和存檔前比對，有變動才在同一個交易裡寫 1 列（還原版本時前端帶 X-Restore-From）
+      const restoredFrom = cleanLabel(request.headers.get(RESTORE_FROM_HEADER), MAX_RESTORE_LABEL);
+      const log = saveLogStatements(env.DB, id, adminChange(request), restoredFrom);
+      ({ updatedAt, rowsWritten } = await writeProject(env.DB, id, parsed.data, { baseVersion, currentVersion, log }));
     } catch (err) {
       // 檢查之後、寫入之前剛好有其他裝置存檔：交易內的檢查會擋下來
       if (err instanceof VersionConflictError) return conflict();
@@ -567,7 +594,10 @@ async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, i
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastImport(env.DB, id);
-    if (result) notifyData(env, ctx, id, 'roster');
+    if (result) {
+      await logChange(env.DB, id, adminChange(request), { type: 'roster-undo', classes: result.classes.slice(0, 60), count: result.restored });
+      notifyData(env, ctx, id, 'roster');
+    }
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的匯入' }, 404);
   }
   if (request.method === 'GET') {
@@ -581,6 +611,9 @@ async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, i
     const parsed = await parseJsonBody(request, rosterPutSchema, BODY_LIMITS.roster);
     if (parsed instanceof Response) return parsed;
     const result = await replaceRoster(env.DB, id, parsed.data.classes, parsed.data.entries as RosterEntry[]);
+    if (parsed.data.classes.length) {
+      await logChange(env.DB, id, adminChange(request), { type: 'roster-import', classes: parsed.data.classes.slice(0, 60), count: result.inserted });
+    }
     notifyData(env, ctx, id, 'roster');
     return json({ ok: true, ...result });
   }
@@ -594,7 +627,10 @@ async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastDrawSave(env.DB, id);
-    if (result) notifyData(env, ctx, id, 'draws');
+    if (result) {
+      await logChange(env.DB, id, adminChange(request), { type: 'draws-undo', grade: result.grade, count: result.restored });
+      notifyData(env, ctx, id, 'draws');
+    }
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的儲存' }, 404);
   }
   if (request.method === 'GET') return json(await readDraws(env.DB, id, admin));
@@ -603,6 +639,7 @@ async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id
     const parsed = await parseJsonBody(request, drawsPutSchema, BODY_LIMITS.draws);
     if (parsed instanceof Response) return parsed;
     const saved = await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes);
+    await logChange(env.DB, id, adminChange(request), { type: 'draws-save', grade: parsed.data.grade, count: saved.saved });
     notifyData(env, ctx, id, 'draws');
     return json({ ok: true, ...saved });
   }
@@ -819,6 +856,7 @@ async function handleResults(
     if (parsed instanceof Response) return parsed;
     const { published } = parsed.data;
     const publishedUnit = await publishUnit(env.DB, id, unit.unitId, published);
+    await logChange(env.DB, id, adminChange(request), { type: 'results-publish', unitId: unit.unitId, published });
     notifyData(env, ctx, id, 'results');
     return json({ ok: true, unit: publishedUnit });
   }
@@ -836,6 +874,7 @@ async function handleResults(
         ? json({ error: 'not_final', message: '只有決賽可以公布道次' }, 400)
         : json({ error: 'not_found', message: '這個決賽還沒有名單，請先抽籤並儲存' }, 404);
     }
+    await logChange(env.DB, id, adminChange(request), { type: 'final-lanes', unitId: unit.unitId, published });
     // 預賽已公布：導師的年級賽程（finalLanes）會變，一般人也要重新讀取；不然只通知紀錄組、管理者
     notifyData(env, ctx, id, 'results', !res.affectsPublic);
     return json({ ok: true, unit: res.unit });
