@@ -13,11 +13,14 @@ interface GradeViewState {
   range: string;
   /** 選的班級（三碼，例如 604；null = 不看班級名單） */
   classCode: string | null;
+  /** 年級選「裁判」時選的裁判姓名（null = 還沒選） */
+  refereeName: string | null;
   /** 賽程、成績、總錦標 */
   mode: GradeMode;
   desktopView: DesktopView;
   setAudience(id: string | null): void;
   setClass(code: string | null): void;
+  setReferee(name: string | null): void;
   setRange(range: string): void;
   setMode(mode: GradeMode): void;
   setDesktopView(view: DesktopView): void;
@@ -37,6 +40,7 @@ export const useGradeView = create<GradeViewState>((set) => ({
   audienceId: readString(KEYS.gradeAudience),
   range: readString(KEYS.gradeRange) ?? ALL_RANGE,
   classCode: readString(KEYS.gradeClass),
+  refereeName: readString(KEYS.gradeReferee),
   mode: initialUrlMode ?? parseGradeMode(readString(KEYS.gradeMode)) ?? 'schedule',
   desktopView: initialUrlMode && initialUrlMode !== 'schedule' ? 'grade' : readString(KEYS.desktopView) === 'grade' ? 'grade' : 'grid',
   setAudience: (audienceId) => {
@@ -46,6 +50,10 @@ export const useGradeView = create<GradeViewState>((set) => ({
   setClass: (classCode) => {
     writeString(KEYS.gradeClass, classCode);
     set({ classCode });
+  },
+  setReferee: (refereeName) => {
+    writeString(KEYS.gradeReferee, refereeName);
+    set({ refereeName });
   },
   setRange: (range) => {
     writeString(KEYS.gradeRange, range);

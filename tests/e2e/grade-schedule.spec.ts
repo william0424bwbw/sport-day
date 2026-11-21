@@ -96,3 +96,35 @@ test('簡易賽程表存成圖片：下載 PNG，檔名是標題', async ({ page
   const { statSync } = await import('node:fs');
   expect(statSync(path).size).toBeGreaterThan(10_000);
 });
+
+test('裁判：年級選「裁判」→ 選姓名，列出負責的項目和職務（不分年級，括號是備註）', async ({ page }, testInfo) => {
+  const data = fixture();
+  const evs = data.events as (Ev & { referees: { role?: string; name?: string }[] })[];
+  evs.find((e) => e.id === 'ev-1')!.referees = [{ role: '終點', name: '測甲/測乙' }];
+  evs.find((e) => e.id === 'ev-2')!.referees = [{ role: '發令', name: '測乙(輪替)' }];
+  evs.find((e) => e.id === 'ev-3')!.referees = [{ role: '丈量', name: '測丙' }];
+  await seedProject(page, { ...data, settings: {} });
+
+  const view = await openGrade(page, testInfo.project.name === 'mobile');
+  await view.getByTestId('grade-audiences').selectOption('裁判');
+  await expect(view).toContainText('先在上方選裁判姓名');
+  const names = view.getByTestId('grade-referees');
+  await expect(names.locator('option')).toHaveText(['請選擇', ...['測丙', '測甲', '測乙'].sort(new Intl.Collator('zh-Hant-TW-u-co-stroke').compare)]);
+
+  await names.selectOption('測乙');
+  const rows = view.getByTestId('grade-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.filter({ hasText: '100M + 60M' }).getByTestId('referee-duty')).toHaveText('終點');
+  await expect(rows.filter({ hasText: '跨三個場地' }).getByTestId('referee-duty')).toHaveText('發令（輪替）');
+  await expect(view).not.toContainText('從 Firebase 搬來');
+  await expect(view.getByTestId('grade-summary')).toContainText('測乙・全部：1 天、共 2 項');
+
+  // 選擇會記住；簡易賽程表也標出職務
+  await page.reload();
+  if (testInfo.project.name !== 'mobile') await page.getByTestId('view-grade').click();
+  await expect(page.getByTestId('grade-referees')).toHaveValue('測乙');
+  await page.getByRole('button', { name: /簡易賽程表/ }).click();
+  const preview = page.getByTestId('simple-preview');
+  await expect(preview).toContainText('測乙 運動會賽程表');
+  await expect(preview.getByTestId('simple-referee-duty')).toHaveText(['職務：終點', '職務：發令（輪替）']);
+});

@@ -21,6 +21,7 @@ import { saveNodeAsImage } from '../saveImage';
 import { venueText } from './venueText';
 import { EventRosterList } from './EventRosterList';
 import type { RosterEntry } from '@shared/roster';
+import { refereeDuties } from '@shared/refereeSchedule';
 
 export function SimpleScheduleDialog({
   open,
@@ -31,6 +32,7 @@ export function SimpleScheduleDialog({
   classCode = null,
   rosterEntries = [],
   hiddenFinals = 0,
+  refereeName = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -42,6 +44,8 @@ export function SimpleScheduleDialog({
   rosterEntries?: RosterEntry[];
   /** 選了班級時隱藏的「本班沒有晉級的決賽」筆數（表格最後註明） */
   hiddenFinals?: number;
+  /** 選了裁判：每個項目標出他的職務 */
+  refereeName?: string | null;
 }) {
   // 預設標題：活動名稱＋年級／班級（沒填活動名稱時「五年級 運動會賽程表」）
   const meetName = useMeetName();
@@ -109,14 +113,14 @@ export function SimpleScheduleDialog({
 
         {/* 預覽：模擬 A4 紙張 */}
         <A4Preview testId="simple-preview">
-          <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} />
+          <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} refereeName={refereeName} />
         </A4Preview>
       </div>
 
       {open &&
         createPortal(
           <div id="print-root" className="hidden print:block">
-            <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} />
+            <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} refereeName={refereeName} />
           </div>,
           document.body,
         )}
@@ -125,7 +129,7 @@ export function SimpleScheduleDialog({
         createPortal(
           <div aria-hidden className="pointer-events-none fixed top-0 -left-[10000px] print:hidden">
             <div ref={imageRef} className="w-[210mm] bg-white p-[12mm]" data-testid="simple-image-source">
-              <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} />
+              <SimpleScheduleSheet title={title} subtitle={subtitle} groups={groups} classCode={classCode} rosterEntries={rosterEntries} hiddenFinals={hiddenFinals} refereeName={refereeName} />
             </div>
           </div>,
           document.body,
@@ -142,6 +146,7 @@ export function SimpleScheduleSheet({
   classCode = null,
   rosterEntries = [],
   hiddenFinals = 0,
+  refereeName = null,
 }: {
   title: string;
   subtitle: string;
@@ -150,6 +155,7 @@ export function SimpleScheduleSheet({
   rosterEntries?: RosterEntry[];
   /** 選了班級時隱藏的「本班沒有晉級的決賽」筆數（表格最後註明） */
   hiddenFinals?: number;
+  refereeName?: string | null;
 }) {
   const venues = useProject((s) => s.venues);
   const audiences = audiencesOf(useProject((s) => s.settings));
@@ -184,6 +190,11 @@ export function SimpleScheduleSheet({
                       <td className="py-1.5 pr-2 font-bold">
                         {ev.title || '未命名賽程'}
                         {audience && <span className="ml-1.5 text-[13px] font-semibold text-slate-500">（{audience}）</span>}
+                        {refereeName && (
+                          <span className="block text-[13px] font-bold text-slate-700" data-testid="simple-referee-duty">
+                            職務：{refereeDuties(ev, refereeName).join('、')}
+                          </span>
+                        )}
                         <EventRosterList event={ev} entries={rosterEntries} classCode={classCode} variant="paper" />
                       </td>
                       {show.venues && <td className="w-[9em] py-1.5 pr-2 text-[13px] text-slate-700">{place}</td>}
