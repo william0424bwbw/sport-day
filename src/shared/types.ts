@@ -136,3 +136,16 @@ export interface ProjectResponse extends ProjectData {
 export type Role = 'admin' | 'staff' | 'teacher';
 
 export type EventStatus = 'upcoming' | 'checkin' | 'live' | 'done';
+
+/**
+ * 資料庫檢查出的問題（GET /api/projects/:id/integrity，限管理者）：
+ * 賽程指到已刪除的比賽日（missing_day）或已刪除的場地（missing_venue）。
+ */
+export interface IntegrityIssue {
+  kind: 'missing_day' | 'missing_venue';
+  eventId: string;
+  /** 賽程名稱（沒有標題 = null） */
+  eventTitle: string | null;
+  /** 找不到的比賽日或場地的編號 */
+  missingId: string;
+}

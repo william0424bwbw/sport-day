@@ -1,6 +1,6 @@
 // API 測試：驗證權限、輸入檢查，以及「寫進資料表再讀出來」與原始 JSON 相同
 import { readFileSync } from 'node:fs';
-import { canonical, createReporter, firstDiff, openSocket, sleep } from './lib.mjs';
+import { canonical, createReporter, firstDiff, loadWriteSchema, openSocket, sleep } from './lib.mjs';
 
 export async function runApiTests({ base, token, snapshotFile }) {
   console.log('▶ API 測試');
@@ -14,6 +14,8 @@ export async function runApiTests({ base, token, snapshotFile }) {
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
   const get = async (project) => (await api(`/api/projects/${project}`)).json();
+  // 讀回檢查：GET 讀回來的資料也要符合寫入規則（不然前端原封不動存回去會被擋下）；回傳 '' = 符合
+  const schemaIssues = await loadWriteSchema();
 
   // 權限
   t.check('沒帶密碼 PUT → 401', (await put('t-auth', fixture, null)).status === 401);
@@ -57,6 +59,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
   const back = await get('t-fixture');
   const diff = firstDiff(canonical(fixture), canonical(back));
   t.check('讀回的資料與原始 JSON 相同（含 extra 欄位、跨場地、特殊字元）', !diff, diff || '');
+  t.check('讀回檢查：測試資料讀回後符合寫入規則', !schemaIssues(back), schemaIssues(back));
   t.check('/version 與 PUT 回傳的 updatedAt 一致',
     (await (await api('/api/projects/t-fixture/version')).json()).updatedAt === putBody.updatedAt);
 
@@ -71,11 +74,13 @@ export async function runApiTests({ base, token, snapshotFile }) {
   const back2 = await get('t-fixture');
   const diff2 = firstDiff(canonical(edited), canonical(back2));
   t.check('第二次 PUT 完整取代舊資料、順序正確', !diff2, diff2 || '');
+  t.check('讀回檢查：刪資料、換順序後讀回符合寫入規則', !schemaIssues(back2), schemaIssues(back2));
 
   // 專案設定（聯絡窗口）：有帶就寫入；沒帶 settings（舊版裝置）時保留原值；帶空物件則清除
   const withSettings = { ...structuredClone(fixture), settings: { contact: '體育組 楊合萍老師', note: '其他設定' } };
   await put('t-settings', withSettings);
   const s1 = await get('t-settings');
+  t.check('讀回檢查：有設定的專案讀回符合寫入規則', !schemaIssues(s1), schemaIssues(s1));
   t.check('settings 寫入後讀回相同（含 extra）', !firstDiff(canonical(withSettings), canonical(s1)), firstDiff(canonical(withSettings), canonical(s1)) || '');
   await put('t-settings', fixture);
   const s2 = await get('t-settings');
@@ -97,6 +102,29 @@ export async function runApiTests({ base, token, snapshotFile }) {
   const empty = await get('t-empty');
   t.check('空專案可以存取', empty && empty.events.length === 0 && empty.venues.length === 0);
 
+  // ---- 資料完整性檢查（GET /api/projects/:id/integrity，讀 v_integrity_issues；賽前檢查清單用）----
+  {
+    const integrity = (project, auth = token) => api(`/api/projects/${project}/integrity`, auth ? { headers: { Authorization: `Bearer ${auth}` } } : {});
+    t.check('資料完整性檢查：沒帶密碼 → 401', (await integrity('t-fixture', null)).status === 401);
+    t.check('資料完整性檢查：只能 GET', (await api('/api/projects/t-fixture/integrity', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })).status === 405);
+    const okRes = await integrity('t-fixture');
+    const okBody = await okRes.json();
+    t.check('資料完整性檢查：正常資料 → issues 是空陣列', okRes.ok && Array.isArray(okBody.issues) && okBody.issues.length === 0, JSON.stringify(okBody));
+    const emptyBody = await (await integrity('t-not-exist')).json();
+    t.check('資料完整性檢查：不存在的專案 → issues 是空陣列', Array.isArray(emptyBody.issues) && emptyBody.issues.length === 0, JSON.stringify(emptyBody));
+    // t-integrity 由 run.mjs 在啟動前直接寫進資料庫：賽程指到不存在的比賽日、場地（現在的寫入規則存不進去）
+    const broken = await get('t-integrity');
+    const seeded = broken?.events?.[0]?.dateId === 'gone-day' && broken.events[0].venueIds?.includes('gone-venue');
+    if (!seeded) console.log('  （略過：資料庫規則擋下了 t-integrity 的壞資料，沒辦法建立）');
+    else {
+      const body = await (await integrity('t-integrity')).json();
+      const kinds = (body.issues ?? []).map((i) => `${i.kind}:${i.eventId}:${i.eventTitle}:${i.missingId}`).sort();
+      t.check('資料完整性檢查：列出指到已刪除比賽日、場地的賽程',
+        JSON.stringify(kinds) === JSON.stringify(['missing_day:ev-x:壞掉的賽程:gone-day', 'missing_venue:ev-x:壞掉的賽程:gone-venue']), JSON.stringify(body));
+      t.check('讀回檢查：抓得到壞資料（確認檢查有作用）', schemaIssues(broken).includes('比賽日不存在') && schemaIssues(broken).includes('場地不存在'), schemaIssues(broken));
+    }
+  }
+
   // ---- 防覆蓋：存檔時帶 X-Base-Version，雲端版本不同就拒絕（409），被拒絕的資料另存成版本紀錄 ----
   const putV = (project, body, baseVersion) => api(`/api/projects/${project}`, {
     method: 'PUT',
@@ -112,6 +140,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
     // 下面的步驟要 4 筆賽程；第 4 筆的分鐘有小數（舊資料曾經出現過）
     cur.events.push({ id: 'ev-4', dateId: 'd1', venueIds: ['A'], startMin: 700, endMin: 730.5, title: '第四筆' });
     let ver = (await (await putV('t-diff', cur, 'none')).json()).updatedAt;
+    const schemaFailures = [];
     const steps = [
       ['改一個賽程的標題', (p) => { p.events[1].title = '只改這筆'; }],
       ['改裁判與器材', (p) => { p.events[0].referees = [{ role: '檢錄', name: '甲' }, { role: '終點', name: '乙', note: 'extra' }]; p.events[0].equipment = ['碼錶']; }],
@@ -139,6 +168,8 @@ export async function runApiTests({ base, token, snapshotFile }) {
       const back = await get('t-diff');
       const d = firstDiff(canonical({ ...next, updatedAt: 0 }), canonical({ ...back, updatedAt: 0 }));
       t.check(`只寫變動：${name} → 讀回相同`, res.ok && !d, `${res.status} ${JSON.stringify(body).slice(0, 200)} ${d || ""}`);
+      const bad = schemaIssues(back);
+      if (bad) schemaFailures.push(`${name}：${bad}`);
       cur = next;
       ver = body.updatedAt;
     }
@@ -148,6 +179,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const back = await get('t-diff');
     const d = firstDiff(canonical({ ...full, updatedAt: 0 }), canonical({ ...back, updatedAt: 0 }));
     t.check('只寫變動的結果和整份重寫相同', !d, d || '');
+    t.check('讀回檢查：只寫變動的每一步讀回都符合寫入規則', !schemaFailures.length, schemaFailures.join(' ／ '));
   }
 
   const v0 = await putV('t-guard', fixture, 'none');
@@ -918,6 +950,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const snapBack = await get('t-snapshot');
     const d = firstDiff(canonical(snap), canonical(snapBack));
     t.check(`正式資料快照來回相同（${snap.events.length} 筆賽程）`, !d, d || '');
+    t.check('讀回檢查：正式資料快照讀回符合寫入規則', !schemaIssues(snapBack), schemaIssues(snapBack));
     // 寫入列數：整份重寫 vs 只改一個賽程
     const full = await (await put('t-snap-rows', snap)).json();
     const one = structuredClone(snap);

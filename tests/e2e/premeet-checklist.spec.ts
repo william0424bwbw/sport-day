@@ -63,4 +63,8 @@ test('處理好之後按「重新檢查」，該項移到已完成', async ({ pa
   await expect(card.getByTestId('premeet-done')).toHaveCount(0);
   await card.getByTestId('premeet-done-toggle').click();
   await expect(card.getByTestId('premeet-done').locator('[data-check="recordPassword"]')).toHaveAttribute('data-state', 'ok');
+  // 雲端資料檢查（v_integrity_issues）：正常資料沒有問題，顯示「資料完整」
+  const integrity = card.getByTestId('premeet-done').locator('[data-check="dbIntegrity"]');
+  await expect(integrity).toHaveAttribute('data-state', 'ok');
+  await expect(integrity).toContainText('資料完整');
 });

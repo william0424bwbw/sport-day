@@ -41,6 +41,7 @@ import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
 import { CLEAR_CONFIRM_TEXT, clearAllResults, readClearStatus, undoLastClear } from './resultClear.ts';
 import { isPracticeId, practiceIdOf } from '../shared/practice.ts';
 import { copyToPractice, readPracticeInfo } from './practice.ts';
+import { readIntegrityIssues } from './integrity.ts';
 import { clientIp, guardCheck, guardFail, tooManyAttempts, type GuardScope } from './login-guard.ts';
 import type { DataKind } from '../shared/realtime.ts';
 import {
@@ -307,10 +308,11 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
 
   // /api/projects/:id、/api/projects/:id/version、/api/projects/:id/ws
   //  /api/projects/:id/snapshots、/api/projects/:id/snapshots/:snapshotId（版本紀錄）
-  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots)(?:\/(\d{1,15}))?)?$/);
+  //  /api/projects/:id/integrity（資料完整性檢查）
+  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots|integrity)(?:\/(\d{1,15}))?)?$/);
   if (!m || !ID_RE.test(m[1])) return json({ error: 'not_found' }, 404);
   const id = m[1];
-  const sub = m[2] as 'version' | 'ws' | 'snapshots' | undefined;
+  const sub = m[2] as 'version' | 'ws' | 'snapshots' | 'integrity' | undefined;
   if (m[3] !== undefined && sub !== 'snapshots') return json({ error: 'not_found' }, 404);
 
   // 版本紀錄：只有管理者可以看（內容是完整資料）
@@ -327,6 +329,13 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (m[3] === undefined) return json({ snapshots: await listSnapshots(env.DB, id) });
     const snap = await readSnapshot(env.DB, id, Number(m[3]));
     return snap ? json(snap) : json({ error: 'not_found' }, 404);
+  }
+
+  // 資料完整性檢查（賽前檢查清單用）：指到已刪除比賽日、場地的賽程；只讀，限管理者
+  if (sub === 'integrity') {
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    return json({ issues: await readIntegrityIssues(env.DB, id) });
   }
 
   // WebSocket：即時接收「有新版本」通知（§J）

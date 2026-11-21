@@ -68,6 +68,7 @@ function ready(): ChecklistInput {
     results: {},
     recordPasswordSet: true,
     snapshots: [{ createdAt: NOW.getTime() - 1000, name: '11/20 賽程定稿' }],
+    integrityIssues: [],
   };
 }
 
@@ -131,6 +132,40 @@ describe('賽前檢查清單', () => {
     expect(c.details.join('\n')).toMatch(/四年級 60M：比賽日已刪除/);
   });
 
+  it('雲端資料檢查：沒有問題算完成', () => {
+    const c = find(ready(), 'dbIntegrity');
+    expect(c.state).toBe('ok');
+    expect(c.summary).toBe('資料完整');
+    expect(c.to).toBe('/');
+  });
+
+  it('雲端資料檢查：指到已刪除的比賽日、場地', () => {
+    const input = ready();
+    input.integrityIssues = [
+      { kind: 'missing_venue', eventId: 'e1', eventTitle: '六年級 60M 決賽', missingId: 'old-track' },
+      { kind: 'missing_venue', eventId: 'e1', eventTitle: '六年級 60M 決賽', missingId: 'old-pit' },
+      { kind: 'missing_venue', eventId: 'gone-ev', eventTitle: '五年級 跳遠', missingId: 'old-pit' },
+      { kind: 'missing_day', eventId: 'gone-ev2', eventTitle: null, missingId: 'old-day' },
+    ];
+    const c = find(input, 'dbIntegrity');
+    expect(c.state).toBe('todo');
+    expect(c.count).toBe(3);
+    expect(c.summary).toBe('有 1 筆賽程指到已刪除的比賽日、有 2 筆賽程指到已刪除的場地，請到賽程重新選好');
+    expect(c.details).toEqual(['12/14 (一) 田徑 09:00–09:30 六年級 60M 決賽：場地已刪除', '五年級 跳遠：場地已刪除', '（沒有標題）：比賽日已刪除']);
+    expect(c.linkLabel).toBe('到賽程');
+    input.integrityIssues = [{ kind: 'missing_venue', eventId: 'e2', eventTitle: '六年級 跳遠', missingId: 'old' }, { kind: 'missing_venue', eventId: 'e3', eventTitle: '頒獎（一）', missingId: 'old' }];
+    expect(find(input, 'dbIntegrity').summary).toBe('有 2 筆賽程指到已刪除的場地，請到賽程重新選好');
+  });
+
+  it('雲端資料檢查：讀不到（離線）時顯示讀取中，不算待處理', () => {
+    const input = ready();
+    input.integrityIssues = null;
+    const c = find(input, 'dbIntegrity');
+    expect(c.state).toBe('loading');
+    expect(c.summary).toBe('讀取中…');
+    expect(todoCount(buildChecklist(input))).toBe(0);
+  });
+
   it('同一場地時間重疊（相接不算）', () => {
     const list = [ev('a', 'A', 540, 570), ev('b', 'B', 560, 590), ev('c', 'C', 590, 600), ev('d', 'D', 560, 590, { venueIds: ['pit'] })];
     const pairs = venueConflicts(list, venues);
@@ -171,8 +206,9 @@ describe('賽前檢查清單', () => {
     input.results = null;
     input.recordPasswordSet = null;
     input.snapshots = null;
+    input.integrityIssues = null;
     const items = buildChecklist(input);
-    for (const id of ['roster', 'draws', 'bigRelay', 'awardSlots', 'recordPassword', 'namedVersion', 'testResults'] as CheckId[])
+    for (const id of ['roster', 'draws', 'bigRelay', 'awardSlots', 'recordPassword', 'namedVersion', 'testResults', 'dbIntegrity'] as CheckId[])
       expect(items.find((i) => i.id === id)?.state).toBe('loading');
     expect(todoCount(items)).toBe(0);
   });

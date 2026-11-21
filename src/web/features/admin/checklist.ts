@@ -11,7 +11,7 @@ import type { ResultUnit } from '@shared/resultTypes';
 import type { RosterEntry } from '@shared/roster';
 import { awardCeremonies, awardSlotResolver } from '@shared/sheets';
 import { formatRange } from '@shared/time';
-import type { Day, ProjectSettings, ScheduleEvent, Venue } from '@shared/types';
+import type { Day, IntegrityIssue, ProjectSettings, ScheduleEvent, Venue } from '@shared/types';
 import { adminPath } from './sections';
 
 /** ok = 完成；todo = 待處理；loading = 資料還在讀（或讀不到）；skip = 不適用 */
@@ -39,6 +39,7 @@ export type CheckId =
   | 'classCounts'
   | 'dayDates'
   | 'eventVenues'
+  | 'dbIntegrity'
   | 'venueConflicts'
   | 'referees'
   | 'roster'
@@ -74,6 +75,8 @@ export interface ChecklistInput {
   recordPasswordSet: boolean | null;
   /** 版本紀錄；null = 還沒讀到 */
   snapshots: SnapshotLike[] | null;
+  /** 資料庫檢查出的問題（賽程指到已刪除的比賽日、場地）；null = 還沒讀到或讀不到 */
+  integrityIssues: IntegrityIssue[] | null;
 }
 
 /** 前台（賽程編輯）的網址：比賽日、賽程在前台編輯 */
@@ -204,6 +207,36 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
         ? item('eventVenues', label, SCHEDULE_PATH, '到賽程', 'todo', `${details.length} 個賽程的場地或比賽日要補`, details)
         : item('eventVenues', label, SCHEDULE_PATH, '到賽程', events.length ? 'ok' : 'skip', events.length ? `${events.length} 個賽程` : '還沒有賽程'),
     );
+  }
+
+  // 資料庫的檢查（D1 的 v_integrity_issues）：雲端存的資料是否有賽程指到已刪除的比賽日、場地。
+  // 正常不會有（存檔時就會擋下）；有的話代表雲端資料有問題，要到賽程重新選好。
+  {
+    const label = '雲端資料完整';
+    const issues = input.integrityIssues;
+    if (!issues) out.push(loadingItem('dbIntegrity', label, SCHEDULE_PATH, '到賽程'));
+    else if (!issues.length) out.push(item('dbIntegrity', label, SCHEDULE_PATH, '到賽程', 'ok', '資料完整'));
+    else {
+      const byKind = (kind: IntegrityIssue['kind']) => new Set(issues.filter((i) => i.kind === kind).map((i) => i.eventId)).size;
+      const dayCount = byKind('missing_day');
+      const venueCount = byKind('missing_venue');
+      const parts = [
+        ...(dayCount ? [`有 ${dayCount} 筆賽程指到已刪除的比賽日`] : []),
+        ...(venueCount ? [`有 ${venueCount} 筆賽程指到已刪除的場地`] : []),
+      ];
+      const seen = new Set<string>();
+      const details: string[] = [];
+      for (const i of issues) {
+        const key = `${i.kind}:${i.eventId}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        const local = events.find((e) => e.id === i.eventId);
+        const name = local ? eventText(local, days) : i.eventTitle || '（沒有標題）';
+        details.push(`${name}：${i.kind === 'missing_day' ? '比賽日已刪除' : '場地已刪除'}`);
+      }
+      const count = new Set(issues.map((i) => i.eventId)).size;
+      out.push(item('dbIntegrity', label, SCHEDULE_PATH, '到賽程', 'todo', `${parts.join('、')}，請到賽程重新選好`, details, count));
+    }
   }
 
   // 場地時間重疊
