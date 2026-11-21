@@ -462,8 +462,18 @@ function BigRelayFields({ cell: c, expected }: { cell: CheckInClassCell; expecte
  * 頒獎名單；checkColumns = 獎狀核對版：每列多「印」「核」兩格空白方框，
  * 印獎狀的老師印好一張勾「印」，成績組核對姓名、名次後勾「核」（紙本勾，不用進系統）
  */
-export function AwardSheets({ batches, checkColumns = false }: { batches: AwardBatch[]; checkColumns?: boolean }) {
-  const meetName = useMeetName();
+export function AwardSheets({
+  batches,
+  checkColumns = false,
+  meetName: givenMeetName,
+}: {
+  batches: AwardBatch[];
+  checkColumns?: boolean;
+  /** 大會名稱（獎狀名單連結的頁面沒有載入賽程，由伺服器給）；沒給 = 用賽程設定的 */
+  meetName?: string;
+}) {
+  const storeMeetName = useMeetName();
+  const meetName = givenMeetName ?? storeMeetName;
   const cols = checkColumns ? 7 : 5;
   const box = <span aria-hidden className="inline-block size-[3.2mm] border border-black align-middle" />;
   return (

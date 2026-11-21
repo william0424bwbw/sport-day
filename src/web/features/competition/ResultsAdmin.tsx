@@ -1,7 +1,7 @@
 // 後台「成績公布・頒獎」（管理者）：看各項目的登錄進度與蓋章成績單照片、公布成績。
 // 紀錄組在後台「成績登錄」輸入成績（見 features/results/RecordWorkspace.tsx）。也可以印整個年級的成績記錄表、頒獎名單。
 // 決賽項目可以手動改「頒獎梯次」（存在 settings.awardSlots，沒指定就自動對）。
-import { Camera, Megaphone, PenLine, Printer, RefreshCw, Trophy, Undo2 } from 'lucide-react';
+import { Camera, Link2, Megaphone, PenLine, Printer, RefreshCw, Trophy, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { AWARD_OTHER, awardPlacesOf, awardSlotsOf, GRADES } from '@shared/competition';
@@ -20,6 +20,7 @@ import { toast } from '../../ui/Toast';
 import { unitProgress, useUnitDefs } from '../results/resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from '../results/ResultBits';
 import { AwardPrint, RecordSheetPrint } from '../results/SheetPrint';
+import { AwardLinkCard } from './AwardLinkCard';
 import { adminPath } from '../admin/sections';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -75,7 +76,7 @@ function UnitsOverview({ token }: { token: string }) {
   const error = useResults((s) => s.error);
   const grades = useMemo(() => GRADES.filter((g) => defs.some((d) => d.grade === g.n)), [defs]);
   const [picked, setPicked] = useState<number | null>(null);
-  const [printing, setPrinting] = useState<'record' | 'awards' | null>(null);
+  const [printing, setPrinting] = useState<'record' | 'awards' | 'link' | null>(null);
   const grade = picked ?? grades[0]?.n ?? 6;
   const list = defs.filter((d) => d.grade === grade);
   const published = (g: number) => defs.filter((d) => d.grade === g && units[d.id]?.status === 'published').length;
@@ -131,12 +132,21 @@ function UnitsOverview({ token }: { token: string }) {
           >
             頒獎名單
           </Button>
+          <Button
+            size="sm"
+            icon={<Link2 className="size-3.5" />}
+            onClick={() => setPrinting((p) => (p === 'link' ? null : 'link'))}
+            aria-expanded={printing === 'link'}
+          >
+            獎狀名單連結
+          </Button>
         </div>
       )}
       {printing === 'record' && (
         <RecordSheetPrint key={grade} defs={list} title={`${GRADES[grade - 1].label} 成績記錄表`} onClose={() => setPrinting(null)} />
       )}
       {printing === 'awards' && <AwardPrint key={grade} grade={grade} onClose={() => setPrinting(null)} />}
+      {printing === 'link' && <AwardLinkCard token={token} />}
       {error && <p className="text-sm font-semibold text-rose-700">{error}</p>}
       {defs.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">

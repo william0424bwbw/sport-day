@@ -1104,6 +1104,101 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('賽前準備：組別密碼鎖定不影響紀錄組密碼', (await lockTodos(asRecord)).status === 200);
   }
 
+  // 獎狀名單連結：管理者產生／換新／停用；拿到連結的人只看得到已公布決賽的頒獎名單（全名）。姓名都是假的
+  {
+    const P = `t-award-${Date.now()}`;
+    const RPW = 'award-record-1';
+    const adminJson = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const linkApi = (method, headers = adminJson, project = P) => api(`/api/projects/${project}/award-link`, { method, headers });
+    const list = (awardToken, project = P) =>
+      api(`/api/projects/${project}/award-list`, { headers: awardToken ? { 'X-Award-Token': awardToken } : {} });
+    const entry = (classCode, name) => ({
+      id: `${classCode}-立定跳遠-男-1`, classCode, grade: Number(classCode[0]), item: '立定跳遠', gender: '男', slot: 1, reserve: false, seat: '1', name,
+    });
+    const row = (classCode, mark) => ({ key: `${classCode}-立定跳遠-男-1`, classCode, heat: null, lane: null, mark, status: '', place: null });
+    const unitApi = (unitId, path, method, body) => api(`/api/projects/${P}/results/${encodeURIComponent(unitId)}${path}`, {
+      method, headers: adminJson, body: JSON.stringify(body),
+    });
+
+    await put(P, {
+      venues: [{ id: 'S', name: '司令台' }],
+      dates: [{ id: 'd1', label: '12/14 (一)' }],
+      events: [
+        { id: 'e1', dateId: 'd1', venueIds: ['S'], startMin: 480, endMin: 500, title: '六年級立定跳遠' },
+        { id: 'e2', dateId: 'd1', venueIds: ['S'], startMin: 500, endMin: 520, title: '五年級立定跳遠' },
+        { id: 'e3', dateId: 'd1', venueIds: ['S'], startMin: 600, endMin: 620, title: '頒獎：六年級田賽' },
+      ],
+      settings: { meetName: '獎狀測試運動會' },
+    });
+    await api(`/api/projects/${P}/roster`, {
+      method: 'PUT', headers: adminJson,
+      body: JSON.stringify({ classes: ['501', '601', '602'], entries: [entry('601', '王獎狀'), entry('602', '李獎狀'), entry('501', '陳未公布')] }),
+    });
+    await unitApi('6-立定跳遠-男-final', '', 'PUT', { rows: [row('601', '1.85'), row('602', '1.92')] });
+    await unitApi('6-立定跳遠-男-final', '/publish', 'POST', { published: true });
+    await unitApi('5-立定跳遠-男-final', '', 'PUT', { rows: [row('501', '1.77')] });
+    await api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: RPW }) });
+
+    // 管理者才能產生、看狀態
+    t.check('獎狀連結：沒帶密碼看狀態 → 401', (await linkApi('GET', {})).status === 401);
+    t.check('獎狀連結：沒帶密碼產生 → 401', (await linkApi('POST', {})).status === 401);
+    t.check('獎狀連結：紀錄組不能產生 → 401', (await linkApi('POST', { 'X-Record-Password': encodeURIComponent(RPW) })).status === 401);
+    t.check('獎狀連結：一開始沒有連結', (await (await linkApi('GET')).json()).enabled === false);
+    t.check('獎狀連結：PUT → 405', (await linkApi('PUT')).status === 405);
+
+    // 沒有連結時：不帶代碼、亂帶代碼都是 404（不透露專案存不存在）
+    t.check('獎狀名單：沒帶代碼 → 404', (await list('')).status === 404);
+    t.check('獎狀名單：還沒產生連結時亂帶代碼 → 404', (await list('abcdefghijklmnopqrstuvwx')).status === 404);
+    t.check('獎狀名單：不存在的專案 → 404', (await list('abcdefghijklmnopqrstuvwx', `${P}-nope`)).status === 404);
+
+    const created = await (await linkApi('POST')).json();
+    t.check('獎狀連結：產生 → 回傳代碼（至少 22 個字）', created.ok && typeof created.token === 'string' && created.token.length >= 22 && created.enabled === true,
+      JSON.stringify({ ...created, token: created.token ? '***' : created.token }));
+    const meta = await (await linkApi('GET')).json();
+    t.check('獎狀連結：狀態不含代碼', meta.enabled === true && typeof meta.updatedAt === 'number' && meta.token === undefined);
+
+    const okRes = await list(created.token);
+    const body = await okRes.json();
+    const text = JSON.stringify(body);
+    t.check('獎狀名單：正確代碼 → 200', okRes.status === 200 && Array.isArray(body.batches), `${okRes.status} ${text.slice(0, 200)}`);
+    t.check('獎狀名單：有已公布決賽的全名與名次', text.includes('王獎狀') && text.includes('李獎狀') && body.meetName === '獎狀測試運動會', text.slice(0, 400));
+    const units = (body.batches ?? []).flatMap((b) => b.units);
+    t.check('獎狀名單：還沒公布的決賽只有項目名稱、沒有成績',
+      units.some((u) => u.unitId === '5-立定跳遠-男-final' && u.published === false && u.rows.length === 0) && !text.includes('陳未公布') && !text.includes('1.77'),
+      JSON.stringify(units));
+    t.check('獎狀名單：不帶賽程、名單等其他資料', body.events === undefined && body.entries === undefined && body.units === undefined);
+    t.check('獎狀名單：網址參數 ?t= 也可以', (await api(`/api/projects/${P}/award-list?t=${created.token}`)).status === 200);
+    t.check('獎狀名單：代碼不能拿去別的專案用', (await list(created.token, `${P}-other`)).status === 404);
+    t.check('獎狀名單：POST → 405', (await api(`/api/projects/${P}/award-list`, { method: 'POST', headers: { 'X-Award-Token': created.token } })).status === 405);
+
+    // 換一個連結：舊的失效
+    const rotated = await (await linkApi('POST')).json();
+    t.check('獎狀連結：換新後代碼不同', rotated.token && rotated.token !== created.token);
+    t.check('獎狀連結：換新後舊代碼 → 404', (await list(created.token)).status === 404);
+    t.check('獎狀連結：換新後新代碼 → 200', (await list(rotated.token)).status === 200);
+
+    // 停用
+    const disabled = await (await linkApi('DELETE')).json();
+    t.check('獎狀連結：停用', disabled.ok && disabled.enabled === false);
+    t.check('獎狀連結：停用後代碼 → 404', (await list(rotated.token)).status === 404);
+    t.check('獎狀連結：紀錄組不能停用 → 401', (await linkApi('DELETE', { 'X-Record-Password': encodeURIComponent(RPW) })).status === 401);
+
+    // 亂猜代碼有自己的限制（award:<專案>）：用另一個專案，同一個錯代碼只算一次
+    const L = `${P}-lock`;
+    await put(L, { venues: [], dates: [], events: [] });
+    const good = (await (await linkApi('POST', adminJson, L)).json()).token;
+    const same = [];
+    for (let i = 0; i < 25; i++) same.push((await list('stale-token-stale-token-1', L)).status);
+    t.check('獎狀名單：同一個錯代碼重複 25 次都是 404（不會鎖）', same.every((x) => x === 404), same.join(','));
+    const wrong = [];
+    for (let i = 0; i < 18; i++) wrong.push((await list(`wrong-token-${String(i).padStart(2, '0')}-xxxxxxxxx`, L)).status);
+    t.check('獎狀名單：再連錯 18 次（共 19 次）都是 404', wrong.every((x) => x === 404), wrong.join(','));
+    t.check('獎狀名單：鎖定前正確代碼可以用', (await list(good, L)).status === 200);
+    t.check('獎狀名單：第 20 次錯 → 429', (await list('wrong-token-19-xxxxxxxxx', L)).status === 429);
+    t.check('獎狀名單：鎖定中正確代碼也 429', (await list(good, L)).status === 429);
+    t.check('獎狀名單：鎖定不影響其他專案', (await list('abcdefghijklmnopqrstuvwx', P)).status === 404);
+  }
+
   return t.summary();
 }
 

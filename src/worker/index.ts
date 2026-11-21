@@ -43,6 +43,8 @@ import { CLEAR_CONFIRM_TEXT, clearAllResults, readClearStatus, undoLastClear } f
 import { isPracticeId, practiceIdOf } from '../shared/practice.ts';
 import { copyToPractice, readPracticeInfo } from './practice.ts';
 import { readIntegrityIssues } from './integrity.ts';
+import { checkAwardToken, createAwardLink, disableAwardLink, getAwardLinkMeta, readAwardList } from './awardLink.ts';
+import { AWARD_TOKEN_HEADER } from '../shared/awardList.ts';
 import { clientIp, guardCheck, guardFail, tooManyAttempts, type GuardScope } from './login-guard.ts';
 import type { DataKind } from '../shared/realtime.ts';
 import { ADMIN_ACTOR, prepOpSchema, prepPasswordPutSchema, RECORD_GROUP_ID, type PrepActor } from '../shared/prepTodos.ts';
@@ -360,6 +362,17 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     return json({ ok: true, ...cleared });
   }
 
+  // 獎狀名單連結（給印獎狀的老師，見 awardLink.ts）：
+  //  GET    /api/projects/:id/award-link   連結狀態（限管理者）
+  //  POST   /api/projects/:id/award-link   產生或換一個連結，回傳連結代碼（限管理者；舊連結馬上失效）
+  //  DELETE /api/projects/:id/award-link   停用（限管理者）
+  //  GET    /api/projects/:id/award-list   頒獎名單（X-Award-Token 標頭帶連結代碼；不用登入，只讀）
+  const al = url.pathname.match(/^\/api\/projects\/([^/]+)\/(award-link|award-list)$/);
+  if (al) {
+    if (!ID_RE.test(al[1])) return json({ error: 'not_found' }, 404);
+    return al[2] === 'award-list' ? handleAwardList(request, env, url, al[1]) : handleAwardLink(request, env, al[1]);
+  }
+
   // 成績登錄（docs/results.md）：
   //  /api/projects/:id/record-password、/api/projects/:id/record-check
   //  /api/projects/:id/results、/api/projects/:id/results/:unitId(/publish|/photos|/lanes)
@@ -512,6 +525,39 @@ async function handlePrep(
   if (!result.ok) return json({ error: result.error, message: result.message }, result.status);
   notifyData(env, ctx, id, 'prep');
   return json({ ok: true, todos: await readPrepTodos(env.DB, id), who: viewer.who });
+}
+
+/** 獎狀名單連結：管理者產生、換新、停用（連結代碼只在產生時回傳一次） */
+async function handleAwardLink(request: Request, env: Env, id: string): Promise<Response> {
+  const method = request.method;
+  if (method !== 'GET' && method !== 'POST' && method !== 'DELETE') return json({ error: 'method_not_allowed' }, 405);
+  if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+  if (method === 'GET') return json(await getAwardLinkMeta(env.DB, id));
+  if (method === 'DELETE') {
+    await disableAwardLink(env.DB, id);
+    return json({ ok: true, ...(await getAwardLinkMeta(env.DB, id)) });
+  }
+  return json({ ok: true, ...(await createAwardLink(env.DB, id)) });
+}
+
+/**
+ * 獎狀名單（印獎狀的老師打開連結時讀取）：連結代碼對 → 已公布決賽的頒獎名單（全名）；不寫入 D1。
+ * 代碼錯、已停用、專案不存在都回一樣的 404（不透露專案存不存在）；
+ * 錯的代碼算進密碼猜測限制（範圍 award:<專案代碼>，同一個錯代碼只算一次），鎖定中一律 429。
+ */
+async function handleAwardList(request: Request, env: Env, url: URL, id: string): Promise<Response> {
+  if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+  const token = request.headers.get(AWARD_TOKEN_HEADER) || url.searchParams.get('t') || '';
+  const notFound = () => json({ error: 'not_found', message: '這個連結已經停用或換新了，請向管理者要新的連結' }, 404);
+  if (!token) return notFound();
+  const scope: GuardScope = `award:${id}`;
+  const ip = clientIp(request);
+  const ok = await checkAwardToken(env.DB, id, token);
+  const lockMs = ok ? await guardCheck(env, scope, ip) : await guardFail(env, scope, ip, token);
+  if (lockMs > 0) return tooManyAttempts(lockMs);
+  if (!ok) return notFound();
+  const data = await readAwardList(env.DB, id);
+  return data ? json(data) : notFound();
 }
 
 /** 選手名單：GET 所有人（依設定遮名）；PUT 依班級取代、POST /undo 復原，限管理者 */
