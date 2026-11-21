@@ -166,3 +166,39 @@ test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數�
   const line = page.getByTestId('grade-row').filter({ hasText: /大隊接力/ }).getByTestId('event-roster');
   await expect(line).toHaveText('本班第1組第3道・紅棒・黃衣');
 });
+
+test('網路慢：抽籤資料還沒讀到就開始輸入，輸入的不會被洗掉，三樣都存得進去', async ({ page }) => {
+  // 雲端已經有 602 的大隊接力組道（別人先存的）；讀抽籤資料延遲 3 秒
+  expect((await page.request.put(`/api/projects/${PROJECT_ID}/draws`, { headers: auth, data: { grade: 6, codes: { '602-大隊接力-全-1': '1-4' } } })).ok()).toBe(true);
+  let release!: () => void;
+  const loaded = new Promise<void>((r) => (release = r));
+  await page.route(`**/api/projects/${PROJECT_ID}/draws`, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    await loaded;
+    await route.continue();
+  });
+  const editor = await openDraw(page);
+  await editor.getByRole('button', { name: '六年級', exact: true }).click();
+  const block = editor.getByRole('region', { name: '六年級 大隊接力' });
+  await block.getByTestId('bigrelay-count').fill('16');
+  await block.getByTestId('draw-601-大隊接力-全-1').fill('1-3');
+  await block.getByTestId('bigrelay-baton-601').fill('紅');
+  // 抽籤資料這時才讀到
+  release();
+  await expect(block.getByTestId('draw-602-大隊接力-全-1')).toHaveValue('1-4');
+  await block.getByTestId('bigrelay-bib-601').fill('黃');
+  await expect(block.getByTestId('bigrelay-count')).toHaveValue('16');
+  await expect(block.getByTestId('draw-601-大隊接力-全-1')).toHaveValue('1-3');
+  await expect(block.getByTestId('bigrelay-baton-601')).toHaveValue('紅');
+
+  await editor.getByRole('button', { name: '儲存', exact: true }).click();
+  await expect(editor.getByTestId('draw-status')).not.toContainText('還沒儲存');
+  await expect
+    .poll(async () => ((await (await page.request.get(`/api/projects/${PROJECT_ID}`)).json()) as { settings?: { bigRelay?: unknown } }).settings?.bigRelay, {
+      timeout: 10_000,
+    })
+    .toEqual({ '6': { count: 16, colors: { '601': { baton: '紅', bib: '黃' } } } });
+  const codes = ((await (await page.request.get(`/api/projects/${PROJECT_ID}/draws`, { headers: auth })).json()) as { codes: Record<string, string> }).codes;
+  expect(codes['601-大隊接力-全-1']).toBe('1-3');
+  expect(codes['602-大隊接力-全-1']).toBe('1-4');
+});

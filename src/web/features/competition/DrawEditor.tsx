@@ -37,6 +37,7 @@ import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
 import { DrawPrint } from './DrawPrint';
+import { mergeCodes, mergeRelay } from './draftMerge';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const formatTime = (ms: number) => {
@@ -99,12 +100,23 @@ export function DrawEditor() {
   const blocks = useDrawBlocks(grade);
   const saved = useMemo(() => savedOfGrade(draws.codes, grade), [draws.codes, grade]);
   const savedRelay = useMemo(() => bigRelayOf(settings)[grade] ?? EMPTY_RELAY, [settings, grade]);
-  // 草稿：換年級、讀到雲端資料（含儲存、復原後）時換成雲端的內容
+  // 草稿：換年級時換成雲端的內容；同一個年級讀到雲端資料（剛打開時讀完、別人存了、儲存、復原後）時，
+  // 自己改過還沒存的格子保留，其他換成雲端的（見 draftMerge.ts；網路慢時才不會把輸入到一半的洗掉）
   const token = `${grade}-${draws.version}-${JSON.stringify(bigRelaySetting(savedRelay))}`;
-  const [state, setState] = useState({ token, draft: saved, relay: savedRelay });
-  if (state.token !== token) setState({ token, draft: saved, relay: savedRelay });
-  const draft = state.token === token ? state.draft : saved;
-  const relay = state.token === token ? state.relay : savedRelay;
+  const fresh = { token, grade, base: saved, draft: saved, baseRelay: savedRelay, relay: savedRelay };
+  const [state, setState] = useState(fresh);
+  const current =
+    state.token === token
+      ? state
+      : state.grade !== grade
+        ? fresh
+        : {
+            ...fresh,
+            draft: mergeCodes(state.base, state.draft, saved),
+            relay: mergeRelay(state.baseRelay, state.relay, savedRelay),
+          };
+  if (current !== state) setState(current);
+  const { draft, relay } = current;
   const setDraft = (update: (d: Record<string, string>) => Record<string, string>) =>
     setState((s) => ({ ...s, draft: update(s.draft) }));
   const setRelay = (update: (r: BigRelayGrade) => BigRelayGrade) => setState((s) => ({ ...s, relay: update(s.relay) }));
