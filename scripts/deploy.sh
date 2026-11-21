@@ -3,7 +3,7 @@
 #   1. 測試（SKIP_TESTS=1 可跳過）
 #   2. 備份正式資料（SQL + 每個專案的 JSON），並用寫入規則檢查（scripts/check-schema.sh）
 #   3. 用剛才的備份在本機預演資料庫改版，確認沒有資料減少
-#   4. 建置 → 套用 D1 migrations → 部署 Worker → 同步 ADMIN_TOKEN secret
+#   4. 建置 → 確認附件用的 R2 bucket（沒有就建立）→ 套用 D1 migrations → 部署 Worker → 同步 ADMIN_TOKEN secret
 #   5. 部署後重新讀取每個專案，和部署前的 JSON 比對（賽程完全相同；名單、抽籤、成績比對筆數與內容雜湊）
 . "$(dirname "$0")/_env.sh"
 WORKER_URL="${WORKER_URL:-https://sport-day.teacherbear.workers.dev}"
@@ -26,6 +26,10 @@ node scripts/lib/rehearse-migrations.mjs "backups/sport-day-$STAMP.sql" 2>&1 | g
 
 echo "▶ 建置前端"
 bash scripts/build.sh
+
+# wrangler.jsonc 綁定了 R2 bucket：bucket 不存在時 wrangler deploy 會失敗，所以先確認（可以重複執行）
+echo "▶ 確認附件用的 R2 bucket"
+bash scripts/r2-bucket.sh
 
 echo "▶ 套用 D1 migrations"
 $WR d1 migrations apply sport-day-db --remote

@@ -505,6 +505,24 @@ export async function deleteImage(id: string, t: ImageTarget, token: string): Pr
   await request(imagePath(id, t), { method: 'DELETE', headers: authHeader(token) });
 }
 
+// ---- 道次表／選手名單附件（R2；src/worker/attachments.ts） ----
+
+/** 附件上傳的逾時：PDF 最大 8 MB，手機網路慢時 30 秒不夠 */
+export const ATTACHMENT_UPLOAD_TIMEOUT_MS = 120_000;
+
+/** 上傳一個附件（圖片或 PDF；不能覆蓋），回傳 R2 的 key（<專案>/<附件 id>） */
+export async function uploadAttachment(projectId: string, attId: string, blob: Blob, name: string, token: string): Promise<string> {
+  const url = `${projectPath(projectId)}/attachments/${encodeURIComponent(attId)}?name=${encodeURIComponent(name)}`;
+  const signal = typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function' ? AbortSignal.timeout(ATTACHMENT_UPLOAD_TIMEOUT_MS) : undefined;
+  const res = await request<{ key: string }>(url, {
+    method: 'PUT',
+    headers: { 'Content-Type': blob.type || 'application/octet-stream', ...authHeader(token) },
+    body: blob,
+    ...(signal ? { signal } : {}),
+  });
+  return res.key;
+}
+
 // ---- 校園地圖（底圖） ----
 
 const baseMapPath = (projectId: string, mapId: string) => `${projectPath(projectId)}/base-maps/${encodeURIComponent(mapId)}`;

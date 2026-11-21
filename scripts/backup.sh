@@ -6,6 +6,8 @@
 #   sport-day-<時間>-<專案>-draws.json    抽籤結果                    │ （需要 .env 的 ADMIN_TOKEN；
 #   sport-day-<時間>-<專案>-results.json  成績（含未公布、照片清單）  ┘   沒設定時只警告、不匯出）
 #   sport-day-<時間>-<專案>-photos/       成績單照片（設定 BACKUP_PHOTOS=1 才下載；照片也在 SQL 備份裡）
+#   attachments/<專案>/<附件 id>          道次表／選手名單附件（R2；不在 SQL 備份裡）。需要 ADMIN_TOKEN；
+#                                         同一個附件 id 的內容不會變，已經下載過的略過（每次只下載新的），index.json 記錄類型與檔名
 # 這些檔案含學生姓名：backups/ 不進版控，也不要傳給別人。
 # 設定 BACKUP_MIRROR_DIR（.env）時，會再複製一份到該資料夾（例如 OneDrive），電腦壞掉也還在。
 # 最新一次的時間戳記寫在 backups/latest（deploy.sh 會用到）
@@ -70,6 +72,12 @@ console.log('  ' + id + '：' + d.venues.length + ' 場地、' + d.dates.length 
     fi
   fi
 done
+
+if [ "$COMPETITION" = 1 ]; then
+  echo "▶ 備份附件（R2）"
+  WORKER_URL="$WORKER_URL" ADMIN_TOKEN="$ADMIN_TOKEN" node scripts/lib/attachments.mjs backup backups/attachments
+  if [ -d backups/attachments ]; then FILES+=("backups/attachments"); fi
+fi
 
 echo "$STAMP" > backups/latest
 
