@@ -1,4 +1,6 @@
-import { describeIssues, projectDataSchema } from '../shared/schema.ts';
+import { z } from 'zod';
+import { projectDataSchema } from '../shared/schema.ts';
+import { BODY_LIMITS, parseJsonBody, readJsonBody } from './body.ts';
 import {
   ensureInitialSnapshot,
   listSnapshots,
@@ -265,8 +267,8 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
       notifyData(env, ctx, rc[1], 'results');
       return json({ ok: true, ...restored });
     }
-    const body = await readJson(request);
-    if (!body.ok) return json({ error: 'bad_json' }, 400);
+    const body = await readJsonBody(request, BODY_LIMITS.small);
+    if (body instanceof Response) return body;
     if ((body.body as { confirm?: unknown } | null)?.confirm !== CLEAR_CONFIRM_TEXT) {
       return json({ error: 'confirm_required', message: `請輸入「${CLEAR_CONFIRM_TEXT}」確認` }, 400);
     }
@@ -316,16 +318,9 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
     // 命名版本：PUT /api/projects/:id/snapshots/:snapshotId { name: string | null }
     if (request.method === 'PUT' && m[3] !== undefined) {
-      let body: { name?: unknown };
-      try {
-        body = (await request.json()) as { name?: unknown };
-      } catch {
-        return json({ error: 'bad_json' }, 400);
-      }
-      const name = typeof body.name === 'string' ? body.name.trim() : body.name === null ? null : undefined;
-      if (name === undefined || name === '' || (name !== null && name.length > MAX_SNAPSHOT_NAME)) {
-        return json({ error: 'invalid_payload', message: `版本名稱要 1～${MAX_SNAPSHOT_NAME} 個字` }, 400);
-      }
+      const parsed = await parseJsonBody(request, snapshotNameSchema, BODY_LIMITS.small, `版本名稱要 1～${MAX_SNAPSHOT_NAME} 個字`);
+      if (parsed instanceof Response) return parsed;
+      const { name } = parsed.data;
       return (await nameSnapshot(env.DB, id, Number(m[3]), name)) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
     }
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
@@ -355,16 +350,8 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (request.method === 'PUT' && !sub) {
     if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
 
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return json({ error: 'bad_json' }, 400);
-    }
-    const parsed = projectDataSchema.safeParse(body);
-    if (!parsed.success) {
-      return json({ error: 'invalid_payload', message: describeIssues(parsed.error, body) }, 400);
-    }
+    const parsed = await parseJsonBody(request, projectDataSchema, BODY_LIMITS.project);
+    if (parsed instanceof Response) return parsed;
 
     const baseVersion = parseBaseVersion(request);
     if (baseVersion === 'invalid') return json({ error: 'bad_base_version' }, 400);
@@ -413,14 +400,8 @@ async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, i
   }
   if (request.method === 'PUT') {
     if (!admin) return json({ error: 'unauthorized' }, 401);
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return json({ error: 'bad_json' }, 400);
-    }
-    const parsed = rosterPutSchema.safeParse(body);
-    if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+    const parsed = await parseJsonBody(request, rosterPutSchema, BODY_LIMITS.roster);
+    if (parsed instanceof Response) return parsed;
     const result = await replaceRoster(env.DB, id, parsed.data.classes, parsed.data.entries as RosterEntry[]);
     notifyData(env, ctx, id, 'roster');
     return json({ ok: true, ...result });
@@ -441,14 +422,8 @@ async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id
   if (request.method === 'GET') return json(await readDraws(env.DB, id, admin));
   if (request.method === 'PUT') {
     if (!admin) return json({ error: 'unauthorized' }, 401);
-    let body: unknown;
-    try {
-      body = await request.json();
-    } catch {
-      return json({ error: 'bad_json' }, 400);
-    }
-    const parsed = drawsPutSchema.safeParse(body);
-    if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+    const parsed = await parseJsonBody(request, drawsPutSchema, BODY_LIMITS.draws);
+    if (parsed instanceof Response) return parsed;
     const saved = await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes);
     notifyData(env, ctx, id, 'draws');
     return json({ ok: true, ...saved });
@@ -555,11 +530,9 @@ async function handleBaseMap(request: Request, env: Env, url: URL, id: string, m
     return (await deleteBaseMap(env.DB, id, mapId)) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
   }
   if (method === 'PATCH') {
-    const body = await readJson(request);
-    if (!body.ok) return json({ error: 'bad_json' }, 400);
-    const name = (body.body as { name?: unknown } | null)?.name;
-    if (typeof name !== 'string' || !name.trim() || name.trim().length > MAP_NAME_MAX) return badName();
-    return (await renameBaseMap(env.DB, id, mapId, name.trim())) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
+    const parsed = await parseJsonBody(request, nameSchema(MAP_NAME_MAX), BODY_LIMITS.small);
+    if (parsed instanceof Response) return parsed.status === 400 ? badName() : parsed;
+    return (await renameBaseMap(env.DB, id, mapId, parsed.data.name)) ? json({ ok: true }) : json({ error: 'not_found' }, 404);
   }
   const rawName = url.searchParams.get('name');
   const name = rawName === null ? null : rawName.trim();
@@ -576,13 +549,12 @@ const PHOTO_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 const PUBLISHED = { error: 'published', message: '已公布，只有管理者能修改' };
 
-async function readJson(request: Request): Promise<{ ok: true; body: unknown } | { ok: false }> {
-  try {
-    return { ok: true, body: await request.json() };
-  } catch {
-    return { ok: false };
-  }
-}
+// ---- 小請求的 schema（大小上限見 body.ts 的 BODY_LIMITS.small） ----
+const publishSchema = z.object({ published: z.boolean() });
+/** 名稱：去掉前後空白後 1～max 個字 */
+const nameSchema = (max: number) => z.object({ name: z.string().trim().min(1).max(max) });
+/** 版本名稱：null = 取消命名 */
+const snapshotNameSchema = z.object({ name: z.string().trim().min(1).max(MAX_SNAPSHOT_NAME).nullable() });
 
 /**
  * 成績登錄（見 docs/results.md）
@@ -608,10 +580,8 @@ async function handleResults(
     if (method !== 'GET' && method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
     if (method === 'GET') return json(await getRecordPasswordMeta(env.DB, id));
-    const body = await readJson(request);
-    if (!body.ok) return json({ error: 'bad_json' }, 400);
-    const parsed = recordPasswordPutSchema.safeParse(body.body);
-    if (!parsed.success) return json({ error: 'invalid_payload', message: '密碼需要 6～64 個字' }, 400);
+    const parsed = await parseJsonBody(request, recordPasswordPutSchema, BODY_LIMITS.small, '密碼需要 6～64 個字');
+    if (parsed instanceof Response) return parsed;
     await setRecordPassword(env.DB, id, parsed.data.password);
     return json({ ok: true, ...(await getRecordPasswordMeta(env.DB, id)) });
   }
@@ -667,10 +637,9 @@ async function handleResults(
   if (action === 'publish') {
     if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
-    const body = await readJson(request);
-    if (!body.ok) return json({ error: 'bad_json' }, 400);
-    const published = (body.body as { published?: unknown } | null)?.published;
-    if (typeof published !== 'boolean') return json({ error: 'invalid_payload', message: 'published 要是 true 或 false' }, 400);
+    const parsed = await parseJsonBody(request, publishSchema, BODY_LIMITS.small, 'published 要是 true 或 false');
+    if (parsed instanceof Response) return parsed;
+    const { published } = parsed.data;
     const publishedUnit = await publishUnit(env.DB, id, unit.unitId, published);
     notifyData(env, ctx, id, 'results');
     return json({ ok: true, unit: publishedUnit });
@@ -680,10 +649,9 @@ async function handleResults(
   if (action === 'lanes') {
     if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!admin) return json({ error: 'unauthorized' }, 401);
-    const body = await readJson(request);
-    if (!body.ok) return json({ error: 'bad_json' }, 400);
-    const published = (body.body as { published?: unknown } | null)?.published;
-    if (typeof published !== 'boolean') return json({ error: 'invalid_payload', message: 'published 要是 true 或 false' }, 400);
+    const parsed = await parseJsonBody(request, publishSchema, BODY_LIMITS.small, 'published 要是 true 或 false');
+    if (parsed instanceof Response) return parsed;
+    const { published } = parsed.data;
     const res = await publishFinalLanes(env.DB, id, unit.unitId, published);
     if (!res.ok) {
       return res.error === 'not_final'
@@ -719,10 +687,8 @@ async function handleResults(
     return json({ ok: true, id: result.id, unitUpdatedAt: result.unitUpdatedAt });
   }
 
-  const body = await readJson(request);
-  if (!body.ok) return json({ error: 'bad_json' }, 400);
-  const parsed = resultPutSchema(unit.grade).safeParse(body.body);
-  if (!parsed.success) return json({ error: 'invalid_payload', message: describeIssues(parsed.error) }, 400);
+  const parsed = await parseJsonBody(request, resultPutSchema(unit.grade), BODY_LIMITS.results);
+  if (parsed instanceof Response) return parsed;
   // X-Base-Version：裝置看到的單位版本（updatedAt；沒有這個單位 = none）。沒帶 = 舊版前端，不檢查
   const base = parseUnitBaseVersion(request.headers.get(BASE_VERSION_HEADER));
   if (base === 'invalid') return json({ error: 'bad_base_version', message: 'X-Base-Version 格式不對' }, 400);

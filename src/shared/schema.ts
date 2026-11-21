@@ -31,6 +31,41 @@ export const LIMITS = {
   attachmentDataUrl: 1_900_000,
 } as const;
 
+/** 每一筆資料的未知欄位（存進 extra 欄）最多幾個字：保留舊版或新功能的欄位，但不能把資料庫塞爆 */
+export const EXTRA_MAX = 4_000;
+/** 整份設定最多幾個字（存在 project_settings 一格） */
+export const SETTINGS_MAX = 100_000;
+
+// 各種資料在 schema 裡有定義的欄位（其他的是未知欄位；schema.test.ts 檢查和 schema 一致）
+const VENUE_KEYS = ['id', 'name', 'subtitle', 'checkInPlace', 'mapMarker', 'checkInMarker'];
+const SLOT_KEYS = ['id', 'type', 'startMin', 'endMin', 'staff', 'content'];
+const DAY_KEYS = ['id', 'label', 'category', 'commandDeckEnabled', 'generalStaff', 'commandSlots'];
+const REFEREE_KEYS = ['role', 'name'];
+const EVENT_KEYS = [
+  'id', 'dateId', 'venueIds', 'startMin', 'endMin', 'checkInOffsetMin', 'checkInPlace', 'checkInMarker', 'linkPrev',
+  'title', 'color', 'referees', 'volunteerCount', 'volunteerTask', 'studentCount', 'studentTask', 'equipment',
+  'laneNote', 'attachments', 'actualStartMin', 'actualEndMin', 'audienceIds',
+];
+export const KNOWN_KEYS = { venue: VENUE_KEYS, slot: SLOT_KEYS, day: DAY_KEYS, referee: REFEREE_KEYS, event: EVENT_KEYS } as const;
+
+/** 未知欄位合計不超過 EXTRA_MAX 字 */
+function extraWithin(known: string[]) {
+  const set = new Set(known);
+  return (obj: Record<string, unknown>, ctx: z.RefinementCtx) => {
+    const extra = Object.fromEntries(Object.entries(obj).filter(([k]) => !set.has(k)));
+    if (Object.keys(extra).length && JSON.stringify(extra).length > EXTRA_MAX) {
+      ctx.addIssue({ code: 'custom', message: `其他欄位太大（最多 ${EXTRA_MAX} 字）` });
+    }
+  };
+}
+
+/** 整個物件存成 JSON 不超過 max 字 */
+function sizeWithin(max: number, label: string) {
+  return (obj: unknown, ctx: z.RefinementCtx) => {
+    if (JSON.stringify(obj).length > max) ctx.addIssue({ code: 'custom', message: `${label}太大（最多 ${max} 字）` });
+  };
+}
+
 /** 校園地圖上的圈（見 shared/venueInfo.ts） */
 export const mapMarkerSchema = z.looseObject({
   mapId: z.string().min(1).max(64),
@@ -46,7 +81,7 @@ export const venueSchema = z.looseObject({
   checkInPlace: z.string().max(CHECK_IN_PLACE_MAX).optional(),
   mapMarker: mapMarkerSchema.optional(),
   checkInMarker: mapMarkerSchema.optional(),
-});
+}).superRefine(extraWithin(VENUE_KEYS));
 
 export const commandSlotSchema = z.looseObject({
   id,
@@ -55,7 +90,7 @@ export const commandSlotSchema = z.looseObject({
   endMin: minuteOfDay.optional(),
   staff: text(200).optional(),
   content: text(LIMITS.note).optional(),
-});
+}).superRefine(extraWithin(SLOT_KEYS));
 
 export const daySchema = z.looseObject({
   id,
@@ -70,12 +105,12 @@ export const daySchema = z.looseObject({
     })
     .optional(),
   commandSlots: list(commandSlotSchema, 200).optional(),
-});
+}).superRefine(extraWithin(DAY_KEYS));
 
 export const refereeSchema = z.looseObject({
   role: text(LIMITS.refereeRole).optional(),
   name: text(LIMITS.refereeName).optional(),
-});
+}).superRefine(extraWithin(REFEREE_KEYS));
 
 export const attachmentSchema = z.looseObject({
   name: text(200).optional(),
@@ -112,6 +147,7 @@ export const eventSchema = z
     actualEndMin: minuteOfDay.nullable().optional(),
     audienceIds: list(z.string().max(64), 30).optional(),
   })
+  .superRefine(extraWithin(EVENT_KEYS))
   .superRefine((ev, ctx) => {
     if (typeof ev.startMin === 'number' && typeof ev.endMin === 'number' && ev.endMin < ev.startMin) {
       ctx.addIssue({ code: 'custom', path: ['endMin'], message: '結束時間早於開始時間' });
@@ -215,7 +251,7 @@ export const projectSettingsSchema = z.looseObject({
     )
     .refine((r) => Object.keys(r).length <= 12, { message: '大隊接力設定最多 12 個年級' })
     .optional(),
-});
+}).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 
 export const projectDataSchema = z
   .looseObject({

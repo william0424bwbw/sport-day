@@ -39,6 +39,14 @@ export async function runApiTests({ base, token, snapshotFile }) {
   t.check('標題太長 → 400', (await put('t-bad', withEvent({ title: '長'.repeat(81) }))).status === 400);
   t.check('附件不是 data URL → 400', (await put('t-bad', withEvent({ attachments: [{ name: 'a', type: 'image', dataUrl: 'https://x' }] }))).status === 400);
   t.check('t-bad 被擋下時沒有寫入任何資料', (await get('t-bad')) === null);
+  // 請求大小上限（src/worker/body.ts）：整份賽程 2MB，超過回 413，不寫入
+  const huge = await put('t-bad', { ...fixture, padding: 'x'.repeat(2_100_000) });
+  const hugeBody = await huge.json();
+  t.check('整份賽程超過 2MB → 413', huge.status === 413 && hugeBody.error === 'too_large' && hugeBody.message.includes('2.0 MB'), JSON.stringify(hugeBody));
+  const bigExtra = await put('t-bad', withEvent({ customNote: 'x'.repeat(5000) }));
+  const bigExtraMsg = (await bigExtra.json()).message;
+  t.check('賽程的未知欄位太大 → 400', bigExtra.status === 400 && bigExtraMsg.includes('其他欄位太大'), bigExtraMsg);
+  t.check('未知欄位不大時照常保留（舊版欄位）', (await put('t-bad', withEvent({ customNote: '舊版' }))).ok);
   t.check('不合法的專案代碼 → 404', (await api('/api/projects/bad%20id')).status === 404);
   t.check('不存在的專案 → null', (await get('t-not-exist')) === null);
 

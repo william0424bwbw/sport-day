@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { describeIssues, LIMITS, projectDataSchema } from './schema';
+import { describeIssues, EXTRA_MAX, LIMITS, projectDataSchema, SETTINGS_MAX } from './schema';
 
 const base = () => ({
   venues: [{ id: 'A', name: '跑道' }],
@@ -63,5 +63,32 @@ describe('projectDataSchema 寫入規則', () => {
     const d = base();
     d.events = Array.from({ length: 8 }, (_, i) => ({ ...d.events[0], id: `e${i}`, endMin: 0 }));
     expect(errorOf(d)).toContain('另外還有 3 個問題');
+  });
+});
+
+describe('未知欄位（extra）與設定的大小上限', () => {
+  it('欄位清單和 schema 一致（新增欄位時兩邊都要加，不然會被當成未知欄位計算大小）', async () => {
+    const m = await import('./schema');
+    const keys = (s: unknown) => Object.keys((s as { shape: Record<string, unknown> }).shape).sort();
+    expect(keys(m.eventSchema)).toEqual([...m.KNOWN_KEYS.event].sort());
+    expect(keys(m.venueSchema)).toEqual([...m.KNOWN_KEYS.venue].sort());
+    expect(keys(m.daySchema)).toEqual([...m.KNOWN_KEYS.day].sort());
+    expect(keys(m.commandSlotSchema)).toEqual([...m.KNOWN_KEYS.slot].sort());
+    expect(keys(m.refereeSchema)).toEqual([...m.KNOWN_KEYS.referee].sort());
+  });
+
+  it('未知欄位可以保留，但太大就擋下', () => {
+    const d = base();
+    (d.events[0] as Record<string, unknown>).customNote = '舊版欄位';
+    expect(errorOf(d)).toBeNull();
+    (d.events[0] as Record<string, unknown>).customNote = 'x'.repeat(EXTRA_MAX);
+    expect(errorOf(d)).toBe(`第 1 個賽程「60M」：其他欄位太大（最多 ${EXTRA_MAX} 字）`);
+    const v = base();
+    (v.venues[0] as Record<string, unknown>).blob = 'x'.repeat(EXTRA_MAX);
+    expect(errorOf(v)).toContain('第 1 個場地「跑道」：其他欄位太大');
+  });
+
+  it('設定整份太大就擋下', () => {
+    expect(errorOf({ ...base(), settings: { note: 'x'.repeat(SETTINGS_MAX) } })).toContain('設定太大');
   });
 });
