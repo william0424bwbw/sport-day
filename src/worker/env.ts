@@ -5,6 +5,8 @@ import type { ProjectRoom } from './project-room.ts';
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  /** 道次表／選手名單附件（R2 bucket sport-day-attachments；docs/attachments-r2.md）。沒有綁定時附件 API 回 503 */
+  ATTACHMENTS?: R2Bucket;
   PROJECT_ROOM: DurableObjectNamespace<ProjectRoom>;
   /** 密碼猜測限制（N6）：每個 IP＋範圍一個實例 */
   LOGIN_GUARD: DurableObjectNamespace<LoginGuard>;

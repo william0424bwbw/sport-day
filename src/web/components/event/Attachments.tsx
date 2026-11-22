@@ -1,11 +1,15 @@
 // 道次表附件：清單（可預覽、可刪除）、上傳按鈕（拍照／選擇檔案）、預覽視窗
+// 新的附件存在 R2（{ name, type, key }，用網址讀）；舊資料的 dataUrl 照常能看
 import { Camera, FileText, Image as ImageIcon, Paperclip, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { attachmentUrl } from '@shared/attachments';
 import type { Attachment } from '@shared/types';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { Button, IconButton } from '../../ui/Button';
 import { Modal } from '../../ui/Modal';
 import { toast } from '../../ui/Toast';
+import { uploadAttachment } from '../../services/api';
+import { useSession } from '../../stores/session';
 import { fileToAttachment } from './attachmentUtils';
 
 /** data URL 轉成 blob URL（手機瀏覽器較能開啟 PDF；長字串不會塞進 DOM） */
@@ -42,6 +46,11 @@ export function AttachmentList({ attachments, onRemove, titlePrefix, emptyText =
   const [preview, setPreview] = useState<PreviewState | null>(null);
 
   const open = (att: Attachment) => {
+    const url = att.key ? attachmentUrl(att.key) : null;
+    if (url) {
+      setPreview({ att, url, revoke: false });
+      return;
+    }
     if (!att.dataUrl) {
       toast('這個附件沒有檔案內容', 'error');
       return;
@@ -128,10 +137,18 @@ export function AttachmentUploader({ onAdd }: AttachmentUploaderProps) {
     const files = Array.from(input.files ?? []);
     input.value = '';
     if (files.length === 0) return;
+    const s = useSession.getState();
+    const token = s.sync.adminVerified ? s.adminToken : '';
+    if (!token) {
+      toast('需要管理者密碼才能上傳附件', 'error');
+      return;
+    }
+    const projectId = s.projectId;
+    const upload = (attId: string, blob: Blob, name: string) => uploadAttachment(projectId, attId, blob, name, token);
     setBusy(true);
     const added: Attachment[] = [];
     for (const file of files) {
-      const r = await fileToAttachment(file);
+      const r = await fileToAttachment(file, upload);
       if (r.ok) {
         added.push(r.attachment);
         toast(r.attachment.type === 'pdf' ? `已加入 PDF：${r.attachment.name}` : `已加入道次圖：${r.attachment.name}`, 'success');
@@ -153,7 +170,7 @@ export function AttachmentUploader({ onAdd }: AttachmentUploaderProps) {
       <Button icon={<Paperclip className="size-4" />} disabled={busy} onClick={() => fileRef.current?.click()}>
         選擇檔案
       </Button>
-      {busy && <span className="self-center text-sm text-slate-500">處理中…</span>}
+      {busy && <span className="self-center text-sm text-slate-500">上傳中…</span>}
       <input
         ref={cameraRef}
         type="file"
