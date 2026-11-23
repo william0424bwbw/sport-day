@@ -1,6 +1,6 @@
 // 後台「成績公布・頒獎」：老師查成績看得到哪幾個名次（settings.resultsPublicPlaces；沒設定 = 第 1～6 名）。
 // 一個一個名次打勾：例如第 6 名有兩人並列時，可以多勾第 7 名；也可以選「全部名次」。
-// 伺服器讀成績時就把沒勾的名次拿掉（見 shared/publicResults.ts），不是只在畫面上藏起來；管理者、紀錄組照樣看得到全部。
+// 導師的成績公告：上段列勾選的名次；下段全部選手依成績記錄表順序、每個人都有成績，只有勾選的名次才標名次（見 shared/resultBoard.ts）。
 // 不影響頒獎名單、獎狀名單連結，也不影響積分。
 import { DEFAULT_PUBLIC_PLACE_LIST, PUBLIC_PLACE_CHOICES, publicPlacesOf, publicPlacesText } from '@shared/publicResults';
 import { useProject } from '../../stores/project';
@@ -82,8 +82,8 @@ export function PublicPlacesSettings() {
         )}
       </div>
       <p className="text-xs leading-relaxed text-slate-600">
-        沒勾的名次，成績和名次都不會送到導師的手機（預賽晉級決賽的選手一定會列出）。第 6 名有人並列時，可以多勾第 7 名。
-        管理者、紀錄組照樣看得到全部。不影響頒獎名單、獎狀名單連結和積分。
+        導師的成績公告：上段列出勾選的名次；下段「全部選手」照成績記錄表的順序列出每個人的成績，只有勾選的名次才標名次（例如第 8 號是第 1 名，就在第 8 號標第 1 名）。
+        第 6 名有人並列時，可以多勾第 7 名。管理者、紀錄組看得到全部名次。不影響頒獎名單、獎狀名單連結和積分。
       </p>
     </section>
   );

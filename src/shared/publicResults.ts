@@ -71,8 +71,18 @@ export function capPublicUnit(unit: ResultUnit, shown: readonly number[], rules:
   return { ...unit, rows };
 }
 
-/** 一般人讀成績：已公布的單位依設定拿掉沒勾的名次的成績；全部名次（null）原樣 */
+/**
+ * 一般人讀成績。2026-11-23 使用者決定：導師要看得到每個學生的成績（本班孩子排第 16 名也要知道成績），
+ * 只是名次只標勾選的那幾名（畫面處理，見 resultBoard.ts boardTable 的 restIsAll）。所以伺服器不再拿掉成績，原樣送出。
+ * capPublicUnit 保留給之後需要「連成績都不公開」時使用。
+ */
 export function capPublicUnits(units: ResultUnit[], settings: ProjectSettings | undefined): ResultUnit[] {
+  void settings;
+  return units;
+}
+
+/** 舊版做法：拿掉沒勾的名次的成績（目前沒有使用；見 capPublicUnits） */
+export function capPublicUnitsStrict(units: ResultUnit[], settings: ProjectSettings | undefined): ResultUnit[] {
   const cap = publicPlacesOf(settings);
   if (cap === null) return units;
   const rules = scoringRulesOf(settings);

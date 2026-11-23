@@ -1,7 +1,7 @@
 // 成績公告與總錦標（年級畫面的「成績」「總錦標」）：只看已公布的單位。純函式，前端與測試共用。
 import { GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
 import { BIG_RELAY } from './draw';
-import { awardPlacesOfUnit, classPoints, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
+import { awardPlacesOfUnit, classPoints, compareRows, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
 import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
 import { scheduleEventOfUnit } from './sheets';
 import type { Day, ScheduleEvent } from './types';
@@ -76,13 +76,19 @@ export interface BoardTable {
   main: BoardRow[];
   /** 其他（可以展開） */
   rest: BoardRow[];
+  /**
+   * 導師畫面（有設定看得到的名次）：rest 是「全部選手」，依成績記錄表的順序（組道、班級、編號），
+   * 每個人都有成績，只有勾選的名次才標名次（例如第 8 號是第 1 名，就在第 8 號那一列標第 1 名）
+   */
+  restIsAll: boolean;
 }
 
 /**
  * 一個已公布單位的公告表格（決賽：名次 1～頒獎名單取的名次數（awardPlacesOfUnit，預設 = 積分規則名次數）；預賽：晉級者）。
  * 超過積分規則名次數的名次 points = null（不得分，但列在前面）。
- * publicPlaces = 老師看得到的名次（伺服器已拿掉其他名次的成績；見 publicResults.ts）：
- *   決賽只列這些名次；預賽的晉級者全部列，沒晉級的只列這些名次。null = 全部。
+ * publicPlaces = 老師看得到的名次（null = 全部，例如管理者）：
+ *   上段：決賽列勾選的名次；預賽列晉級者。
+ *   下段（restIsAll）：全部選手依成績記錄表的順序，都有成績；只有勾選的名次標名次，其他不標。
  */
 export function boardTable(
   def: UnitDef,
@@ -97,10 +103,19 @@ export function boardTable(
   const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');
   const base = (r: ResultRow) => ({ key: r.key, classCode: r.classCode, place: ranks[r.key].place, tie: ranks[r.key].tie, mark: mark(r) });
 
+  // 導師畫面：下段是全部選手（成績記錄表的順序），沒勾的名次不標
+  const shown = publicPlaces === null ? null : new Set(publicPlaces);
+  const allInSheetOrder = (qualifiedKeys: Set<string>): BoardRow[] =>
+    [...unit.rows].sort(compareRows).map((r) => {
+      const b = base(r);
+      return { ...b, place: b.place !== null && shown?.has(b.place) ? b.place : null, tie: false, qualified: qualifiedKeys.has(r.key), points: null };
+    });
+
   if (def.round === 'heat') {
     const q = new Set(qualifiers(def.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N).qualified);
     const rows = sorted.map((r) => ({ ...base(r), qualified: q.has(r.key), points: null }));
-    return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified && within(r)) };
+    if (shown) return { main: rows.filter((r) => r.qualified), rest: allInSheetOrder(q), restIsAll: true };
+    return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified && within(r)), restIsAll: false };
   }
   const rule = ruleFor(def, unit, rules);
   const places = awardPlacesOfUnit(def, unit, rules, awardPlaces);
@@ -108,8 +123,9 @@ export function boardTable(
     const place = ranks[r.key].place;
     return { ...base(r), qualified: false, points: place !== null && place <= rule.points.length ? rule.points[place - 1] : null };
   });
+  if (shown) return { main: rows.filter((r) => r.place !== null && shown.has(r.place)), rest: allInSheetOrder(new Set()), restIsAll: true };
   const listed = (r: BoardRow) => r.place !== null && r.place <= places && within(r);
-  return { main: rows.filter(listed), rest: rows.filter((r) => !listed(r) && within(r)) };
+  return { main: rows.filter(listed), rest: rows.filter((r) => !listed(r) && within(r)), restIsAll: false };
 }
 
 /** 冠軍、亞軍、季軍、殿軍（有得分才給；同名次同稱號） */

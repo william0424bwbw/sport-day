@@ -125,8 +125,10 @@ test('成績：只看到已公布的，依比賽日分組；決賽名次、預�
   await expect(final.getByTestId('board-unit-title')).toHaveText('六男 60M 決賽');
   await expect(final.getByTestId('certified-badge')).toHaveText('大會認證');
   await expect(final.getByTestId('photo-thumb').locator('img')).toBeVisible();
+  // 上段 4 名＋下段「全部選手」4 人（依成績記錄表順序）
   const rows = final.getByTestId('board-row');
-  await expect(rows).toHaveCount(4);
+  await expect(rows).toHaveCount(8);
+  await expect(final.getByTestId('board-rest')).toContainText('全部選手');
   await expect(rows.first()).toContainText('601');
   await expect(rows.first()).toContainText('王○一');
   await expect(rows.first()).not.toContainText('王公一');
@@ -136,16 +138,14 @@ test('成績：只看到已公布的，依比賽日分組；決賽名次、預�
   const relay = board.locator('[data-unit-id="6-4×100接力-女-final"]');
   await expect(relay.getByTestId('board-row').first()).toContainText('603');
 
-  // 預賽：前 4 名晉級，其他收起來
+  // 預賽：上段晉級的 4 人；下段全部選手 6 人（預設打開，晉級的也標晉級）
   const heat = board.locator('[data-unit-id="6-60M-男-heat"]');
-  await expect(heat.getByTestId('qualified-badge')).toHaveCount(4);
-  await expect(heat.getByTestId('board-row').filter({ visible: true })).toHaveCount(4);
-  await heat.getByText('沒有晉級的選手（2）').click();
-  await expect(heat.getByTestId('board-row').filter({ visible: true })).toHaveCount(6);
+  await expect(heat.getByTestId('qualified-badge')).toHaveCount(8);
+  await expect(heat.getByTestId('board-row').filter({ visible: true })).toHaveCount(10);
 
   // 選 601：本班的列標出來；只看本班
   await view.getByTestId('grade-classes').selectOption('601');
-  await expect(final.locator('[data-own]')).toHaveCount(1);
+  await expect(final.locator('[data-own]')).toHaveCount(2); // 上段、下段各一列
   await board.getByTestId('only-mine').check();
   await expect(cards).toHaveCount(3);
   await expect(heat.getByTestId('board-row')).toHaveCount(2);
@@ -224,7 +224,7 @@ test('公告連到「成績公告」', async ({ page }, testInfo) => {
   await expect(view.getByTestId('board-unit')).toHaveCount(3);
 });
 
-test('老師只看得到前幾名：設前 3 名 → 決賽只列 3 名、沒有「其他名次」，API 也拿不到後面的成績，總錦標照算', async ({ page }, testInfo) => {
+test('老師只看得到勾選的名次：設前 3 名 → 上段 3 名；下段全部選手依成績記錄表順序都有成績、只標前 3 名；總錦標照算', async ({ page }, testInfo) => {
   test.setTimeout(90_000);
   const data = fixture();
   data.events.push(
@@ -233,12 +233,12 @@ test('老師只看得到前幾名：設前 3 名 → 決賽只列 3 名、沒有
   );
   await seedProject(page, { ...data, settings: { classCounts: { 6: 5 }, rosterNameMode: 'mask', resultsPublicPlaces: 3 } });
 
-  // 一般人讀 API：60M 決賽第 4 名（604，8.6）只有名次、沒有成績；管理者看得到
+  // 一般人讀 API：每個人的成績都拿得到（導師要看本班孩子的成績）；publicPlaces 告訴畫面要標哪些名次
   type Res = { publicPlaces: number | null; units: { id: string; rows: { classCode: string; mark: string; place: number | null }[] }[] };
   const pub = (await (await page.request.get(api('/results'))).json()) as Res;
   const fourth = pub.units.find((u) => u.id === '6-60M-男-final')!.rows.find((r) => r.classCode === '604')!;
   expect(pub.publicPlaces).toEqual([1, 2, 3]);
-  expect(fourth).toMatchObject({ mark: '', place: 4 });
+  expect(fourth.mark).toBe('8.6');
   const adm = (await (await page.request.get(api('/results'), { headers: admin })).json()) as Res;
   expect(adm.publicPlaces).toBeNull();
   expect(adm.units.find((u) => u.id === '6-60M-男-final')!.rows.find((r) => r.classCode === '604')!.mark).toBe('8.6');
@@ -249,13 +249,20 @@ test('老師只看得到前幾名：設前 3 名 → 決賽只列 3 名、沒有
   const board = view.getByTestId('results-board');
   await expect(board.getByTestId('public-places-note')).toContainText('只公布前 3 名');
   const final = board.locator('[data-unit-id="6-60M-男-final"]');
-  await expect(final.getByTestId('board-row')).toHaveCount(3);
-  await expect(final).not.toContainText('其他名次');
-  await expect(final).not.toContainText('8.60');
-  // 預賽：晉級的 4 人都列；沒晉級的（第 5、6 名）不列
+  // 上段：前 3 名
+  const rest = final.getByTestId('board-rest');
+  // 上段 3 列＋下段全部選手
+  await expect(final.getByTestId('board-row')).toHaveCount(3 + (await rest.getByTestId('board-row').count()));
+  // 下段：全部選手（打開的），604 有成績 8.60、沒有標名次
+  await expect(rest).toContainText('全部選手');
+  const r604 = rest.locator('[data-testid="board-row"][data-class="604"]');
+  await expect(r604).toContainText('8.60');
+  await expect(r604.getByTestId('board-place')).toHaveCount(0);
+  // 下段只有前 3 名標名次
+  await expect(rest.getByTestId('board-place')).toHaveCount(3);
+  // 預賽：上段晉級的 4 人；下段全部選手都有成績
   const heat = board.locator('[data-unit-id="6-60M-男-heat"]');
-  await expect(heat.getByTestId('qualified-badge')).toHaveCount(4);
-  await expect(heat).not.toContainText('沒有晉級的選手');
+  await expect(heat.getByTestId('board-rest')).toContainText('全部選手');
 
   // 總錦標照樣算到第 4 名的分數：603 = 4 + 10 = 14 第 1
   await mode(page, '總錦標').click();

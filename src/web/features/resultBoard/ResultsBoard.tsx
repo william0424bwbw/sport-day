@@ -1,7 +1,8 @@
 // 成績公告（年級畫面的「成績」）：選的年級已公布的成績，依比賽日分組（同一天依賽程時間；對不到賽程的放最後「其他」），
 // 最近一次公布的單位標「最新公布」。正式成績以蓋章紙本為準；有上傳紙本照片的單位標「大會認證」，點縮圖看大圖。
 // 決賽列出得分名次（其他名次可以展開），預賽列出晉級決賽的選手。
-// 導師只看得到管理者勾的名次（settings.resultsPublicPlaces，伺服器已拿掉其他名次的成績），其他名次不列。選了班級時標出本班，也可以只看本班。
+// 導師只看得到管理者勾的名次（settings.resultsPublicPlaces）：上段列這些名次；下段「全部選手」依成績記錄表順序列出每個人的成績，
+// 只有勾選的名次才標名次。選了班級時標出本班，也可以只看本班。
 // 姓名一律用公開名單（伺服器依設定遮好的名字）。
 import { BadgeCheck, CalendarDays, ChevronDown, Sparkles } from 'lucide-react';
 import { publicPlacesText } from '@shared/publicResults';
@@ -127,7 +128,9 @@ function UnitCard({
   const people = useMemo(() => peopleOf(def, entries), [def, entries]);
   const table = useMemo(() => boardTable(def, unit, rules, awardPlaces, publicPlaces), [def, unit, rules, awardPlaces, publicPlaces]);
   const heat = def.round === 'heat';
-  const main = onlyMine ? [...table.main, ...table.rest].filter((r) => r.classCode === classCode) : table.main;
+  // 只看本班：導師畫面用「全部選手」那一段（成績記錄表順序，不會重複）
+  const mine = (r: { classCode: string }) => r.classCode === classCode;
+  const main = onlyMine ? (table.restIsAll ? table.rest.filter(mine) : [...table.main, ...table.rest].filter(mine)) : table.main;
   const rest = onlyMine ? [] : table.rest;
   const showName = def.item !== BIG_RELAY;
 
@@ -178,10 +181,14 @@ function UnitCard({
         <BoardTable rows={main} people={people} showName={showName} heat={heat} classCode={classCode} />
       )}
       {rest.length > 0 && (
-        <details className="group border-t border-slate-100">
+        <details className="group border-t border-slate-100" open={table.restIsAll} data-testid="board-rest">
           <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 px-3 text-sm font-semibold text-blue-700 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
             <ChevronDown className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
-            {heat ? `沒有晉級的選手（${rest.length}）` : `其他名次（${rest.length}）`}
+            {table.restIsAll
+              ? `全部選手（依成績記錄表順序，${rest.length} 人）`
+              : heat
+                ? `沒有晉級的選手（${rest.length}）`
+                : `其他名次（${rest.length}）`}
           </summary>
           <BoardTable rows={rest} people={people} showName={showName} heat={heat} classCode={classCode} />
         </details>

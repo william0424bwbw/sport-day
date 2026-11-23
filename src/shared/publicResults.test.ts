@@ -129,36 +129,39 @@ describe('capPublicUnit：預賽', () => {
 });
 
 describe('capPublicUnits', () => {
-  it('全部名次：原樣', () => {
+  it('導師也看得到每個人的成績：伺服器原樣送出（名次只在畫面上標勾選的）', () => {
     const units = [unit('6-60M-男-final', ten())];
-    expect(capPublicUnits(units, { resultsPublicPlaces: 'all' })).toBe(units);
-  });
-  it('沒設定：前 6 名；草稿不動', () => {
-    const draft = unit('6-100M-男-final', ten(), { status: 'draft', publishedAt: null });
-    const [pub, d] = capPublicUnits([unit('6-60M-男-final', ten()), draft], undefined);
-    expect(pub.rows.filter((r) => r.mark).length).toBe(6);
-    expect(d).toBe(draft);
+    expect(capPublicUnits(units, undefined)).toBe(units);
+    expect(capPublicUnits(units, { resultsPublicPlaces: [1, 2, 3] })).toBe(units);
   });
 });
 
-describe('boardTable 的 publicPlaces', () => {
-  it('決賽：前面、其他都只列到第 N 名', () => {
-    const u = capPublicUnit(unit('6-60M-男-final', ten()), top(6), rules, { all: 3, byRule: {}, byItem: {} });
-    const t = boardTable(def('6-60M-男-final'), u, rules, { all: 3, byRule: {}, byItem: {} }, top(6));
-    expect(t.main.map((r) => r.place)).toEqual([1, 2, 3]);
-    expect(t.rest.map((r) => r.place)).toEqual([4, 5, 6]);
+describe('boardTable 的 publicPlaces（導師畫面）', () => {
+  it('決賽：上段列勾選的名次；下段全部選手依成績記錄表順序、都有成績，只標勾選的名次', () => {
+    // 成績倒過來：第 10 號最快（第 1 名）
+    const rows = ten().map((r, i) => ({ ...r, mark: '8.' + String(20 - i).padStart(2, '0') }));
+    const t = boardTable(def('6-60M-男-final'), unit('6-60M-男-final', rows), rules, undefined, top(6));
+    expect(t.restIsAll).toBe(true);
+    expect(t.main.map((r) => r.place)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(t.main[0].key).toBe('k10');
+    // 下段：k1～k10 原本順序，每個人都有成績
+    expect(t.rest.map((r) => r.key)).toEqual(ten().map((r) => r.key));
+    expect(t.rest.every((r) => r.mark !== '')).toBe(true);
+    // k10 是第 1 名（標名次）；k1 是第 10 名（不標）
+    expect(t.rest.find((r) => r.key === 'k10')!.place).toBe(1);
+    expect(t.rest.find((r) => r.key === 'k1')!.place).toBeNull();
+    expect(t.rest.filter((r) => r.place !== null).length).toBe(6);
   });
-  it('決賽：N 比頒獎名次少時，前面也只列到第 N 名', () => {
-    const u = capPublicUnit(unit('6-60M-男-final', ten()), top(3), rules);
-    const t = boardTable(def('6-60M-男-final'), u, rules, undefined, top(3));
+  it('只勾 1、2、3：上段 3 人，下段只標這 3 個名次', () => {
+    const t = boardTable(def('6-60M-男-final'), unit('6-60M-男-final', ten()), rules, undefined, top(3));
     expect(t.main.map((r) => r.place)).toEqual([1, 2, 3]);
-    expect(t.rest).toEqual([]);
+    expect(t.rest.map((r) => r.place)).toEqual([1, 2, 3, null, null, null, null, null, null, null]);
   });
-  it('預賽：晉級的全部列，沒晉級的列到第 N 名', () => {
-    const u = capPublicUnit(unit('6-60M-男-heat', ten(), { qualifyN: 4 }), top(6), rules);
-    const t = boardTable(def('6-60M-男-heat'), u, rules, undefined, top(6));
+  it('預賽：上段晉級者；下段全部選手、標晉級', () => {
+    const t = boardTable(def('6-60M-男-heat'), unit('6-60M-男-heat', ten(), { qualifyN: 4 }), rules, undefined, top(6));
     expect(t.main.map((r) => r.key)).toEqual(['k1', 'k2', 'k3', 'k4']);
-    expect(t.rest.map((r) => r.key)).toEqual(['k5', 'k6']);
+    expect(t.rest).toHaveLength(10);
+    expect(t.rest.filter((r) => r.qualified).map((r) => r.key)).toEqual(['k1', 'k2', 'k3', 'k4']);
   });
   it('沒給 publicPlaces（管理者）：全部', () => {
     const t = boardTable(def('6-60M-男-final'), unit('6-60M-男-final', ten()), rules);

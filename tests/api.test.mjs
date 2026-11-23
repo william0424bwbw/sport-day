@@ -635,35 +635,28 @@ export async function runApiTests({ base, token, snapshotFile }) {
       const unitOf = (body, id) => body.units?.find((u) => u.id === id);
       const marks = (u) => (u?.rows ?? []).filter((r) => r.mark !== '').map((r) => r.mark);
 
+      // 2026-11-23：導師要看得到每個學生的成績，名次只在畫面上標勾選的 → 伺服器原樣送出成績，另給 publicPlaces
       let pub = await read();
       let fin = unitOf(pub, F);
-      t.check('公開名次：沒設定 → 一般人只拿到決賽前 6 名的成績', JSON.stringify(pub.publicPlaces) === '[1,2,3,4,5,6]' && marks(fin).join() === '9.1,9.2,9.3,9.4,9.5,9.6',
-        JSON.stringify(pub.publicPlaces) + JSON.stringify(fin?.rows));
-      t.check('公開名次：第 7 名以後沒有成績、狀態、名次，組道還在', fin?.rows?.length === 9
-        && fin.rows.filter((r) => r.key >= '407').every((r) => r.mark === '' && r.status === '' && r.place === null && r.lane !== null));
-      t.check('公開名次：預賽晉級的 8 人都完整（超過前 6 名也一樣）', marks(unitOf(pub, H)).length === 8, JSON.stringify(unitOf(pub, H)?.rows));
+      t.check('公開名次：沒設定 → publicPlaces 是第 1～6 名', JSON.stringify(pub.publicPlaces) === '[1,2,3,4,5,6]', JSON.stringify(pub.publicPlaces));
+      t.check('公開名次：導師也拿得到每個人的成績（9 人）', marks(fin).length === 9, JSON.stringify(fin?.rows));
+      t.check('公開名次：預賽每個人的成績都拿得到', marks(unitOf(pub, H)).length === 9, JSON.stringify(unitOf(pub, H)?.rows));
       const adm = await read(asAdmin);
-      t.check('公開名次：管理者看得到全部', adm.publicPlaces === null && marks(unitOf(adm, F)).length === 9 && marks(unitOf(adm, H)).length === 9);
+      t.check('公開名次：管理者看得到全部名次', adm.publicPlaces === null && marks(unitOf(adm, F)).length === 9);
       const rec = await read(asRec);
-      t.check('公開名次：紀錄組看得到全部', rec.publicPlaces === null && marks(unitOf(rec, F)).length === 9);
+      t.check('公開名次：紀錄組看得到全部名次', rec.publicPlaces === null && marks(unitOf(rec, F)).length === 9);
 
       await put(P, { ...fixture, settings: { resultsPublicPlaces: 3 } });
       pub = await read();
-      fin = unitOf(pub, F);
-      t.check('公開名次：設前 3 名 → 只拿到 3 個成績', JSON.stringify(pub.publicPlaces) === '[1,2,3]' && marks(fin).length === 3, JSON.stringify(fin?.rows));
-      t.check('公開名次：積分名次內（第 4～6 名）只留名次、沒有成績（總錦標要算分）',
-        fin?.rows?.find((r) => r.key === '405-60M-男-1')?.place === 5 && fin.rows.find((r) => r.key === '405-60M-男-1')?.mark === ''
-        && fin.rows.find((r) => r.key === '407-60M-男-1')?.place === null, JSON.stringify(fin?.rows));
+      t.check('公開名次：舊的「前 3 名」設定 → publicPlaces [1,2,3]、成績照樣都有', JSON.stringify(pub.publicPlaces) === '[1,2,3]' && marks(unitOf(pub, F)).length === 9);
 
       await put(P, { ...fixture, settings: { resultsPublicPlaces: 'all' } });
       pub = await read();
-      t.check('公開名次：設全部 → 一般人也拿到全部', pub.publicPlaces === null && marks(unitOf(pub, F)).length === 9);
-      // 一個一個名次打勾：只勾 1、2、4 → 拿到 3 個成績（第 3 名沒有）
+      t.check('公開名次：設全部 → publicPlaces null', pub.publicPlaces === null && marks(unitOf(pub, F)).length === 9);
       await put(P, { ...fixture, settings: { resultsPublicPlaces: [1, 2, 4] } });
       {
         const pick = await (await api(`/api/projects/${P}/results`)).json();
-        const fin2 = unitOf(pick, F);
-        t.check('公開名次：勾 1、2、4 → 拿到 3 個成績', JSON.stringify(pick.publicPlaces) === '[1,2,4]' && marks(fin2).join() === '9.1,9.2,9.4', JSON.stringify(fin2?.rows));
+        t.check('公開名次：勾 1、2、4 → publicPlaces [1,2,4]', JSON.stringify(pick.publicPlaces) === '[1,2,4]');
       }
       t.check('公開名次：勾的名次重複 → 400', (await put(P, { ...fixture, settings: { resultsPublicPlaces: [1, 1] } })).status === 400);
       t.check('公開名次：不合格的設定 → 400', (await put(P, { ...fixture, settings: { resultsPublicPlaces: 0 } })).status === 400);
