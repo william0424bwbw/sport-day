@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
+import { staffJobsSchema } from './staffJobs';
 import { ATTACHMENT_KEY_RE } from './attachments';
 import { laneOrderError, MAX_RULE_LANES } from './laneRule';
 import { MAX_PUBLIC_PLACES } from './publicResults';
@@ -299,6 +300,8 @@ export const projectSettingsSchema = z.looseObject({
   prepGroups: prepGroupsSchema.optional(),
   /** 賽前準備：自動檢查改歸哪一組（檢查項目 → 組別 id，null = 管理組；沒列的用預設） */
   prepCheckGroups: prepCheckGroupsSchema.optional(),
+  /** 分工：後台的工作由哪一組負責（工作 → 組別 id，null = 只有管理者；沒列的用預設，見 shared/staffJobs.ts） */
+  staffJobs: staffJobsSchema.optional(),
 }).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 
 export const projectDataSchema = z

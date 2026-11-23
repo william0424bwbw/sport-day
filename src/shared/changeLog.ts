@@ -86,7 +86,9 @@ export type ChangeSummary =
   | { type: 'draws-save'; grade: number; count: number }
   | { type: 'draws-undo'; grade: number; count: number }
   | { type: 'results-clear'; units: number; photos: number }
-  | { type: 'results-clear-undo'; units: number; photos: number };
+  | { type: 'results-clear-undo'; units: number; photos: number }
+  /** 各組改自己頁面上的設定（P6；keys = 改了哪些設定） */
+  | { type: 'settings-patch'; keys: string[] };
 
 /** 列表 API 的一筆 */
 export interface ChangeLogItem {
@@ -159,6 +161,13 @@ const FIELD_LABELS: Record<ChangeKind, Record<string, string>> = {
     announcements: '公告',
     prepGroups: '賽前準備組別',
     meetDate: '運動會日期',
+    staffJobs: '分工',
+    bigRelay: '大隊接力設定',
+    drawLanes: '抽籤每組道數',
+    drawLaneUsage: '抽籤用哪幾道',
+    finalLaneRule: '決賽道次規則',
+    awardSlots: '頒獎時段',
+    resultsPublicPlaces: '老師看得到的名次',
   },
 };
 
@@ -249,6 +258,8 @@ export function describeHeadline(summary: ChangeSummary): string {
       return `清除全部成績（${summary.units} 個項目、${summary.photos} 張照片）`;
     case 'results-clear-undo':
       return `復原清除的成績（${summary.units} 個項目、${summary.photos} 張照片）`;
+    case 'settings-patch':
+      return `修改設定：${summary.keys.map((k) => fieldLabel('settings', k)).join('、')}`;
     default:
       return '其他異動';
   }

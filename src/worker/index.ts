@@ -47,7 +47,7 @@ import { readIntegrityIssues } from './integrity.ts';
 import { checkAwardToken, createAwardLink, disableAwardLink, getAwardLinkMeta, readAwardList } from './awardLink.ts';
 import { AWARD_TOKEN_HEADER } from '../shared/awardList.ts';
 import { adminWho, listChanges, logChange, saveLogStatements } from './changeLog.ts';
-import { cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, RESTORE_FROM_HEADER } from '../shared/changeLog.ts';
+import { cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, prepChangeActor, RESTORE_FROM_HEADER } from '../shared/changeLog.ts';
 import { clientIp, guardCheck, guardFail, tooManyAttempts, type GuardScope } from './login-guard.ts';
 import type { DataKind } from '../shared/realtime.ts';
 import { ADMIN_ACTOR, prepOpSchema, prepPasswordPutSchema, RECORD_GROUP_ID, type PrepActor } from '../shared/prepTodos.ts';
@@ -57,8 +57,11 @@ import {
   getPrepPasswordMeta,
   readPrepGroups,
   readPrepTodos,
+  readStaffConfig,
   setPrepPassword,
 } from './prep.ts';
+import { jobOwner, jobsOfGroup, settingsKeysOf, settingsPatchSchema, type StaffConfig, type StaffJobId } from '../shared/staffJobs.ts';
+import { patchSettings } from './settingsPatch.ts';
 import {
   deleteBaseMap,
   deleteImage,
@@ -175,10 +178,72 @@ async function prepViewer(request: Request, env: Env, projectId: string): Promis
   return null;
 }
 
-/** 紀錄組：管理者，或帶了正確的紀錄組密碼 */
-async function isRecorder(request: Request, env: Env, projectId: string): Promise<boolean> {
+// ---- P6 分工：各組依管理者的分工設定使用後台的工作（見 shared/staffJobs.ts） ----
+
+/**
+ * 用組別密碼登入的組別 id：組別密碼（X-Prep-Group／X-Prep-Password；紀錄組可以用紀錄組密碼）
+ * 或舊的紀錄組密碼標頭（X-Record-Password = 紀錄組）；都沒有 = null
+ */
+async function staffGroupOf(request: Request, env: Env, projectId: string): Promise<string | null> {
+  if (await prepPasswordOk(request, env, projectId)) return prepCredentialOf(request)!.groupId;
+  if (await recordPasswordOk(request, env, projectId)) return RECORD_GROUP_ID;
+  return null;
+}
+
+/** 同一個請求的分工設定只讀一次 */
+const staffConfigCache = new WeakMap<Request, Promise<StaffConfig>>();
+function staffConfigOf(request: Request, env: Env, projectId: string): Promise<StaffConfig> {
+  let cached = staffConfigCache.get(request);
+  if (!cached) {
+    cached = readStaffConfig(env.DB, projectId);
+    staffConfigCache.set(request, cached);
+  }
+  return cached;
+}
+
+/** 這個請求的身分負責哪些工作：管理者 = 'admin'（全部）；沒登入 = [] */
+async function staffJobsOf(request: Request, env: Env, projectId: string): Promise<StaffJobId[] | 'admin'> {
+  if (isAdmin(request, env)) return 'admin';
+  const group = await staffGroupOf(request, env, projectId);
+  if (!group) return [];
+  return jobsOfGroup(await staffConfigOf(request, env, projectId), group);
+}
+
+/** 能不能做這個工作：管理者，或分工設定裡負責這個工作的那一組 */
+async function canDoJob(request: Request, env: Env, projectId: string, job: StaffJobId): Promise<boolean> {
   if (isAdmin(request, env)) return true;
-  return recordPasswordOk(request, env, projectId);
+  const group = await staffGroupOf(request, env, projectId);
+  return group !== null && jobOwner(await staffConfigOf(request, env, projectId), job) === group;
+}
+
+/** 負責任何一個工作（看得到全名、還沒公布的成績）：管理者或有分到工作的組別 */
+async function hasAnyJob(request: Request, env: Env, projectId: string, jobs?: readonly StaffJobId[]): Promise<boolean> {
+  const mine = await staffJobsOf(request, env, projectId);
+  if (mine === 'admin') return true;
+  return jobs ? mine.some((j) => jobs.includes(j)) : mine.length > 0;
+}
+
+/** 異動紀錄的身分：管理者，或用組別密碼的那一組 */
+async function changeActorOf(request: Request, env: Env, projectId: string) {
+  if (isAdmin(request, env)) return adminChange(request);
+  const group = await staffGroupOf(request, env, projectId);
+  return { actor: group ? prepChangeActor(group) : 'unknown', device: deviceOf(request) };
+}
+
+/** 成績登錄：管理者，或負責「成績登錄」的那一組 */
+function isRecorder(request: Request, env: Env, projectId: string): Promise<boolean> {
+  return canDoJob(request, env, projectId, 'record');
+}
+
+/** 看得到還沒公布的成績、照片：成績登錄、成績公布、表格列印這三個工作 */
+const DRAFT_JOBS: readonly StaffJobId[] = ['record', 'awards', 'tables'];
+
+/** 密碼猜測限制用的專案代碼：網址 /api/projects/:id/…，或 /api/sheet?project=:id（各組匯入名單）；陣列第 2 個是代碼 */
+function guardProjectOf(url: URL): [string, string] | null {
+  const pm = url.pathname.match(/^\/api\/projects\/([^/]+)\//);
+  if (pm) return [pm[0], pm[1]];
+  const p = url.pathname === '/api/sheet' ? url.searchParams.get('project') : null;
+  return p ? ['', p] : null;
 }
 
 /**
@@ -198,7 +263,7 @@ async function guardCredentials(request: Request, env: Env, url: URL): Promise<R
     scope = 'admin';
     ok = isAdmin(request, env);
   } else if (recordPasswordOf(request)) {
-    const pm = url.pathname.match(/^\/api\/projects\/([^/]+)\//);
+    const pm = guardProjectOf(url);
     if (!pm || !ID_RE.test(pm[1])) return null;
     scope = `p:${pm[1]}`;
     ok = await recordPasswordOk(request, env, pm[1]);
@@ -206,7 +271,7 @@ async function guardCredentials(request: Request, env: Env, url: URL): Promise<R
     // 賽前準備的組別密碼：自己的範圍，錯的次數不和紀錄組密碼混在一起；同一個錯密碼重複送只算一次
     const cred = prepCredentialOf(request);
     if (!cred) return null;
-    const pm = url.pathname.match(/^\/api\/projects\/([^/]+)\//);
+    const pm = guardProjectOf(url);
     if (!pm || !ID_RE.test(pm[1])) return null;
     const prepScope: GuardScope = `prep:${pm[1]}`;
     const ip = clientIp(request);
@@ -277,7 +342,10 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
 
   // /api/sheet?url=…：管理者匯入名單時，由伺服器讀 Google 試算表的 CSV（瀏覽器直接讀會被 CORS 擋）
   if (url.pathname === '/api/sheet' && request.method === 'GET') {
-    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    // 管理者；或負責「選手名單」的組別（帶 ?project=<專案代碼>）
+    const sheetProject = url.searchParams.get('project') ?? '';
+    const sheetOk = isAdmin(request, env) || (ID_RE.test(sheetProject) && (await canDoJob(request, env, sheetProject, 'roster')));
+    if (!sheetOk) return json({ error: 'unauthorized' }, 401);
     const csvUrl = googleSheetCsvUrl(url.searchParams.get('url') ?? '');
     if (!csvUrl) return json({ error: 'bad_url', message: '請貼上 Google 試算表的網址（docs.google.com/spreadsheets/…）' }, 400);
     const res = await fetch(csvUrl, { redirect: 'follow' });
@@ -430,11 +498,32 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   //  /api/projects/:id/snapshots、/api/projects/:id/snapshots/:snapshotId（版本紀錄）
   //  /api/projects/:id/integrity（資料完整性檢查）
   //  /api/projects/:id/changes?before=<id>&limit=50（異動紀錄）
-  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots|integrity|changes)(?:\/(\d{1,15}))?)?$/);
+  const m = url.pathname.match(/^\/api\/projects\/([^/]+)(?:\/(version|ws|snapshots|integrity|changes|settings)(?:\/(\d{1,15}))?)?$/);
   if (!m || !ID_RE.test(m[1])) return json({ error: 'not_found' }, 404);
   const id = m[1];
-  const sub = m[2] as 'version' | 'ws' | 'snapshots' | 'integrity' | 'changes' | undefined;
+  const sub = m[2] as 'version' | 'ws' | 'snapshots' | 'integrity' | 'changes' | 'settings' | undefined;
   if (m[3] !== undefined && sub !== 'snapshots') return json({ error: 'not_found' }, 404);
+
+  // P6：各組改自己頁面上的設定 PATCH /api/projects/:id/settings { settings: { 欄位: 值 | null } }
+  // 管理者可以改任何設定（contact 除外）；各組只能改分到的工作用到的設定（shared/staffJobs.ts 的 JOB_SETTINGS）
+  if (sub === 'settings') {
+    if (request.method !== 'PATCH') return json({ error: 'method_not_allowed' }, 405);
+    const jobs = await staffJobsOf(request, env, id);
+    if (jobs !== 'admin' && jobs.length === 0) return json({ error: 'unauthorized' }, 401);
+    const parsed = await parseJsonBody(request, settingsPatchSchema, BODY_LIMITS.small * 16);
+    if (parsed instanceof Response) return parsed;
+    const patch = parsed.data.settings;
+    if (jobs !== 'admin') {
+      const allowed = settingsKeysOf(jobs);
+      const denied = Object.keys(patch).filter((k) => !allowed.has(k));
+      if (denied.length) return json({ error: 'forbidden', message: '這一組不能改這個設定，請找管理者' }, 403);
+    }
+    const result = await patchSettings(env.DB, id, patch);
+    if (!result.ok) return json({ error: result.error, message: result.message }, result.status);
+    await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'settings-patch', keys: Object.keys(patch) });
+    ctx.waitUntil(notifyRoom(env, id, result.updatedAt));
+    return json({ ok: true, updatedAt: result.updatedAt });
+  }
 
   // 版本紀錄：只有管理者可以看（內容是完整資料）
   if (sub === 'snapshots') {
@@ -601,32 +690,33 @@ async function handleAwardList(request: Request, env: Env, url: URL, id: string)
   return data ? json(data) : notFound();
 }
 
-/** 選手名單：GET 所有人（依設定遮名）；PUT 依班級取代、POST /undo 復原，限管理者 */
+/** 選手名單：GET 所有人（依設定遮名）；PUT 依班級取代、POST /undo 復原，限管理者與負責「選手名單」的組別 */
 async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, id: string, undo: boolean): Promise<Response> {
-  const admin = isAdmin(request, env);
+  const canEdit = () => canDoJob(request, env, id, 'roster');
   if (undo) {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastImport(env.DB, id);
     if (result) {
-      await logChange(env.DB, id, adminChange(request), { type: 'roster-undo', classes: result.classes.slice(0, 60), count: result.restored });
+      await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'roster-undo', classes: result.classes.slice(0, 60), count: result.restored });
       notifyData(env, ctx, id, 'roster');
     }
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的匯入' }, 404);
   }
   if (request.method === 'GET') {
-    const roster = await readRoster(env.DB, id, admin);
-    // 管理者、紀錄組看全名（紀錄組讀不到匯入紀錄）；其他人依「姓名顯示方式」在伺服器端先遮好，不會把全名送到手機
-    if (!admin && !(await isRecorder(request, env, id))) roster.entries = applyNameMode(roster.entries, nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) }));
+    // 匯入紀錄：管理者、負責選手名單的組別
+    const roster = await readRoster(env.DB, id, await canEdit());
+    // 管理者、有分到後台工作的組別看全名；其他人依「姓名顯示方式」在伺服器端先遮好，不會把全名送到手機
+    if (!(await hasAnyJob(request, env, id))) roster.entries = applyNameMode(roster.entries, nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) }));
     return json(roster);
   }
   if (request.method === 'PUT') {
-    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const parsed = await parseJsonBody(request, rosterPutSchema, BODY_LIMITS.roster);
     if (parsed instanceof Response) return parsed;
     const result = await replaceRoster(env.DB, id, parsed.data.classes, parsed.data.entries as RosterEntry[]);
     if (parsed.data.classes.length) {
-      await logChange(env.DB, id, adminChange(request), { type: 'roster-import', classes: parsed.data.classes.slice(0, 60), count: result.inserted });
+      await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'roster-import', classes: parsed.data.classes.slice(0, 60), count: result.inserted });
     }
     notifyData(env, ctx, id, 'roster');
     return json({ ok: true, ...result });
@@ -634,26 +724,26 @@ async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, i
   return json({ error: 'method_not_allowed' }, 405);
 }
 
-/** 抽籤分組：GET 所有人（只有組別道次，沒有姓名）；PUT 依年級取代、POST /undo 復原，限管理者 */
+/** 抽籤分組：GET 所有人（只有組別道次，沒有姓名）；PUT 依年級取代、POST /undo 復原，限管理者與負責「抽籤分組」的組別 */
 async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id: string, undo: boolean): Promise<Response> {
-  const admin = isAdmin(request, env);
+  const canEdit = () => canDoJob(request, env, id, 'draw');
   if (undo) {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastDrawSave(env.DB, id);
     if (result) {
-      await logChange(env.DB, id, adminChange(request), { type: 'draws-undo', grade: result.grade, count: result.restored });
+      await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'draws-undo', grade: result.grade, count: result.restored });
       notifyData(env, ctx, id, 'draws');
     }
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的儲存' }, 404);
   }
-  if (request.method === 'GET') return json(await readDraws(env.DB, id, admin));
+  if (request.method === 'GET') return json(await readDraws(env.DB, id, await canEdit()));
   if (request.method === 'PUT') {
-    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const parsed = await parseJsonBody(request, drawsPutSchema, BODY_LIMITS.draws);
     if (parsed instanceof Response) return parsed;
     const saved = await replaceDraws(env.DB, id, parsed.data.grade, parsed.data.codes);
-    await logChange(env.DB, id, adminChange(request), { type: 'draws-save', grade: parsed.data.grade, count: saved.saved });
+    await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'draws-save', grade: parsed.data.grade, count: saved.saved });
     notifyData(env, ctx, id, 'draws');
     return json({ ok: true, ...saved });
   }
@@ -787,8 +877,9 @@ const snapshotNameSchema = z.object({ name: z.string().trim().min(1).max(MAX_SNA
 
 /**
  * 成績登錄（見 docs/results.md）
- *   紀錄組（X-Record-Password 或管理者）：寫成績、上傳／刪除照片，但已公布的單位只有管理者能改
- *   管理者：公布、設定紀錄組密碼
+ *   負責「成績登錄」的組別（組別密碼或紀錄組密碼）或管理者：寫成績、上傳／刪除照片，但已公布的單位只有管理者能改
+ *   負責「成績公布・頒獎」的組別或管理者：公布成績、公布決賽道次
+ *   管理者：設定紀錄組密碼（= 紀錄組的組別密碼）
  *   所有人：讀已公布的成績與照片
  */
 async function handleResults(
@@ -831,7 +922,7 @@ async function handleResults(
     if (method === 'GET') {
       const photo = await readPhoto(env.DB, id, param);
       // 還沒公布的照片：不是紀錄組就當作不存在
-      if (!photo || (photo.status !== 'published' && !(await isRecorder(request, env, id)))) return json({ error: 'not_found' }, 404);
+      if (!photo || (photo.status !== 'published' && !(await hasAnyJob(request, env, id, DRAFT_JOBS)))) return json({ error: 'not_found' }, 404);
       return new Response(photo.data, {
         headers: {
           'Content-Type': photo.mime,
@@ -856,29 +947,29 @@ async function handleResults(
   // 全部成績：一般人只拿到已公布的，而且只到設定的名次（settings.resultsPublicPlaces；見 shared/publicResults.ts）
   if (param === undefined) {
     if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-    return json(await readResultsFor(env.DB, id, await isRecorder(request, env, id)));
+    return json(await readResultsFor(env.DB, id, await hasAnyJob(request, env, id, DRAFT_JOBS)));
   }
 
   const unit = unitIdFromPath(param);
   if (!unit) return json({ error: 'not_found' }, 404);
 
-  // 公布／取消公布：管理者
+  // 公布／取消公布：管理者、負責「成績公布・頒獎」的組別
   if (action === 'publish') {
     if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (!(await canDoJob(request, env, id, 'awards'))) return json({ error: 'unauthorized' }, 401);
     const parsed = await parseJsonBody(request, publishSchema, BODY_LIMITS.small, 'published 要是 true 或 false');
     if (parsed instanceof Response) return parsed;
     const { published } = parsed.data;
     const publishedUnit = await publishUnit(env.DB, id, unit.unitId, published);
-    await logChange(env.DB, id, adminChange(request), { type: 'results-publish', unitId: unit.unitId, published });
+    await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'results-publish', unitId: unit.unitId, published });
     notifyData(env, ctx, id, 'results');
     return json({ ok: true, unit: publishedUnit });
   }
 
-  // 公布／取消公布決賽道次：管理者（決賽抽籤、確認後才讓導師看到組道；見 docs/results.md）
+  // 公布／取消公布決賽道次：管理者、負責「成績公布・頒獎」的組別（決賽抽籤、確認後才讓導師看到組道；見 docs/results.md）
   if (action === 'lanes') {
     if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
-    if (!admin) return json({ error: 'unauthorized' }, 401);
+    if (!(await canDoJob(request, env, id, 'awards'))) return json({ error: 'unauthorized' }, 401);
     const parsed = await parseJsonBody(request, publishSchema, BODY_LIMITS.small, 'published 要是 true 或 false');
     if (parsed instanceof Response) return parsed;
     const { published } = parsed.data;
@@ -888,7 +979,7 @@ async function handleResults(
         ? json({ error: 'not_final', message: '只有決賽可以公布道次' }, 400)
         : json({ error: 'not_found', message: '這個決賽還沒有名單，請先抽籤並儲存' }, 404);
     }
-    await logChange(env.DB, id, adminChange(request), { type: 'final-lanes', unitId: unit.unitId, published });
+    await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'final-lanes', unitId: unit.unitId, published });
     // 預賽已公布：導師的年級賽程（finalLanes）會變，一般人也要重新讀取；不然只通知紀錄組、管理者
     notifyData(env, ctx, id, 'results', !res.affectsPublic);
     return json({ ok: true, unit: res.unit });

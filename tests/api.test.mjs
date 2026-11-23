@@ -1128,7 +1128,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('賽前準備：組別密碼太短 → 400', (await setGroupPw('competition', '123')).status === 400);
     t.check('賽前準備：管理者設定競賽組、成績組密碼', (await setGroupPw('competition', CPW)).ok && (await setGroupPw('results', SPW)).ok);
     const meta = await (await api(`/api/projects/${P}/prep-passwords`, { headers: adminJson })).json();
-    t.check('賽前準備：管理者看得到哪幾組設了密碼', meta.groups?.competition?.set === true && meta.groups?.results?.set === true && !meta.groups?.record);
+    t.check('賽前準備：管理者看得到哪幾組設了密碼', meta.groups?.competition?.set === true && meta.groups?.results?.set === true && meta.groups?.record?.set === true);
     t.check('賽前準備：各組看不到密碼狀態 → 401', (await api(`/api/projects/${P}/prep-passwords`, { headers: asGroup('competition', CPW) })).status === 401);
 
     // 讀取：導師、工作人員（沒帶密碼）看不到
@@ -1194,6 +1194,74 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('賽前準備：組別密碼第 20 次錯 → 429', (await lockTodos(asGroup('competition', 'bad-19-pw'))).status === 429);
     t.check('賽前準備：鎖定中正確的組別密碼也 429', (await lockTodos(asGroup('competition', CPW))).status === 429);
     t.check('賽前準備：組別密碼鎖定不影響紀錄組密碼', (await lockTodos(asRecord)).status === 200);
+  }
+
+  // P6 分工：各組依分工設定使用後台的工作（shared/staffJobs.ts）。預設：選手名單、抽籤、表格 → 競賽組；成績登錄 → 紀錄組；成績公布 → 成績組
+  {
+    const P = `t-staff-${Date.now()}`;
+    const adminJson = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const RPW = 'staff-record-1';
+    const RPW2 = 'staff-record-2';
+    const CPW = 'staff-comp-1';
+    const SPW = 'staff-results-1';
+    const group = (groupId, pw) => ({ 'Content-Type': 'application/json', 'X-Prep-Group': groupId, 'X-Prep-Password': encodeURIComponent(pw) });
+    const asRecord = { 'Content-Type': 'application/json', 'X-Record-Password': encodeURIComponent(RPW) };
+    const comp = group('competition', CPW);
+    const results = group('results', SPW);
+    const drawsPut = (headers) => api(`/api/projects/${P}/draws`, { method: 'PUT', headers, body: JSON.stringify({ grade: 6, codes: {} }) });
+    const patch = (headers, settings) => api(`/api/projects/${P}/settings`, { method: 'PATCH', headers, body: JSON.stringify({ settings }) });
+    const publish = (headers) => api(`/api/projects/${P}/results/${encodeURIComponent('6-60M-男-heat')}/publish`, {
+      method: 'POST', headers, body: JSON.stringify({ published: false }),
+    });
+
+    await put(P, fixture);
+    await api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: RPW }) });
+    for (const [g, pw] of [['competition', CPW], ['results', SPW]]) {
+      await api(`/api/projects/${P}/prep-passwords/${g}`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: pw }) });
+    }
+
+    // 紀錄組密碼 = 紀錄組的組別密碼
+    const meta = await (await api(`/api/projects/${P}/prep-passwords`, { headers: adminJson })).json();
+    t.check('分工：紀錄組密碼算紀錄組的組別密碼（管理組別顯示已設定）', meta.groups?.record?.set === true, JSON.stringify(meta));
+    t.check('分工：用組別密碼方式帶紀錄組密碼 → 紀錄組',
+      (await (await api(`/api/projects/${P}/prep-todos`, { headers: group('record', RPW) })).json()).who === 'record');
+    await api(`/api/projects/${P}/prep-passwords/record`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: RPW2 }) });
+    t.check('分工：在管理組別改紀錄組密碼 → 紀錄組密碼也換了',
+      (await api(`/api/projects/${P}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent(RPW2) } })).ok &&
+      (await api(`/api/projects/${P}/record-check`, { headers: { 'X-Record-Password': encodeURIComponent(RPW) } })).status === 401);
+    await api(`/api/projects/${P}/record-password`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: RPW }) });
+
+    // 抽籤分組：預設競賽組
+    t.check('分工：競賽組可以存抽籤（預設負責抽籤）', (await drawsPut(comp)).ok);
+    t.check('分工：競賽組讀抽籤有「上一次儲存」', 'lastSave' in (await (await api(`/api/projects/${P}/draws`, { headers: comp })).json()));
+    t.check('分工：紀錄組不能存抽籤 → 401', (await drawsPut(asRecord)).status === 401);
+    t.check('分工：成績組不能存抽籤 → 401', (await drawsPut(results)).status === 401);
+    t.check('分工：沒帶密碼不能存抽籤 → 401', (await drawsPut({ 'Content-Type': 'application/json' })).status === 401);
+
+    // 成績公布：預設成績組
+    t.check('分工：成績組可以公布成績（不是 401／403）', ![401, 403].includes((await publish(results)).status));
+    t.check('分工：競賽組不能公布 → 401', (await publish(comp)).status === 401);
+
+    // 各組改自己頁面上的設定
+    t.check('分工：沒帶密碼改設定 → 401', (await patch({ 'Content-Type': 'application/json' }, { drawLanes: 6 })).status === 401);
+    t.check('分工：競賽組改每組幾道 → 200', (await patch(comp, { drawLanes: 6 })).ok);
+    const afterPatch = await (await api(`/api/projects/${P}`)).json();
+    t.check('分工：改的設定存進去了，其他賽程不變', afterPatch.settings?.drawLanes === 6 && afterPatch.events?.length === fixture.events.length);
+    t.check('分工：競賽組不能改班級數 → 403', (await patch(comp, { classCounts: { 6: 3 } })).status === 403);
+    t.check('分工：競賽組不能改分工 → 403', (await patch(comp, { staffJobs: { draw: 'competition' } })).status === 403);
+    t.check('分工：紀錄組不能改抽籤設定 → 403', (await patch(asRecord, { drawLanes: 5 })).status === 403);
+    t.check('分工：設定內容不對 → 400', (await patch(comp, { drawLanes: 99 })).status === 400);
+    t.check('分工：聯絡窗口不能用這個方式改 → 400', (await patch(adminJson, { contact: 'x' })).status === 400);
+    t.check('分工：null = 清掉設定', (await patch(comp, { drawLanes: null })).ok &&
+      (await (await api(`/api/projects/${P}`)).json()).settings?.drawLanes === undefined);
+
+    // 管理者改分工：抽籤改給成績組 → 競賽組不能存、成績組可以
+    t.check('分工：管理者把抽籤改給成績組', (await patch(adminJson, { staffJobs: { draw: 'results' } })).ok);
+    t.check('分工：改了以後競賽組不能存抽籤 → 401', (await drawsPut(comp)).status === 401);
+    t.check('分工：改了以後成績組可以存抽籤', (await drawsPut(results)).ok);
+    t.check('分工：改成只有管理者 → 成績組也不能存', (await patch(adminJson, { staffJobs: { draw: null } })).ok && (await drawsPut(results)).status === 401);
+    const changes = await (await api(`/api/projects/${P}/changes`, { headers: adminJson })).json();
+    t.check('分工：異動紀錄記下哪一組存的', changes.changes?.some((c) => c.actor === 'prep:results' && c.summary?.type === 'draws-save'));
   }
 
   // 獎狀名單連結：管理者產生／換新／停用；拿到連結的人只看得到已公布決賽的頒獎名單（全名）。姓名都是假的

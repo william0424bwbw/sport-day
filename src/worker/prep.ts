@@ -1,6 +1,7 @@
 // 後台「賽前準備」的各組待辦與組別密碼（資料表見 migrations/0015_prep_todos.sql；規則見 src/shared/prepTodos.ts）
 // 待辦一項一列，每個動作只改一列（不會蓋掉別組同時打的勾）；權限檢查寫在 SQL 的 WHERE 裡，同一句完成。
 // 組別密碼存在 project_secrets（name = prep_group:<組別 id>，值 = SHA-256(`{專案}:prep:{組別}:{密碼}`)），和紀錄組密碼同一張表。
+// P6：紀錄組（id = record）的組別密碼就是紀錄組密碼（record_password）：設定時寫紀錄組密碼，兩種登入方式都通。
 import { isPracticeId, officialIdOf } from '../shared/practice.ts';
 import {
   ADMIN_ACTOR,
@@ -8,29 +9,39 @@ import {
   NOT_OWN_ITEM,
   PREP_TODOS_MAX,
   prepGroupsFrom,
+  RECORD_GROUP_ID,
   type PrepActor,
   type PrepGroup,
   type PrepOp,
   type PrepTodo,
 } from '../shared/prepTodos.ts';
-import { safeEqual } from './results.ts';
+import { checkRecordPassword, getRecordPasswordMeta, safeEqual, setRecordPassword } from './results.ts';
+import type { StaffConfig } from '../shared/staffJobs.ts';
 
 const SECRET_PREFIX = 'prep_group:';
 
 // ---- 組別 ----
 
-/** 專案設定裡的組別（沒設定過 = 預設的組別）；只讀設定的一個欄位，不讀整份賽程 */
-export async function readPrepGroups(db: D1Database, projectId: string): Promise<PrepGroup[]> {
+/** 分工用的兩個設定（組別、改過的分工）；只讀設定的兩個欄位，不讀整份賽程 */
+export async function readStaffConfig(db: D1Database, projectId: string): Promise<StaffConfig> {
   const row = await db
-    .prepare("SELECT json_extract(settings_extra, '$.prepGroups') AS g FROM projects WHERE id = ?1")
+    .prepare("SELECT json_extract(settings_extra, '$.prepGroups') AS g, json_extract(settings_extra, '$.staffJobs') AS j FROM projects WHERE id = ?1")
     .bind(projectId)
-    .first<{ g: string | null }>();
-  if (!row || row.g === null || row.g === undefined) return prepGroupsFrom(undefined);
-  try {
-    return prepGroupsFrom(typeof row.g === 'string' ? JSON.parse(row.g) : row.g);
-  } catch {
-    return prepGroupsFrom(undefined);
-  }
+    .first<{ g: string | null; j: string | null }>();
+  const parse = (v: string | null | undefined): unknown => {
+    if (v === null || v === undefined) return undefined;
+    try {
+      return typeof v === 'string' ? JSON.parse(v) : v;
+    } catch {
+      return undefined;
+    }
+  };
+  return { prepGroups: parse(row?.g), staffJobs: parse(row?.j) };
+}
+
+/** 專案設定裡的組別（沒設定過 = 預設的組別） */
+export async function readPrepGroups(db: D1Database, projectId: string): Promise<PrepGroup[]> {
+  return prepGroupsFrom((await readStaffConfig(db, projectId)).prepGroups);
 }
 
 // ---- 組別密碼 ----
@@ -46,12 +57,24 @@ export async function getPrepPasswordMeta(db: D1Database, projectId: string): Pr
     .prepare('SELECT name, updated_at FROM project_secrets WHERE project_id = ?1 AND name LIKE ?2')
     .bind(projectId, `${SECRET_PREFIX}%`)
     .all<{ name: string; updated_at: number }>();
-  return Object.fromEntries(rows.results.map((r) => [r.name.slice(SECRET_PREFIX.length), { set: true as const, updatedAt: r.updated_at }]));
+  const out: Record<string, { set: true; updatedAt: number }> = Object.fromEntries(
+    rows.results.map((r) => [r.name.slice(SECRET_PREFIX.length), { set: true as const, updatedAt: r.updated_at }]),
+  );
+  // 紀錄組：紀錄組密碼
+  const record = await getRecordPasswordMeta(db, projectId);
+  if (record.set) out[RECORD_GROUP_ID] = { set: true, updatedAt: record.updatedAt ?? 0 };
+  return out;
 }
 
 /** 設定某一組的密碼；null = 停用 */
 export async function setPrepPassword(db: D1Database, projectId: string, groupId: string, password: string | null): Promise<void> {
   const name = SECRET_PREFIX + groupId;
+  if (groupId === RECORD_GROUP_ID) {
+    // 紀錄組：寫紀錄組密碼；以前另外設過的組別密碼一起清掉（只留一個）
+    await setRecordPassword(db, projectId, password);
+    await db.prepare('DELETE FROM project_secrets WHERE project_id = ?1 AND name = ?2').bind(projectId, name).run();
+    return;
+  }
   if (password === null) {
     await db.prepare('DELETE FROM project_secrets WHERE project_id = ?1 AND name = ?2').bind(projectId, name).run();
     return;
@@ -68,6 +91,7 @@ export async function setPrepPassword(db: D1Database, projectId: string, groupId
 /** 某一組的密碼是否正確（沒設定密碼 = 一律不對） */
 export async function checkPrepPassword(db: D1Database, projectId: string, groupId: string, given: string): Promise<boolean> {
   if (!given || !groupId) return false;
+  if (groupId === RECORD_GROUP_ID && (await checkRecordPassword(db, projectId, given))) return true;
   const row = await db
     .prepare('SELECT value FROM project_secrets WHERE project_id = ?1 AND name = ?2')
     .bind(projectId, SECRET_PREFIX + groupId)
