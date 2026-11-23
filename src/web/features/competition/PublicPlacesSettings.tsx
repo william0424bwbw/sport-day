@@ -4,6 +4,7 @@
 // 不影響頒獎名單、獎狀名單連結，也不影響積分。
 import { DEFAULT_PUBLIC_PLACE_LIST, PUBLIC_PLACE_CHOICES, publicPlacesOf, publicPlacesText } from '@shared/publicResults';
 import { useProject } from '../../stores/project';
+import { saveSettings } from '../../stores/staff';
 import { toast } from '../../ui/Toast';
 import { cn } from '../../ui/cn';
 
@@ -18,7 +19,7 @@ export function PublicPlacesSettings() {
   /** 存檔：跟預設一樣就從設定拿掉 */
   const save = (next: number[] | 'all') => {
     const value = next === 'all' ? 'all' : next.length && !sameList(next, DEFAULT_PUBLIC_PLACE_LIST) ? next : undefined;
-    useProject.getState().updateSettings({ resultsPublicPlaces: value });
+    void saveSettings({ resultsPublicPlaces: value });
   };
 
   const toggle = (place: number) => {

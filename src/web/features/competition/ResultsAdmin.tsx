@@ -1,4 +1,4 @@
-// 後台「成績公布・頒獎」（管理者）：看各項目的登錄進度與蓋章成績單照片、公布成績。
+// 後台「成績公布・頒獎」（管理者、負責成績公布的組別）：看各項目的登錄進度與蓋章成績單照片、公布成績。
 // 紀錄組在後台「成績登錄」輸入成績（見 features/results/RecordWorkspace.tsx）。也可以印整個年級的成績記錄表、頒獎名單。
 // 決賽項目可以手動改「頒獎梯次」（存在 settings.awardSlots，沒指定就自動對）。
 import { Camera, Link2, Megaphone, PenLine, Printer, RefreshCw, Trophy, Undo2 } from 'lucide-react';
@@ -10,7 +10,9 @@ import { DEFAULT_QUALIFY_N } from '@shared/resultTypes';
 import { awardCeremonies, awardSlotResolver, type AwardSlot, type EventInfo } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
-import { useResults } from '../../stores/results';
+import { staffAuth, useResults } from '../../stores/results';
+import { saveSettings, useCanDoJob, useStaffIdentity } from '../../stores/staff';
+import type { Auth } from '../../services/api';
 import { useRoster } from '../../stores/roster';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -31,17 +33,21 @@ const formatTime = (ms: number) => {
 };
 
 export function ResultsAdmin() {
+  // 管理者密碼（獎狀名單連結只有管理者能產生）
   const token = useSession((s) => (s.sync.adminVerified ? s.adminToken : ''));
+  const canPublish = useCanDoJob('awards');
+  const who = useStaffIdentity();
+  const authKey = `${token}|${who.groupId ?? ''}`;
 
   useEffect(() => {
-    if (!token) return;
-    void useResults.getState().load({ admin: token });
+    if (!canPublish) return;
+    void useResults.getState().load(staffAuth());
     if (!useRoster.getState().loaded) void useRoster.getState().load();
     if (!useDraws.getState().loaded) void useDraws.getState().load();
-  }, [token]);
+  }, [canPublish, authKey]);
 
-  if (!token) {
-    return <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">需要管理者密碼才能管理成績。</p>;
+  if (!canPublish) {
+    return <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">需要管理者或負責成績公布的組別密碼才能管理成績。</p>;
   }
   return (
     <div className="space-y-4" data-testid="results-admin">
@@ -72,6 +78,7 @@ function AwardPlacesHint() {
 }
 
 function UnitsOverview({ token }: { token: string }) {
+  const auth = staffAuth();
   const defs = useUnitDefs();
   const units = useResults((s) => s.units);
   const loading = useResults((s) => s.loading);
@@ -110,7 +117,7 @@ function UnitsOverview({ token }: { token: string }) {
           size="sm"
           variant="ghost"
           icon={<RefreshCw className={cn('size-3.5', loading && 'animate-spin')} />}
-          onClick={() => void useResults.getState().load({ admin: token })}
+          onClick={() => void useResults.getState().load(staffAuth())}
           className="ml-auto"
         >
           重新整理
@@ -134,6 +141,7 @@ function UnitsOverview({ token }: { token: string }) {
           >
             頒獎名單
           </Button>
+          {token && (
           <Button
             size="sm"
             icon={<Link2 className="size-3.5" />}
@@ -142,13 +150,14 @@ function UnitsOverview({ token }: { token: string }) {
           >
             獎狀名單連結
           </Button>
+          )}
         </div>
       )}
       {printing === 'record' && (
         <RecordSheetPrint key={grade} defs={list} title={`${GRADES[grade - 1].label} 成績記錄表`} onClose={() => setPrinting(null)} />
       )}
       {printing === 'awards' && <AwardPrint key={grade} grade={grade} onClose={() => setPrinting(null)} />}
-      {printing === 'link' && <AwardLinkCard token={token} />}
+      {printing === 'link' && token && <AwardLinkCard token={token} />}
       {error && <p className="text-sm font-semibold text-rose-700">{error}</p>}
       {defs.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
@@ -157,7 +166,7 @@ function UnitsOverview({ token }: { token: string }) {
       ) : (
         <ul className="space-y-2" data-testid="admin-unit-list">
           {list.map((d) => (
-            <AdminUnitRow key={d.id} def={d} token={token} award={d.round === 'final' && ceremonies.length > 0 ? { ceremonies, slot: slotOf(d) } : null} />
+            <AdminUnitRow key={d.id} def={d} auth={auth} award={d.round === 'final' && ceremonies.length > 0 ? { ceremonies, slot: slotOf(d) } : null} />
           ))}
         </ul>
       )}
@@ -187,7 +196,7 @@ function setAwardSlot(unitId: string, value: string) {
   const next = { ...awardSlotsOf(store.settings) };
   if (value) next[unitId] = value;
   else delete next[unitId];
-  store.updateSettings({ awardSlots: next });
+  void saveSettings({ awardSlots: next });
 }
 
 function AwardSlotSelect({ def, ceremonies, slot }: { def: UnitDef; ceremonies: EventInfo[]; slot: AwardSlot }) {
@@ -219,7 +228,7 @@ function AwardSlotSelect({ def, ceremonies, slot }: { def: UnitDef; ceremonies: 
   );
 }
 
-function AdminUnitRow({ def, token, award }: { def: UnitDef; token: string; award: { ceremonies: EventInfo[]; slot: AwardSlot } | null }) {
+function AdminUnitRow({ def, auth, award }: { def: UnitDef; auth: Auth; award: { ceremonies: EventInfo[]; slot: AwardSlot } | null }) {
   const unit = useResults((s) => s.units[def.id]);
   const progress = unitProgress(unit);
   const [showPhotos, setShowPhotos] = useState(false);
@@ -316,7 +325,7 @@ function AdminUnitRow({ def, token, award }: { def: UnitDef; token: string; awar
         <ul className="mt-2 flex flex-wrap gap-2 border-t border-slate-100 pt-2">
           {unit.photos.map((p) => (
             <li key={p.id}>
-              <PhotoThumb photoId={p.id} auth={{ admin: token }} onOpen={setViewing} />
+              <PhotoThumb photoId={p.id} auth={auth} onOpen={setViewing} />
             </li>
           ))}
         </ul>

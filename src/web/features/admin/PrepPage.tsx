@@ -27,6 +27,7 @@ import {
 } from './prep';
 import { PrepCheckGroupEditor } from './PrepCheckGroupEditor';
 import { PrepGroupEditor } from './PrepGroupEditor';
+import { StaffJobsSection } from './StaffJobs';
 import { GroupTodoBlock, ProgressBar } from './PrepGroups';
 import { usePrepChecklist, usePrepTodoList } from './usePrepChecklist';
 
@@ -184,6 +185,7 @@ export function PrepPage() {
         ))}
       </div>
 
+      {admin && <StaffJobsSection />}
       {admin && <PrepGroupEditor />}
       {admin && <PrepCheckGroupEditor />}
     </div>

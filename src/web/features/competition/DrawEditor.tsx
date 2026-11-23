@@ -37,6 +37,7 @@ import {
 import type { RosterEntry } from '@shared/roster';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
+import { saveSettings } from '../../stores/staff';
 import { useRoster } from '../../stores/roster';
 import { Segmented } from '../../components/settings/Segmented';
 import { Button } from '../../ui/Button';
@@ -175,7 +176,7 @@ export function DrawEditor() {
         const value = bigRelaySetting(relay);
         if (Object.keys(value).length) all[String(grade)] = value;
         else delete all[String(grade)];
-        useProject.getState().updateSettings({ bigRelay: all });
+        if (!(await saveSettings({ bigRelay: all }))) return;
       }
       if (codesDirty) {
         const res = await draws.save(grade, codes);
@@ -223,7 +224,7 @@ export function DrawEditor() {
     });
   };
 
-  const setLanes = (n: number) => useProject.getState().updateSettings({ drawLanes: Math.max(1, Math.min(MAX_LANES, n)) });
+  const setLanes = (n: number) => void saveSettings({ drawLanes: Math.max(1, Math.min(MAX_LANES, n)) });
 
   return (
     <div className="space-y-4" data-testid="draw-editor">
@@ -345,7 +346,7 @@ function LaneUsageSettings({ lanes, usage }: { lanes: number; usage: LaneUsage }
     const next: LaneUsage = { ...usage };
     if (value.join() === defaultLaneUsage(size, lanes).join()) delete next[String(size)];
     else next[String(size)] = value;
-    useProject.getState().updateSettings({ drawLaneUsage: Object.keys(next).length ? next : undefined });
+    void saveSettings({ drawLaneUsage: Object.keys(next).length ? next : undefined });
   };
   return (
     <details className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" data-testid="draw-lane-usage">

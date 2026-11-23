@@ -206,6 +206,9 @@ export interface Auth {
 export const PREP_GROUP_HEADER = 'X-Prep-Group';
 export const PREP_PASSWORD_HEADER = 'X-Prep-Password';
 
+/** 字串 = 管理者密碼（舊的呼叫方式）；Auth = 管理者或各組 */
+export const asAuth = (auth: string | Auth | undefined): Auth => (typeof auth === 'string' ? { admin: auth } : (auth ?? {}));
+
 /** 依身分產生標頭；有管理者密碼就不帶紀錄組密碼 */
 export function authHeaders(auth?: Auth): Record<string, string> {
   if (auth?.admin) return authHeader(auth.admin);
@@ -274,19 +277,19 @@ export async function fetchRoster(id: string, auth?: string | Auth): Promise<Ros
 /** 依班級整份取代 */
 export async function putRoster(
   id: string,
-  token: string,
+  auth: string | Auth,
   body: { classes: string[]; entries: RosterEntry[] },
 ): Promise<{ importId: number; replaced: number; inserted: number }> {
   return request(`${projectPath(id)}/roster`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(asAuth(auth)) },
     body: JSON.stringify(body),
   });
 }
 
 /** 復原最近一次匯入 */
-export async function undoRosterImport(id: string, token: string): Promise<{ restored: number; classes: string[] }> {
-  return request(`${projectPath(id)}/roster/undo`, { method: 'POST', headers: authHeader(token) });
+export async function undoRosterImport(id: string, auth: string | Auth): Promise<{ restored: number; classes: string[] }> {
+  return request(`${projectPath(id)}/roster/undo`, { method: 'POST', headers: authHeaders(asAuth(auth)) });
 }
 
 // ---- 抽籤分組（見 shared/draw.ts、worker/draws.ts） ----
@@ -304,30 +307,32 @@ export interface DrawsResponse {
   lastSave?: DrawSaveMeta | null;
 }
 
-export async function fetchDraws(id: string, token?: string): Promise<DrawsResponse> {
-  return request(`${projectPath(id)}/draws`, token ? { headers: authHeader(token) } : undefined);
+export async function fetchDraws(id: string, auth?: string | Auth): Promise<DrawsResponse> {
+  return request(`${projectPath(id)}/draws`, auth ? { headers: authHeaders(asAuth(auth)) } : undefined);
 }
 
 /** 一個年級整份取代 */
 export async function putDraws(
   id: string,
-  token: string,
+  auth: string | Auth,
   body: { grade: number; codes: Record<string, string> },
 ): Promise<{ saved: number; replaced: number }> {
   return request(`${projectPath(id)}/draws`, {
     method: 'PUT',
-    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(asAuth(auth)) },
     body: JSON.stringify(body),
   });
 }
 
-export async function undoDrawSave(id: string, token: string): Promise<{ grade: number; restored: number }> {
-  return request(`${projectPath(id)}/draws/undo`, { method: 'POST', headers: authHeader(token) });
+export async function undoDrawSave(id: string, auth: string | Auth): Promise<{ grade: number; restored: number }> {
+  return request(`${projectPath(id)}/draws/undo`, { method: 'POST', headers: authHeaders(asAuth(auth)) });
 }
 
 /** 透過伺服器讀 Google 試算表的 CSV（管理者） */
-export async function fetchSheetCsv(url: string, token: string): Promise<string> {
-  const res = await apiFetch(`/api/sheet?url=${encodeURIComponent(url)}`, { headers: authHeader(token) });
+export async function fetchSheetCsv(url: string, auth: string | Auth, projectId?: string): Promise<string> {
+  // 各組（負責選手名單）要帶專案代碼，伺服器才知道是哪一場運動會的分工
+  const q = projectId ? `&project=${encodeURIComponent(projectId)}` : '';
+  const res = await apiFetch(`/api/sheet?url=${encodeURIComponent(url)}${q}`, { headers: authHeaders(asAuth(auth)) });
   if (!res.ok) throw await responseError(res, `讀取失敗，請稍後再試（代碼 ${res.status}）`);
   try {
     return await res.text();
@@ -411,10 +416,10 @@ export async function putResultUnit(
 }
 
 /** 公布／取消公布（管理者） */
-export async function publishResultUnit(id: string, unitId: string, published: boolean, token: string): Promise<ResultUnit> {
+export async function publishResultUnit(id: string, unitId: string, published: boolean, auth: string | Auth): Promise<ResultUnit> {
   const res = await request<{ unit: ResultUnit }>(`${unitPath(id, unitId)}/publish`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(asAuth(auth)) },
     body: JSON.stringify({ published }),
   });
   return res.unit;
@@ -655,10 +660,10 @@ export function resetPractice(officialId: string, token: string): Promise<Practi
 }
 
 /** 公布／取消公布決賽道次（管理者；決賽抽籤確認後，導師才看得到組道） */
-export async function publishFinalLanesApi(id: string, unitId: string, published: boolean, token: string): Promise<ResultUnit> {
+export async function publishFinalLanesApi(id: string, unitId: string, published: boolean, auth: string | Auth): Promise<ResultUnit> {
   const res = await request<{ unit: ResultUnit }>(`${unitPath(id, unitId)}/lanes`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    headers: { 'Content-Type': 'application/json', ...authHeaders(asAuth(auth)) },
     body: JSON.stringify({ published }),
   });
   return res.unit;
@@ -701,4 +706,16 @@ export async function putPrepPassword(id: string, token: string, groupId: string
     headers: { 'Content-Type': 'application/json', ...authHeader(token) },
     body: JSON.stringify({ password }),
   });
+}
+
+// ---- 各組改自己頁面上的設定（P6；見 shared/staffJobs.ts 的 JOB_SETTINGS） ----
+
+/** 改幾個設定（null = 清掉），回傳新的版本號 */
+export async function patchProjectSettings(id: string, auth: Auth, settings: Record<string, unknown>): Promise<number> {
+  const res = await request<{ updatedAt: number }>(`${projectPath(id)}/settings`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(auth) },
+    body: JSON.stringify({ settings }),
+  });
+  return res.updatedAt;
 }

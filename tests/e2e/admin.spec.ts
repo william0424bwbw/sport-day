@@ -87,7 +87,7 @@ test('紀錄組只看得到賽前準備和成績登錄，其他區塊要管理�
 
   // 直接打開管理者的區塊：提示要管理者密碼
   await page.goto('/admin/draw');
-  await expect(app.getByTestId('need-admin')).toContainText('這一頁需要管理者密碼');
+  await expect(app.getByTestId('need-admin')).toContainText('這一頁沒有分給紀錄組');
   await expect(app.getByTestId('draw-editor')).toHaveCount(0);
   await app.getByRole('link', { name: '到成績登錄' }).click();
   await expect(app.getByTestId('record-list')).toBeVisible();
@@ -97,15 +97,17 @@ test('紀錄組只看得到賽前準備和成績登錄，其他區塊要管理�
   await expect(app.getByTestId('admin-login-card')).toBeVisible();
 });
 
-test('沒登入打開後台：顯示登入卡（管理者、紀錄組），輸入管理者密碼後看到全部區塊', async ({ page }) => {
+test('沒登入打開後台：先選身分（各組、管理者），輸入管理者密碼後看到全部區塊', async ({ page }) => {
   await page.goto('/admin/roster');
   const app = page.getByTestId('admin-app');
   const card = app.getByTestId('admin-login-card');
   await expect(card).toBeVisible({ timeout: 15_000 });
-  await expect(card.getByTestId('admin-login')).toContainText('管理者密碼');
-  await expect(card.getByTestId('record-login')).toContainText('紀錄組密碼');
+  const identities = card.getByTestId('login-identity');
+  await expect(identities).toHaveCount(5);
+  await expect(card.locator('[data-testid="login-identity"][data-id="record"]')).toContainText('成績登錄');
   await expect(app.getByTestId('admin-nav')).toHaveCount(0);
   await expect(app.getByTestId('roster-import')).toHaveCount(0);
+  await card.locator('[data-testid="login-identity"][data-id="admin"]').click();
 
   const form = card.getByTestId('admin-login');
   await form.getByLabel('管理者密碼').fill('not-the-password');
@@ -122,6 +124,7 @@ test('沒登入打開後台：顯示登入卡（管理者、紀錄組），輸�
 test('沒指定區塊打開 /admin：管理者登入後到「班級」', async ({ page }) => {
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/admin\/record$/, { timeout: 15_000 });
+  await page.locator('[data-testid="login-identity"][data-id="admin"]').click();
   const form = page.getByTestId('admin-login-card').getByTestId('admin-login');
   await form.getByLabel('管理者密碼').fill(ADMIN_TOKEN);
   await form.getByRole('button', { name: '登入' }).click();
@@ -132,8 +135,9 @@ test('沒指定區塊打開 /admin：管理者登入後到「班級」', async (
 test('沒指定區塊打開 /admin：紀錄組登入後留在「成績登錄」', async ({ page }) => {
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   await page.goto('/admin');
-  const form = page.getByTestId('admin-login-card').getByTestId('record-login');
-  await form.getByLabel('紀錄組密碼').fill(RECORD_PASSWORD);
+  await page.locator('[data-testid="login-identity"][data-id="record"]').click();
+  const form = page.getByTestId('admin-login-card').getByTestId('group-login');
+  await form.getByLabel('紀錄組的密碼').fill(RECORD_PASSWORD);
   await form.getByRole('button', { name: '登入' }).click();
   await expect(page.getByTestId('record-list')).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/\/admin\/record$/);

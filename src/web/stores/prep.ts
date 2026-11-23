@@ -6,7 +6,7 @@ import { ADMIN_ACTOR, applyPrepOp, type PrepActor, type PrepOp, type PrepTodo } 
 import { ApiError, fetchPrepTodos, putPrepOp, type Auth } from '../services/api';
 import { jittered, onDataChanged } from '../services/dataEvents';
 import { KEYS, readJSON, writeJSON, writeString } from '../services/storage';
-import { useRecordSession, verifiedAdminToken } from './results';
+import { staffAuth } from './results';
 import { useSession } from './session';
 
 const projectId = () => useSession.getState().projectId;
@@ -77,15 +77,8 @@ export const usePrepSession = create<PrepSessionStore>()((set, get) => ({
   },
 }));
 
-/** 賽前準備用的身分：管理者 → 組別密碼 → 紀錄組密碼 */
-export function prepAuth(): Auth {
-  const admin = verifiedAdminToken();
-  if (admin) return { admin };
-  const p = usePrepSession.getState();
-  if (p.verified && p.groupId && p.password) return { prep: { groupId: p.groupId, password: p.password } };
-  const r = useRecordSession.getState();
-  return r.verified && r.password ? { record: r.password } : {};
-}
+/** 賽前準備用的身分：管理者 → 組別密碼 → 紀錄組密碼（和後台其他工作相同） */
+export const prepAuth = (): Auth => staffAuth();
 
 const hasAuth = (a: Auth) => Boolean(a.admin || a.prep || a.record);
 

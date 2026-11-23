@@ -15,6 +15,8 @@ import {
   type Auth,
 } from '../services/api';
 import { KEYS, readString, writeString } from '../services/storage';
+// prep.ts 也引用這個檔案；這裡只在函式裡用到 usePrepSession（執行時已經載入好）
+import { usePrepSession } from './prep';
 import { useSession } from './session';
 
 /** 伺服器回的名次：清單；舊版伺服器回數字 N =「前 N 名」 */
@@ -89,13 +91,23 @@ export const useRecordSession = create<RecordSessionStore>()((set, get) => ({
   },
 }));
 
-/** 成績登錄用的身分：管理者優先，其次紀錄組 */
-export function recordAuth(): Auth {
+/**
+ * 後台各工作用的身分：管理者 → 組別密碼（各組登入）→ 紀錄組密碼（舊的登入方式 = 紀錄組）。
+ * 伺服器依分工設定決定這個身分能做什麼（見 shared/staffJobs.ts）。
+ */
+export function staffAuth(): Auth {
   const admin = verifiedAdminToken();
   if (admin) return { admin };
+  const p = usePrepSession.getState();
+  if (p.verified && p.groupId && p.password) return { prep: { groupId: p.groupId, password: p.password } };
   const r = useRecordSession.getState();
   return r.verified && r.password ? { record: r.password } : {};
 }
+
+/** 成績登錄用的身分（和 staffAuth 相同） */
+export const recordAuth = staffAuth;
+
+const hasStaffAuth = (a: Auth) => Boolean(a.admin || a.prep || a.record);
 
 // ---- 成績 ----
 
@@ -179,18 +191,18 @@ export const useResults = create<ResultsStore>()((set, get) => ({
   },
 
   publish: async (unitId, published) => {
-    const token = verifiedAdminToken();
-    if (!token) throw new Error('需要管理者密碼');
-    const unit = await publishResultUnit(projectId(), unitId, published, token);
+    const auth = staffAuth();
+    if (!hasStaffAuth(auth)) throw new Error('需要管理者或負責成績公布的組別密碼');
+    const unit = await publishResultUnit(projectId(), unitId, published, auth);
     // 只換狀態：不打斷正在輸入的內容
     set((s) => ({ units: { ...s.units, [unitId]: unit } }));
     return unit;
   },
 
   publishLanes: async (unitId, published) => {
-    const token = verifiedAdminToken();
-    if (!token) throw new Error('需要管理者密碼');
-    const unit = await publishFinalLanesApi(projectId(), unitId, published, token);
+    const auth = staffAuth();
+    if (!hasStaffAuth(auth)) throw new Error('需要管理者或負責成績公布的組別密碼');
+    const unit = await publishFinalLanesApi(projectId(), unitId, published, auth);
     // 只換狀態（成績、版本不變）：不打斷正在輸入的內容
     // finalLanes（年級賽程）由即時推送重新讀取時更新
     set((s) => ({ units: { ...s.units, [unitId]: unit } }));

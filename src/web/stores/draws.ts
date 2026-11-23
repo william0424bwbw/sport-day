@@ -1,8 +1,9 @@
-// 抽籤分組結果（和賽程、名單分開讀）：只有組別道次，所有人都能讀；管理者依年級儲存、可復原。
+// 抽籤分組結果（和賽程、名單分開讀）：只有組別道次，所有人都能讀；管理者、負責抽籤的組別依年級儲存、可復原。
 // 其他裝置儲存、復原時由 WebSocket 推送（kind: draws），讀過的裝置會自動重新讀取（N5）。
 import { create } from 'zustand';
 import { fetchDraws, putDraws, undoDrawSave, type DrawSaveMeta } from '../services/api';
 import { jittered, onDataChanged } from '../services/dataEvents';
+import { staffAuth } from './results';
 import { useSession } from './session';
 
 interface DrawsStore {
@@ -22,9 +23,10 @@ interface DrawsStore {
   undo: () => Promise<{ grade: number; restored: number }>;
 }
 
-const adminToken = () => {
-  const s = useSession.getState();
-  return s.sync.adminVerified ? s.adminToken : '';
+/** 管理者、各組的身分（伺服器依分工決定能不能存；沒登入 = 一般人） */
+const editAuth = () => {
+  const a = staffAuth();
+  return a.admin || a.prep || a.record ? a : undefined;
 };
 
 export const useDraws = create<DrawsStore>()((set, get) => ({
@@ -39,7 +41,7 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     if (get().loading) return;
     set({ loading: true, error: null });
     try {
-      const res = await fetchDraws(useSession.getState().projectId, adminToken() || undefined);
+      const res = await fetchDraws(useSession.getState().projectId, editAuth());
       set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, version: get().version + 1, loaded: true, loading: false });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : '讀取抽籤結果失敗' });
@@ -50,7 +52,7 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     if (get().loading) return;
     set({ loading: true });
     try {
-      const res = await fetchDraws(useSession.getState().projectId, adminToken() || undefined);
+      const res = await fetchDraws(useSession.getState().projectId, editAuth());
       set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, loading: false });
     } catch {
       // 背景更新失敗不顯示錯誤，畫面保留上次讀到的內容
@@ -59,17 +61,17 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
   },
 
   save: async (grade, codes) => {
-    const token = adminToken();
-    if (!token) throw new Error('需要管理者密碼');
-    const res = await putDraws(useSession.getState().projectId, token, { grade, codes });
+    const auth = editAuth();
+    if (!auth) throw new Error('需要管理者或負責抽籤的組別密碼');
+    const res = await putDraws(useSession.getState().projectId, auth, { grade, codes });
     await get().load();
     return res;
   },
 
   undo: async () => {
-    const token = adminToken();
-    if (!token) throw new Error('需要管理者密碼');
-    const res = await undoDrawSave(useSession.getState().projectId, token);
+    const auth = editAuth();
+    if (!auth) throw new Error('需要管理者或負責抽籤的組別密碼');
+    const res = await undoDrawSave(useSession.getState().projectId, auth);
     await get().load();
     return res;
   },

@@ -7,7 +7,6 @@ import {
   groupOfTodo,
   PREP_ID_MAX,
   PREP_TODO_TEXT_MAX,
-  RECORD_GROUP_ID,
   type PrepCheckGroups,
   type PrepGroup,
   type PrepTodo,
@@ -43,8 +42,9 @@ export const CHECK_GROUP: Readonly<Record<CheckId, string | null>> = {
   referees: 'competition',
   // 催各班交名單：競賽組（2026-11-21 使用者決定）
   roster: 'competition',
-  draws: RECORD_GROUP_ID,
-  bigRelay: RECORD_GROUP_ID,
+  // 抽籤歸競賽組（2026-11-23 使用者決定；和分工的預設相同，見 shared/staffJobs.ts）
+  draws: 'competition',
+  bigRelay: 'competition',
   scoring: 'results',
   awardSlots: 'results',
   testResults: 'results',

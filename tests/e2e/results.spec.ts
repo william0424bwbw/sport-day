@@ -89,12 +89,13 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   await page.evaluate(() => localStorage.removeItem('sport-day:v1:adminToken'));
   await page.goto('/record');
   await expect(page).toHaveURL(/\/admin\/record$/);
-  const login = page.getByTestId('record-login');
+  await page.locator('[data-testid="login-identity"][data-id="record"]').click();
+  const login = page.getByTestId('group-login');
   await expect(login).toContainText('紀錄組登入');
-  await login.getByLabel('紀錄組密碼').fill('wrong-pass');
+  await login.getByLabel('紀錄組的密碼').fill('wrong-pass');
   await login.getByRole('button', { name: '登入' }).click();
   await expect(login.getByRole('alert')).toContainText('密碼不對');
-  await login.getByLabel('紀錄組密碼').fill(RECORD_PASSWORD);
+  await login.getByLabel('紀錄組的密碼').fill(RECORD_PASSWORD);
   await login.getByRole('button', { name: '登入' }).click();
 
   const list = page.getByTestId('record-list');

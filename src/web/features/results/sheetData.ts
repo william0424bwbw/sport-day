@@ -5,7 +5,7 @@ import { lanesOf } from '@shared/draw';
 import type { SheetInput } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
-import { useResults, verifiedAdminToken } from '../../stores/results';
+import { staffAuth, useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
 import { useClassesByGrade, useUnitDefs } from './resultData';
 
@@ -41,14 +41,14 @@ export function useSheetInput(): SheetInput {
   );
 }
 
-/** 管理者打開競賽表格時讀名單、抽籤、成績（已讀過的不重讀；成績每次打開都重讀，拿到最新的公布狀態） */
+/** 管理者、各組打開競賽表格時讀名單、抽籤、成績（已讀過的不重讀；成績每次打開都重讀，拿到最新的公布狀態） */
 export function useLoadCompetitionData(active: boolean) {
   useEffect(() => {
     if (!active) return;
-    const admin = verifiedAdminToken();
-    if (!useRoster.getState().loaded) void useRoster.getState().load(admin ? { admin } : undefined);
+    const auth = staffAuth();
+    if (!useRoster.getState().loaded) void useRoster.getState().load(auth);
     if (!useDraws.getState().loaded) void useDraws.getState().load();
-    if (admin) void useResults.getState().load({ admin });
+    if (auth.admin || auth.prep || auth.record) void useResults.getState().load(auth);
   }, [active]);
 }
 

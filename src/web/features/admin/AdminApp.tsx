@@ -1,6 +1,6 @@
 // 後台（/admin/<區塊>）：競賽組、紀錄組用的獨立頁面，不放在前台的底部分頁。
 // 區塊：賽前準備、班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定（見 sections.ts）。
-// 管理者（管理者密碼已確認）看全部；紀錄組（紀錄組密碼）只看「賽前準備」（只能看）和「成績登錄」。
+// 管理者（管理者密碼已確認）看全部；各組（組別密碼，紀錄組也可以用紀錄組密碼）看「賽前準備」和分工分給自己這一組的頁面（P6）。
 // 電腦（≥1024px）：左側選單＋寬的內容區；手機：頂部列下方一排可以左右滑的區塊按鈕。
 import {
   ArrowLeft,
@@ -25,6 +25,7 @@ import { usePrepSession } from '../../stores/prep';
 import { useProject } from '../../stores/project';
 import { useRecordSession } from '../../stores/results';
 import { useSession } from '../../stores/session';
+import { useStaffIdentity } from '../../stores/staff';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { toast } from '../../ui/Toast';
@@ -43,7 +44,7 @@ import { CompetitionTables } from './CompetitionTables';
 import { PrepPage } from './PrepPage';
 import { PrepSummary } from './PrepSummary';
 import { ADMIN_SECTIONS, adminPath, canOpenSection, isAdminSection, type AdminSectionId } from './sections';
-import { prepGroupsOf } from '@shared/prepTodos';
+import { prepGroupsOf, RECORD_GROUP_ID } from '@shared/prepTodos';
 import { isPracticeId } from '@shared/practice';
 import { PracticeBanner } from '../practice/PracticeBanner';
 import { withPracticePrefix } from '../practice/practiceNav';
@@ -75,12 +76,16 @@ export function AdminApp() {
   const isAdmin = useSession((s) => s.sync.adminVerified && Boolean(s.adminToken));
   const adminChecking = useSession((s) => s.sync.adminChecking && Boolean(s.adminToken));
   const record = useRecordSession();
-  const isRecorder = !isAdmin && record.verified;
   const prep = usePrepSession();
-  const isGroup = !isAdmin && prep.verified;
-  const signedIn = isAdmin || isRecorder || isGroup;
+  const staff = useStaffIdentity();
+  const isGroup = !isAdmin && staff.groupId !== null;
+  const signedIn = isAdmin || isGroup;
   const settings = useProject((s) => s.settings);
-  const groupName = prepGroupsOf(settings).find((g) => g.id === prep.groupId)?.name ?? '賽前準備';
+  const groupName = prepGroupsOf(settings).find((g) => g.id === staff.groupId)?.name ?? (staff.groupId === RECORD_GROUP_ID ? '紀錄組' : '各組');
+  const identity = { admin: isAdmin, group: isGroup, jobs: staff.jobs };
+  const visible = ADMIN_SECTIONS.filter((s) => canOpenSection(s.access, identity));
+  // 各組的第一頁：分到的第一個工作（例如紀錄組 → 成績登錄）；沒有分到工作 → 賽前準備
+  const home: AdminSectionId = visible.find((s) => s.access !== 'prep')?.id ?? 'prep';
 
   useEffect(() => {
     void useRecordSession.getState().restore();
@@ -97,12 +102,11 @@ export function AdminApp() {
     if (isAdmin && role !== 'admin') useSession.getState().setRole('admin');
   }, [isAdmin, role]);
 
-  // /admin 或不認得的區塊：管理者到第一個區塊，其他人到成績登錄
+  // /admin 或不認得的區塊：管理者到第一個區塊，各組到分到的第一個工作，還沒登入到成績登錄（登入畫面）
   if (!isAdminSection(section)) {
-    if (adminChecking && !record.verified) return <AdminChecking />;
+    if (adminChecking && !isGroup) return <AdminChecking />;
     if (isAdmin) return <Navigate to={adminPath('classes') + search} replace />;
-    // 只用組別密碼登入的（各組）：到賽前準備
-    if (isGroup && !isRecorder) return <Navigate to={adminPath('prep') + search} replace />;
+    if (isGroup) return <Navigate to={adminPath(home) + search} replace />;
     const deepUnit = new URLSearchParams(search).has('unit');
     return <Navigate to={adminPath('record') + search} state={deepUnit ? null : { fromDefault: true }} replace />;
   }
@@ -110,35 +114,34 @@ export function AdminApp() {
   if (isAdmin && fromDefault && section !== 'classes') return <Navigate to={adminPath('classes') + search} replace />;
 
   const current = ADMIN_SECTIONS.find((s) => s.id === section)!;
-  const identity = { admin: isAdmin, recorder: isRecorder, group: isGroup };
   const allowed = canOpenSection(current.access, identity);
-  const visible = ADMIN_SECTIONS.filter((s) => canOpenSection(s.access, identity));
 
   const logout = () => {
     record.logout();
     prep.logout();
-    if (isAdmin) toast('已登出紀錄組、各組；這台裝置有管理者密碼，仍可以使用後台（到前台「設定」清除管理者密碼）');
+    if (isAdmin) toast('已登出各組；這台裝置有管理者密碼，仍可以使用後台（到前台「設定」清除管理者密碼）');
   };
 
   let body;
-  if (allowed) body = <SectionBody id={current.id} isAdmin={isAdmin} sessionKey={`${projectId}-${isAdmin ? adminToken : record.password}`} />;
-  else if (isRecorder || isGroup) {
-    const back = isRecorder ? 'record' : 'prep';
-    const BackIcon = ICONS[back];
+  if (allowed) body = <SectionBody id={current.id} isAdmin={isAdmin} sessionKey={`${projectId}-${isAdmin ? adminToken : `${staff.groupId}:${prep.password || record.password}`}`} />;
+  else if (isGroup) {
+    const BackIcon = ICONS[home];
+    const homeLabel = ADMIN_SECTIONS.find((s) => s.id === home)!.label;
     body = (
       <AdminLogin
         needAdmin
-        who={isRecorder ? '紀錄組' : groupName}
+        who={groupName}
+        allowedLabels={visible.map((s) => s.label)}
         checking={adminChecking}
         action={
-          <Link to={adminPath(back)} className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white hover:bg-blue-700">
+          <Link to={adminPath(home)} className="inline-flex min-h-10 items-center gap-1 rounded-xl bg-blue-600 px-3 text-sm font-bold text-white hover:bg-blue-700">
             <BackIcon className="size-4" aria-hidden />
-            {isRecorder ? '到成績登錄' : '到賽前準備'}
+            到{homeLabel}
           </Link>
         }
       />
     );
-  } else body = <AdminLogin checking={adminChecking || record.checking || prep.checking} prepGroup={current.id === 'prep'} />;
+  } else body = <AdminLogin checking={adminChecking || record.checking || prep.checking} />;
 
   const nav = signedIn && visible.length > 1;
 
@@ -167,7 +170,7 @@ export function AdminApp() {
               data-testid="admin-identity"
               className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-bold', isAdmin ? 'bg-violet-50 text-violet-700' : 'bg-blue-50 text-blue-700')}
             >
-              {isAdmin ? '管理者' : isRecorder ? '紀錄組' : groupName}
+              {isAdmin ? '管理者' : groupName}
             </span>
           )}
           <span className="hidden sm:block">

@@ -41,6 +41,7 @@ import { finalLaneRuleOf, laneOrderText, rankFinalLanes, rankLanesBlocked, type 
 import { ApiError, ResultConflictError, type Auth } from '../../services/api';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
+import { saveSettings } from '../../stores/staff';
 import { useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
 import { useSession } from '../../stores/session';
@@ -301,7 +302,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     [rankMode, heatUnit, rows, def.item, laneRule.order],
   );
   const saveLaneRule = (patch: Partial<{ mode: FinalLaneMode; order: number[] }>) => {
-    useProject.getState().updateSettings({ finalLaneRule: { mode: laneRule.mode, order: laneRule.order, ...patch } });
+    void saveSettings({ finalLaneRule: { mode: laneRule.mode, order: laneRule.order, ...patch } });
   };
   const runRankLanes = async () => {
     if (rankBlocked || !heatUnit) return;

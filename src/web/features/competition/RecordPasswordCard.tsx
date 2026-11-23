@@ -106,7 +106,7 @@ export function RecordPasswordCard({ token }: { token: string }) {
         )}
       </form>
       <div className="space-y-2 rounded-lg bg-slate-50 p-2.5 text-sm text-slate-600">
-        <p>把「紀錄組密碼」和下面的網址給紀錄組老師，用手機或電腦打開就能登錄成績、拍照上傳蓋章成績單。紀錄組用這個密碼登入後台時，只會看到「成績登錄」。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
+        <p>把「紀錄組密碼」和下面的網址給紀錄組老師，用手機或電腦打開就能登錄成績、拍照上傳蓋章成績單。這個密碼也就是「賽前準備 → 管理組別」裡紀錄組的密碼，改哪一邊都一樣；紀錄組登入後台時，看得到「分工」分給紀錄組的頁面（預設是「成績登錄」）。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
         <div className="flex flex-wrap items-center gap-2">
           <code className="min-w-0 flex-1 basis-56 truncate rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700" data-testid="record-url">
             {url}

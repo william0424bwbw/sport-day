@@ -16,7 +16,9 @@ import {
 import { fetchSheetCsv } from '../../services/api';
 import { readString, writeString } from '../../services/storage';
 import { useProject } from '../../stores/project';
+import { staffAuth } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
+import { useStaffIdentity } from '../../stores/staff';
 import { useSession } from '../../stores/session';
 import { Segmented } from '../../components/settings/Segmented';
 import { Button } from '../../ui/Button';
@@ -41,6 +43,7 @@ const formatTime = (ms: number) => {
 };
 
 export function RosterImport() {
+  const isAdmin = useStaffIdentity().admin;
   const settings = useProject((s) => s.settings);
   const roster = useRoster();
   const [source, setSource] = useState<Source>('link');
@@ -62,11 +65,10 @@ export function RosterImport() {
   };
 
   const readSheet = async () => {
-    const token = useSession.getState().adminToken;
     if (!sheetUrl.trim()) return toast('請貼上 Google 試算表的網址', 'error');
     setBusy(true);
     try {
-      const csv = await fetchSheetCsv(sheetUrl.trim(), token);
+      const csv = await fetchSheetCsv(sheetUrl.trim(), staffAuth(), useSession.getState().projectId);
       writeString(SHEET_URL_KEY, sheetUrl.trim());
       read(csv);
     } catch (err) {
@@ -189,7 +191,8 @@ export function RosterImport() {
         <ImportPreview preview={preview} current={roster.entries} busy={busy} onCancel={() => setPreview(null)} onImport={doImport} />
       )}
 
-      <NameModeSetting mode={nameModeOf(settings)} />
+      {/* 姓名顯示方式是個資設定：只有管理者能改 */}
+      {isAdmin && <NameModeSetting mode={nameModeOf(settings)} />}
     </div>
   );
 }

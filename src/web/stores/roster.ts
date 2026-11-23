@@ -5,6 +5,7 @@ import { create } from 'zustand';
 import type { RosterEntry } from '@shared/roster';
 import { fetchRoster, putRoster, undoRosterImport, type Auth, type RosterImportMeta } from '../services/api';
 import { jittered, onDataChanged } from '../services/dataEvents';
+import { staffAuth } from './results';
 import { useSession } from './session';
 
 interface RosterStore {
@@ -25,9 +26,10 @@ interface RosterStore {
 /** 上次讀取用的身分（推送後重新讀取時沿用，例如成績登錄頁的紀錄組密碼） */
 let lastAuth: Auth | undefined;
 
-const adminToken = () => {
-  const s = useSession.getState();
-  return s.sync.adminVerified ? s.adminToken : '';
+/** 管理者、各組的身分（有分到後台工作的組別看全名；伺服器依分工決定能不能匯入） */
+const editAuth = () => {
+  const a = staffAuth();
+  return a.admin || a.prep || a.record ? a : undefined;
 };
 
 export const useRoster = create<RosterStore>()((set, get) => ({
@@ -43,8 +45,7 @@ export const useRoster = create<RosterStore>()((set, get) => ({
     lastAuth = auth;
     set({ loading: true, error: null });
     try {
-      const token = adminToken();
-      const res = await fetchRoster(useSession.getState().projectId, token ? { admin: token } : auth);
+      const res = await fetchRoster(useSession.getState().projectId, editAuth() ?? auth);
       set({
         entries: Array.isArray(res.entries) ? res.entries : [],
         importedAt: res.importedAt ?? null,
@@ -58,17 +59,17 @@ export const useRoster = create<RosterStore>()((set, get) => ({
   },
 
   replace: async (classes, entries) => {
-    const token = adminToken();
-    if (!token) throw new Error('需要管理者密碼');
-    const res = await putRoster(useSession.getState().projectId, token, { classes, entries });
+    const a = editAuth();
+    if (!a) throw new Error('需要管理者或負責選手名單的組別密碼');
+    const res = await putRoster(useSession.getState().projectId, a, { classes, entries });
     await get().load();
     return res;
   },
 
   undo: async () => {
-    const token = adminToken();
-    if (!token) throw new Error('需要管理者密碼');
-    const res = await undoRosterImport(useSession.getState().projectId, token);
+    const a = editAuth();
+    if (!a) throw new Error('需要管理者或負責選手名單的組別密碼');
+    const res = await undoRosterImport(useSession.getState().projectId, a);
     await get().load();
     return res;
   },

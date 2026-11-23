@@ -67,7 +67,7 @@ describe('負責的組別', () => {
     expect(checkGroupKey('meetName', groups)).toBe('admin');
     expect(checkGroupKey('referees', groups)).toBe('competition');
     expect(checkGroupKey('roster', groups)).toBe('competition');
-    expect(checkGroupKey('draws', groups)).toBe('record');
+    expect(checkGroupKey('draws', groups)).toBe('competition');
     expect(checkGroupKey('scoring', groups)).toBe('results');
     expect(checkGroupKey('awardSlots', [{ id: 'results', name: '改了名字' }])).toBe('results');
     expect(checkGroupKey('draws', [{ id: 'g1', name: '紀錄組' }])).toBeNull();
@@ -105,7 +105,7 @@ describe('負責的組別', () => {
 
   it('改過歸屬後：篩選、各組進度、班級頁摘要都照改過的算', () => {
     const items = [check('roster', 'todo'), check('referees', 'todo'), check('draws', 'ok')];
-    const overrides = { roster: 'record' } as const;
+    const overrides = { roster: 'record', draws: 'record' } as const;
     const phases = groupPhases(items);
     expect(filterPhases(phases, 'record', groups, overrides).map((p) => p.items.map((i) => i.id))).toEqual([['roster'], ['draws']]);
     expect(filterPhases(phases, 'competition', groups, overrides).map((p) => p.items.map((i) => i.id))).toEqual([['referees']]);
@@ -118,10 +118,12 @@ describe('負責的組別', () => {
 
   it('只看某一組：只留那一組負責的檢查，沒有項目的階段不列', () => {
     const phases = groupPhases([check('meetName', 'todo'), check('referees', 'todo'), check('roster', 'ok'), check('draws', 'todo')]);
-    const record = filterPhases(phases, 'record', groups);
+    // 抽籤預設歸競賽組；改歸紀錄組後，紀錄組只看得到抽籤
+    const record = filterPhases(phases, 'record', groups, { draws: 'record' });
     expect(record.map((p) => p.id)).toEqual(['draws']);
     expect(record[0].progress).toEqual({ done: 0, total: 1 });
-    expect(filterPhases(phases, 'competition', groups).map((p) => p.id)).toEqual(['schedule', 'roster']);
+    expect(filterPhases(phases, 'record', groups)).toEqual([]);
+    expect(filterPhases(phases, 'competition', groups).map((p) => p.id)).toEqual(['schedule', 'roster', 'draws']);
     expect(filterPhases(phases, 'admin', groups).map((p) => p.items.map((i) => i.id))).toEqual([['meetName']]);
     expect(filterPhases(phases, 'all', groups)).toHaveLength(6);
   });
