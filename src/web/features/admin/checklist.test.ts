@@ -218,7 +218,7 @@ describe('賽前檢查清單', () => {
     input.drawCodes = { '601-60M-男-1': '1-1' };
     let c = find(input, 'draws');
     expect(c.state).toBe('todo');
-    expect(c.details).toEqual(['六男 60M（1、2組）：1 班還沒填']);
+    expect(c.details).toEqual(['六男 60M：1 格還沒填']);
     input.drawCodes = { '601-60M-男-1': '1-1', '602-60M-男-1': '1-1' };
     c = find(input, 'draws');
     expect(c.count).toBe(2);

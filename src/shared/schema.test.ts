@@ -59,6 +59,14 @@ describe('projectDataSchema 寫入規則', () => {
     expect(errorOf({ ...base(), settings: { equipmentPresets: ['x'.repeat(61)] } })).toContain('每個最多 60 個字');
   });
 
+  it('設定：抽籤各組人數用哪幾道（人數 = 道數、不重複、1～12）', () => {
+    expect(errorOf({ ...base(), settings: { drawLaneUsage: { '5': [1, 2, 3, 4, 5], '4': [2, 3, 4, 5] } } })).toBeNull();
+    expect(errorOf({ ...base(), settings: { drawLaneUsage: { '4': [1, 2, 3] } } })).toContain('4 人要選 4 道');
+    expect(errorOf({ ...base(), settings: { drawLaneUsage: { '2': [3, 3] } } })).toContain('道次重複');
+    expect(errorOf({ ...base(), settings: { drawLaneUsage: { '13': [1] } } })).not.toBeNull();
+    expect(errorOf({ ...base(), settings: { drawLaneUsage: { '1': [13] } } })).not.toBeNull();
+  });
+
   it('問題很多時只列前 5 個', () => {
     const d = base();
     d.events = Array.from({ length: 8 }, (_, i) => ({ ...d.events[0], id: `e${i}`, endMin: 0 }));

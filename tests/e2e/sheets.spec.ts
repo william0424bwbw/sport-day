@@ -333,6 +333,16 @@ test('自訂匯出：各班參賽名單（CSV 有姓名）、檢錄名單', asyn
   const heat = sheets.first();
   await expect(heat.getByTestId('checkin-meta')).toContainText('比賽時間 08:00–08:30');
   await expect(heat.getByTestId('checkin-block').first()).toContainText('六年級 男');
+  // 預設「依組道」：個人徑賽一組一張小表，依道次（組-道｜班級｜姓名｜☐）
+  await expect(panel.getByTestId('checkin-order').getByRole('radio', { name: /依組道/ })).toHaveAttribute('aria-checked', 'true');
+  const heatLists = heat.getByTestId('checkin-heat');
+  await expect(heatLists).toHaveCount(2);
+  await expect(heatLists.nth(0).getByTestId('checkin-row')).toHaveText(['1-1602李表二☐', '1-3601王表一☐']);
+  await expect(heatLists.nth(1).getByTestId('checkin-row')).toHaveText(['2-2603陳表三☐']);
+  await expect(heat.getByTestId('checkin-class')).toHaveCount(0);
+  // 改「依班級」：一班一格
+  await panel.getByTestId('checkin-order').getByRole('radio', { name: /依班級/ }).click();
+  await expect(heat.getByTestId('checkin-heat')).toHaveCount(0);
   const cells = heat.getByTestId('checkin-class');
   await expect(cells).toHaveCount(3);
   await expect(cells.nth(0)).toHaveAttribute('data-class', '601');

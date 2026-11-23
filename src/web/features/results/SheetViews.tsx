@@ -9,6 +9,8 @@ import {
   type AwardBatch,
   type CheckInBlock,
   type CheckInClassCell,
+  type CheckInGroup,
+  type CheckInOrder,
   type CheckInSheet,
   type ClassRoster,
   type RecordSheet,
@@ -308,10 +310,12 @@ function fieldCell(col: string, r: RecordSheetRow): ReactNode {
 
 // ---- 檢錄名單 ----
 // 一筆賽程一張 A4 橫式（列印時用 @page checkin，見 index.css）；紙張內容寬 277mm、高 190mm（扣掉 10mm 邊界）。
-// 一個年級＋性別一個區塊，一班一格（上排 601～605、下排 606～610），每班表頭一個「全班到齊 ☐」，每位選手（大隊接力每班一行）後面也有 ☐。
+// 一個年級＋性別一個區塊。order = 'class'（依班級）：一班一格（上排 601～605、下排 606～610），每班表頭一個「全班到齊 ☐」，
+// 每位選手（大隊接力每班一行）後面也有 ☐。order = 'heat'（依組道，預設）：個人徑賽改成一組一張小表（依道次：組-道｜班級｜姓名｜☐）；
+// 接力、大隊接力、田賽兩種都印班級格。
 
 /** 一筆賽程的檢錄名單（一張橫式 A4） */
-export function CheckInSheetPage({ sheet: s }: { sheet: CheckInSheet }) {
+export function CheckInSheetPage({ sheet: s, order = 'heat' }: { sheet: CheckInSheet; order?: CheckInOrder }) {
   const meetName = useMeetName();
   const teams = s.blocks.length > 0 && s.blocks.every((b) => b.relay || b.bigRelay);
   return (
@@ -337,7 +341,7 @@ export function CheckInSheetPage({ sheet: s }: { sheet: CheckInSheet }) {
       </header>
       <div className="space-y-3">
         {s.blocks.map((b, i) => (
-          <CheckInGrid key={i} block={b} heading={s.blocks.length > 1 || b.note === null} />
+          <CheckInGrid key={i} block={b} heading={s.blocks.length > 1 || b.note === null} byHeat={order === 'heat' && b.byHeat} />
         ))}
       </div>
     </div>
@@ -345,7 +349,7 @@ export function CheckInSheetPage({ sheet: s }: { sheet: CheckInSheet }) {
 }
 
 /** 一個年級＋性別的班級格 */
-function CheckInGrid({ block: b, heading }: { block: CheckInBlock; heading: boolean }) {
+function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; heading: boolean; byHeat: boolean }) {
   const cols = checkInGridColumns(b.cells.length);
   return (
     <section className="break-inside-avoid" data-testid="checkin-block">
@@ -354,7 +358,8 @@ function CheckInGrid({ block: b, heading }: { block: CheckInBlock; heading: bool
           <span>{b.label}</span>
           {b.note === null && (
             <span className="text-[12px] font-semibold text-slate-600">
-              {b.relay ? '棒次＋姓名' : b.bigRelay ? `${b.codeLabel}・顏色・人數` : `${b.codeLabel}＋姓名`}・共 {b.count} {b.relay || b.bigRelay ? '隊' : '人'}
+              {b.relay ? '棒次＋姓名' : b.bigRelay ? `${b.codeLabel}・顏色・人數` : byHeat ? '依組道' : `${b.codeLabel}＋姓名`}
+              ・共 {b.count} {b.relay || b.bigRelay ? '隊' : '人'}
               {b.bigRelay && b.expected !== null && `・每班 ${b.expected} 人`}
             </span>
           )}
@@ -362,6 +367,8 @@ function CheckInGrid({ block: b, heading }: { block: CheckInBlock; heading: bool
       )}
       {b.note !== null ? (
         <p className="border border-dashed border-black px-3 py-3 text-center text-[14px] font-bold text-slate-700">{b.note}</p>
+      ) : byHeat ? (
+        <HeatLists groups={b.groups} />
       ) : (
         <div className="grid border-t border-l border-black" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {b.cells.map((c) => (
@@ -370,6 +377,35 @@ function CheckInGrid({ block: b, heading }: { block: CheckInBlock; heading: bool
         </div>
       )}
     </section>
+  );
+}
+
+/** 依組道：一組一張小表（最多一排 4 組），依道次一行一位：組-道｜班級｜姓名｜☐ */
+function HeatLists({ groups }: { groups: CheckInGroup[] }) {
+  const cols = Math.min(4, Math.max(1, groups.length));
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {groups.map((g, i) => (
+        <table key={i} className="w-full border-collapse text-[15px]" data-testid="checkin-heat" data-heat={g.heat ?? undefined}>
+          <caption className="border border-b-0 border-black bg-slate-100 py-0.5 text-[14px] font-black">
+            {g.heat === null ? '不分組' : `第 ${g.heat} 組`}
+            <span className="ml-1.5 text-[12px] font-semibold text-slate-600">{g.count} 人</span>
+          </caption>
+          <tbody>
+            {g.rows.map((r, k) => (
+              <tr key={k} className="h-[8mm]" data-testid="checkin-row">
+                <td className="w-[13mm] border border-black px-1 text-center font-mono text-[13px] font-bold tabular-nums">{r.code || '＿＿'}</td>
+                <td className="w-[11mm] border border-black px-1 text-center font-mono text-[13px] tabular-nums">{r.classCode}</td>
+                <td className="border border-black px-1.5 font-semibold">{r.name ?? ''}</td>
+                <td className="w-[8mm] border border-black text-center text-[20px] leading-none" data-testid="checkin-line-tick">
+                  ☐
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
   );
 }
 
