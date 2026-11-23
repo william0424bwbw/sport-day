@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { MAX_RESULT_ROWS, parseUnitId, type ResultPhoto, type ResultRow, type ResultUnit } from '../shared/resultTypes.ts';
 import { isPracticeId, officialIdOf } from '../shared/practice.ts';
 import { publicFinalLanes, type FinalLane } from '../shared/finalAdvance.ts';
+import { capPublicUnits, publicPlacesOf } from '../shared/publicResults.ts';
+import type { ProjectSettings } from '../shared/types.ts';
 
 export type ResultWriter = 'record' | 'admin';
 
@@ -137,6 +139,35 @@ export async function readResults(
       all.map((u) => ({ id: u.unit_id, status: u.status, rows: parseRows(u.rows), lanesPublishedAt: u.lanes_published_at })),
     ),
   };
+}
+
+/** 專案設定（settings_extra；讀不到 = undefined） */
+async function readSettings(db: D1Database, projectId: string): Promise<ProjectSettings | undefined> {
+  const row = await db.prepare('SELECT settings_extra FROM projects WHERE id = ?1').bind(projectId).first<{ settings_extra: string | null }>();
+  if (!row?.settings_extra) return undefined;
+  try {
+    const v = JSON.parse(row.settings_extra) as unknown;
+    return v && typeof v === 'object' && !Array.isArray(v) ? (v as ProjectSettings) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * GET /results 的內容：
+ *   紀錄組、管理者（staff）：全部單位（含草稿），publicPlaces = null。
+ *   一般人（導師）：只有已公布的單位，而且依 settings.resultsPublicPlaces 拿掉第 N 名以後的成績（capPublicUnits）；
+ *   publicPlaces = 只看得到前幾名（null = 全部），成績公告用來顯示「只公布前 N 名」。
+ * 只讀不寫。
+ */
+export async function readResultsFor(
+  db: D1Database,
+  projectId: string,
+  staff: boolean,
+): Promise<{ units: ResultUnit[]; finalLanes: Record<string, FinalLane[]>; publicPlaces: number | null }> {
+  if (staff) return { ...(await readResults(db, projectId, true)), publicPlaces: null };
+  const [res, settings] = await Promise.all([readResults(db, projectId, false), readSettings(db, projectId)]);
+  return { ...res, units: capPublicUnits(res.units, settings), publicPlaces: publicPlacesOf(settings) };
 }
 
 async function readUnitRow(db: D1Database, projectId: string, unitId: string): Promise<UnitRow | null> {

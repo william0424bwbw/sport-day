@@ -1,7 +1,24 @@
 // 一個項目（例：六男 60M 預賽）的成績輸入：照紙本一格一格打成績 → 自動排名、預賽晉級 → 拍照上傳蓋章成績單 → 儲存。
 // Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。已公布的項目紀錄組只能看（管理者可以改）。
 // 「列印成績記錄表」印這個項目的紙本（現場手寫＋蓋章用）。
-import { AlertTriangle, ArrowLeft, Camera, CheckCircle2, EyeOff, Lock, Megaphone, Presentation, Printer, RefreshCw, Save, Shuffle, Trash2, Users } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Camera,
+  CheckCircle2,
+  ChevronDown,
+  EyeOff,
+  ListOrdered,
+  Lock,
+  Megaphone,
+  Presentation,
+  Printer,
+  RefreshCw,
+  Save,
+  Shuffle,
+  Trash2,
+  Users,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -20,6 +37,7 @@ import {
 import { DEFAULT_QUALIFY_N, STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
 import { formatDrawCode, lanesOf, parseDrawCode } from '@shared/draw';
 import { drawFinalLanes, finalDrawBlocked, finalLaneIssues } from '@shared/finalDraw';
+import { finalLaneRuleOf, laneOrderText, rankFinalLanes, rankLanesBlocked, type FinalLaneMode } from '@shared/laneRule';
 import { ApiError, ResultConflictError, type Auth } from '../../services/api';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
@@ -35,6 +53,7 @@ import { shrinkPhoto } from './photo';
 import { baseRowsOf, finalHasHeat, rowFilled, unitProgress, useClassesByGrade, useRowPeople } from './resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from './ResultBits';
 import { RecordSheetPrint } from './SheetPrint';
+import { LaneRuleEditor } from './LaneRuleEditor';
 
 const STATUS_OPTIONS: { id: ResultStatus; label: string }[] = [
   { id: '', label: '—' },
@@ -75,19 +94,30 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   const drawsVersion = useDraws((s) => s.version);
   const classes = useClassesByGrade()[def.grade] ?? [];
   const saved = results.units[def.id];
+  const heatUnit = results.units[heatIdOf(def)];
+  const settings = useProject((s) => s.settings);
+  const laneRule = useMemo(() => finalLaneRuleOf(settings), [settings]);
+  // 決賽依預賽名次排道（預設）：還沒存過的決賽名單（由預賽晉級者產生）直接帶入依規則排好的道次，管理者確認後按「公布決賽道次」
+  const rankAuto = laneRule.mode === 'rank' && itemKind(def.item) === 'track' && finalHasHeat(def, defs);
+  const laneKeyFor = (savedRows: number) => (rankAuto && savedRows === 0 ? laneRule.order.join('.') : '');
+  const laneKey = laneKeyFor(saved?.rows.length ?? 0);
   const base = useMemo(
-    () => baseRowsOf(def, defs, results.units, entries, drawCodes, classes),
-    // 只在換項目、讀到雲端內容時重算（照片增刪不影響）
+    () => {
+      const b = baseRowsOf(def, defs, results.units, entries, drawCodes, classes);
+      if (!laneKey || !heatUnit || b.rows.length === 0) return b;
+      return { ...b, rows: rankFinalLanes(def.item, heatUnit.rows, b.rows, laneRule.order).rows };
+    },
+    // 只在換項目、讀到雲端內容、排道規則改了時重算（照片增刪不影響）
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [def.id, results.version, drawsVersion, rosterLoaded, entries],
+    [def.id, results.version, drawsVersion, rosterLoaded, entries, laneKey],
   );
 
   // 畫面上的內容：換項目、讀到雲端內容（含儲存後）時換成雲端的內容
   //   baseVersion = 這份內容是依哪個雲端版本開始改的（存檔時帶給伺服器，別人剛存過會回 409）
   //   edited = 使用者動過（動過才存草稿）；differ = 合併時兩邊都有、不同的列（標黃色）
-  //   drawn = 剛按了「決賽抽籤」、還沒儲存（顯示抽籤結果的說明）
+  //   arranged = 剛按了「決賽抽籤」（draw）或「依預賽名次排道」（rank）、還沒儲存（顯示結果的說明）
   const projectId = useSession((s) => s.projectId);
-  const token = `${def.id}-${results.version}-${drawsVersion}-${rosterLoaded}`;
+  const token = `${def.id}-${results.version}-${drawsVersion}-${rosterLoaded}-${laneKey}`;
   const fresh = () => ({
     token,
     rows: base.rows,
@@ -95,7 +125,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     baseVersion: (saved?.updatedAt ?? null) as number | null,
     edited: false,
     differ: [] as string[],
-    drawn: false,
+    arranged: null as FinalLaneMode | null,
   });
   const [state, setState] = useState(fresh);
   if (state.token !== token) setState(fresh());
@@ -109,6 +139,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   const [conflict, setConflict] = useState<{ unit: ResultUnit | null } | null>(null);
 
   const [byRank, setByRank] = useState(false);
+  // 手動指定名次：已經有手填名次的單位一打開就是手動（田賽、徑賽都一樣；沒有手填 = 依成績自動排）
   const [manualPlace, setManualPlace] = useState(() => rows.some((r) => r.place !== null));
   const [busy, setBusy] = useState(false);
   const [printing, setPrinting] = useState(false);
@@ -116,9 +147,9 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
 
   const isHeat = def.round === 'heat';
   const readOnly = saved?.status === 'published' && !isAdmin;
-  // 田賽由裁判判定：直接填名次，成績選填（沒進前幾名的試跳、試擲通常不量）
+  // 田賽和徑賽一樣依成績自動排名次（田賽越遠、越高越前面）；同分要由裁判判定時才勾「手動指定名次」
   const field = itemKind(def.item) === 'field';
-  const placeMode = field || manualPlace;
+  const placeMode = manualPlace;
   // 決賽道次（預賽晉級後）由大會手動排：依預賽成績或重新抽籤都可以，直接填
   const laneEditable = !readOnly && !field && finalHasHeat(def, defs);
   const dirty = !sameRows(rows, base.rows) || (isHeat && qualifyN !== base.qualifyN);
@@ -226,8 +257,8 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     const merged = mergeResultRows(cloud?.rows ?? [], rows);
     const version = cloud?.updatedAt ?? null;
     results.acceptRemote(def.id, cloud);
-    const nextToken = `${def.id}-${useResults.getState().version}-${drawsVersion}-${rosterLoaded}`;
-    setState({ token: nextToken, rows: merged.rows, qualifyN, baseVersion: version, edited: true, differ: merged.differ, drawn: false });
+    const nextToken = `${def.id}-${useResults.getState().version}-${drawsVersion}-${rosterLoaded}-${laneKeyFor(cloud?.rows.length ?? 0)}`;
+    setState({ token: nextToken, rows: merged.rows, qualifyN, baseVersion: version, edited: true, differ: merged.differ, arranged: null });
     setConflict(null);
     if (merged.differ.length) {
       toast(`已合併。黃色的 ${merged.differ.length} 列兩邊不一樣，先用了你的輸入，請對照紙本確認後再按「儲存」`, 'info');
@@ -237,7 +268,6 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   };
 
   // ---- 預賽更正後的決賽名單（有預賽的決賽）----
-  const heatUnit = results.units[heatIdOf(def)];
   const rosterDiff = useMemo(
     () => (finalHasHeat(def, defs) && saved?.rows.length ? finalRosterDiff(def.item, heatUnit, rows) : null),
     [def, defs, saved, heatUnit, rows],
@@ -257,17 +287,42 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
 
   // ---- 決賽抽籤、公布決賽道次（管理者；有預賽的徑賽決賽）----
   //   抽籤只改畫面上的組道（還沒儲存）→ 可重抽、可在表格改 → 「公布決賽道次」= 儲存 + 公開給導師
-  const settings = useProject((s) => s.settings);
   const laneCount = lanesOf(settings);
   const showFinalLanes = isAdmin && laneEditable;
   const unitPublished = saved?.status === 'published';
   const lanesPublished = Boolean(saved?.lanesPublishedAt);
   const hasLanes = rows.some((r) => r.lane !== null);
   const drawBlocked = finalDrawBlocked(saved, rows);
+  const rankBlocked = rankLanesBlocked(saved, rows, heatUnit);
+  const rankMode = laneRule.mode === 'rank';
+  // 預賽同名次的決賽選手（依名次排道時依報名順序排，提醒管理者確認）
+  const rankTies = useMemo(
+    () => (rankMode && heatUnit && rows.length ? rankFinalLanes(def.item, heatUnit.rows, rows, laneRule.order).ties : []),
+    [rankMode, heatUnit, rows, def.item, laneRule.order],
+  );
+  const saveLaneRule = (patch: Partial<{ mode: FinalLaneMode; order: number[] }>) => {
+    useProject.getState().updateSettings({ finalLaneRule: { mode: laneRule.mode, order: laneRule.order, ...patch } });
+  };
+  const runRankLanes = async () => {
+    if (rankBlocked || !heatUnit) return;
+    const notes: string[] = [];
+    if (hasLanes && !current.arranged) notes.push('重新排道會換掉目前排好的組道。');
+    if (lanesPublished) notes.push('道次已經公布給導師了：排好後按「公布決賽道次」，導師看到的道次才會換成新的。');
+    const tie = qualifiers(def.item, heatUnit.rows, heatUnit.qualifyN ?? DEFAULT_QUALIFY_N).tieAtCutoff;
+    if (tie.length) notes.push(`預賽最後一個晉級名額有 ${tie.length} 人同分還沒決定，他們不會排到道次（決定後要再排一次）。`);
+    if (notes.length) {
+      const ok = await confirmDialog({ title: '依預賽名次排道', message: paragraphs(notes), confirmText: '排道' });
+      if (!ok) return;
+    }
+    const list = rosterDiff ? updateFinalRoster(def.item, heatUnit, rows) : rows;
+    const res = rankFinalLanes(def.item, heatUnit.rows, list, laneRule.order);
+    setState((s) => ({ ...s, rows: res.rows, edited: true, arranged: 'rank' }));
+    toast(res.ties.length ? '已依預賽名次排好道次：有預賽同分的人，請確認道次（還沒儲存）' : '已依預賽名次排好道次（還沒儲存，導師還看不到）', 'info');
+  };
   const runDraw = async () => {
     if (drawBlocked) return;
     const notes: string[] = [];
-    if (hasLanes && !current.drawn) notes.push('重新抽籤會換掉目前排好的組道。');
+    if (hasLanes && !current.arranged) notes.push('重新抽籤會換掉目前排好的組道。');
     if (lanesPublished) notes.push('道次已經公布給導師了：抽完按「公布決賽道次」後，導師看到的道次會換成新的。');
     const tie = heatUnit ? qualifiers(def.item, heatUnit.rows, heatUnit.qualifyN ?? DEFAULT_QUALIFY_N).tieAtCutoff : [];
     if (tie.length) notes.push(`預賽最後一個晉級名額有 ${tie.length} 人同分還沒決定，他們不會抽到道次（決定後要再抽一次）。`);
@@ -277,7 +332,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     }
     // 預賽改過、決賽名單不一致：先換成目前的晉級者再抽（還沒有決賽成績，不會刪到成績）
     const list = heatUnit && rosterDiff ? updateFinalRoster(def.item, heatUnit, rows) : rows;
-    setState((s) => ({ ...s, rows: drawFinalLanes(list, laneCount), edited: true, drawn: true }));
+    setState((s) => ({ ...s, rows: drawFinalLanes(list, laneCount), edited: true, arranged: 'draw' }));
     toast('已抽好決賽道次（還沒儲存，導師還看不到）', 'info');
   };
   const publishLanes = async () => {
@@ -481,46 +536,116 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
             </span>
           </div>
           {!unitPublished && (
+            <div className="flex flex-wrap items-center gap-1.5 text-sm" role="radiogroup" aria-label="決賽排道方式">
+              <span className="font-semibold text-slate-700">排道方式：</span>
+              {(
+                [
+                  ['rank', '依預賽名次排道'],
+                  ['draw', '抽籤'],
+                ] as const
+              ).map(([mode, text]) => (
+                <button
+                  key={mode}
+                  type="button"
+                  role="radio"
+                  aria-checked={laneRule.mode === mode}
+                  onClick={() => laneRule.mode !== mode && saveLaneRule({ mode })}
+                  data-testid={`final-lane-mode-${mode}`}
+                  className={cn(
+                    'min-h-9 rounded-lg border px-2.5 font-semibold',
+                    laneRule.mode === mode ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+                  )}
+                >
+                  {text}
+                </button>
+              ))}
+            </div>
+          )}
+          {!unitPublished && rankMode && (
+            <p className="text-xs leading-relaxed text-slate-600" data-testid="final-rank-help">
+              依預賽名次排道：{laneOrderText(laneRule.order)}。人數比規則的名次多時平均分成幾組（第 1 組是預賽名次最前面的）。
+              還沒儲存過的決賽名單會自動排好；先看結果，可以在表格的「組-道」直接修改，確定後按「公布決賽道次」，導師的年級賽程才會顯示組道。
+              {heatUnit?.status !== 'published' && ' 預賽成績也要公布，導師才看得到。'}
+            </p>
+          )}
+          {!unitPublished && !rankMode && (
             <p className="text-xs leading-relaxed text-slate-600">
               按「決賽抽籤」由電腦把晉級的人分到各組、各道（每組 {laneCount} 道，超過就分多組；道數在「抽籤分組」設定）。
               抽完先看結果，不滿意可以重抽，或在表格的「組-道」直接修改；確定後按「公布決賽道次」，導師的年級賽程才會顯示組道。
               {heatUnit?.status !== 'published' && ' 預賽成績也要公布，導師才看得到。'}
             </p>
           )}
-          {current.drawn && dirty && (
+          {!unitPublished && rankMode && laneKey !== '' && hasLanes && !current.arranged && (
+            <p className="rounded-lg bg-white px-2.5 py-1.5 text-sm font-semibold text-indigo-900" role="status" data-testid="final-rank-auto">
+              已依預賽名次自動排好道次（下面表格的「組-道」），還沒儲存、導師還看不到。確定後按「公布決賽道次」。
+            </p>
+          )}
+          {current.arranged === 'rank' && dirty && (
+            <p className="rounded-lg bg-white px-2.5 py-1.5 text-sm font-semibold text-indigo-900" role="status" data-testid="final-rank-result">
+              已依預賽名次排好（下面表格的「組-道」），還沒儲存、導師還看不到。可以直接改表格；確定後按「公布決賽道次」。
+            </p>
+          )}
+          {!unitPublished && rankTies.length > 0 && (
+            <p className="text-sm font-semibold text-amber-800" role="alert" data-testid="final-rank-ties">
+              預賽同名次：
+              {rankTies.map((keys) => keys.map((k) => whoText(rows.find((r) => r.key === k), k)).join('、')).join('；')}
+              。依報名順序排道，請確認道次（要換可以直接改表格的「組-道」）。
+            </p>
+          )}
+          {current.arranged === 'draw' && dirty && (
             <p className="rounded-lg bg-white px-2.5 py-1.5 text-sm font-semibold text-indigo-900" role="status" data-testid="final-draw-result">
               已抽好（下面表格的「組-道」），還沒儲存、導師還看不到。可以再按「重抽」，或直接改表格；確定後按「公布決賽道次」。
             </p>
           )}
-          {lanesPublished && !unitPublished && dirty && !current.drawn && (
+          {lanesPublished && !unitPublished && dirty && !current.arranged && (
             <p className="text-sm font-semibold text-amber-800" data-testid="final-lanes-dirty">
               道次改過還沒儲存：按「儲存」或「公布決賽道次」後，導師看到的道次才會更新。
             </p>
           )}
-          {drawBlocked && !unitPublished && (
+          {!rankMode && drawBlocked && !unitPublished && (
             <p className="text-xs leading-relaxed text-slate-600" data-testid="final-draw-blocked">
               {drawBlocked}
             </p>
           )}
+          {rankMode && rankBlocked && !unitPublished && (
+            <p className="text-xs leading-relaxed text-slate-600" data-testid="final-rank-blocked">
+              {rankBlocked}
+            </p>
+          )}
           {!unitPublished && (
             <div className="flex flex-wrap gap-2">
-              <Button
-                variant="success"
-                icon={<Presentation className="size-4" />}
-                onClick={() => void openDrawShow()}
-                disabled={busy || drawBlocked !== null}
-                data-testid="final-draw-show"
-              >
-                抽籤展示（投影用）
-              </Button>
-              <Button
-                icon={<Shuffle className="size-4" />}
-                onClick={() => void runDraw()}
-                disabled={busy || drawBlocked !== null}
-                data-testid="final-draw"
-              >
-                {hasLanes ? '重抽' : '決賽抽籤'}
-              </Button>
+              {rankMode && (
+                <Button
+                  variant="success"
+                  icon={<ListOrdered className="size-4" />}
+                  onClick={() => void runRankLanes()}
+                  disabled={busy || rankBlocked !== null}
+                  data-testid="final-rank-lanes"
+                >
+                  {hasLanes ? '重新依預賽名次排道' : '依預賽名次排道'}
+                </Button>
+              )}
+              {!rankMode && (
+                <Button
+                  variant="success"
+                  icon={<Presentation className="size-4" />}
+                  onClick={() => void openDrawShow()}
+                  disabled={busy || drawBlocked !== null}
+                  data-testid="final-draw-show"
+                >
+                  抽籤展示（投影用）
+                </Button>
+              )}
+              {!rankMode && (
+                <Button
+                  icon={<Shuffle className="size-4" />}
+                  onClick={() => void runDraw()}
+                  disabled={busy || drawBlocked !== null}
+                  data-testid="final-draw"
+                >
+                  {hasLanes ? '重抽' : '決賽抽籤'}
+                </Button>
+              )}
               {(!lanesPublished || dirty) && (
                 <Button
                   variant="primary"
@@ -539,6 +664,24 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
               )}
             </div>
           )}
+          {!unitPublished && rankMode && (
+            <details className="group rounded-lg border border-indigo-200 bg-white" data-testid="lane-rule">
+              <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 px-2.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-50 [&::-webkit-details-marker]:hidden">
+                <ChevronDown className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+                修改排道規則（所有決賽共用）
+              </summary>
+              <div className="border-t border-indigo-100 p-2.5">
+                <LaneRuleEditor
+                  order={laneRule.order}
+                  maxLane={Math.max(6, laneCount)}
+                  onSave={(order) => {
+                    saveLaneRule({ order });
+                    toast('已儲存排道規則。要套用到這個決賽，請按「依預賽名次排道」', 'success');
+                  }}
+                />
+              </div>
+            </details>
+          )}
         </section>
       )}
 
@@ -552,7 +695,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
             )}
             <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-testid="unit-summary">
               <span className="font-semibold text-slate-700">
-                {field ? `${rows.filter((r) => r.place !== null).length} 位有名次` : `${filled}/${rows.length} 有成績`}
+                {`${filled}/${rows.length} 有成績`}
               </span>
               {invalid > 0 && (
                 <span className="inline-flex items-center gap-1 font-bold text-red-700">
@@ -561,7 +704,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                 </span>
               )}
               {ties > 0 && <span className="font-semibold text-amber-700">{ties} 人同分</span>}
-              {!field && filled === rows.length && invalid === 0 && (
+              {filled === rows.length && invalid === 0 && (
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                   <CheckCircle2 className="size-4" aria-hidden />
                   全部填好了
@@ -593,10 +736,10 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
               <input type="checkbox" checked={byRank} onChange={(e) => setByRank(e.target.checked)} className="size-4" />
               依名次排序
             </label>
-            {!readOnly && !field && (
+            {!readOnly && (
               <label className="flex min-h-10 cursor-pointer items-center gap-1.5 text-slate-700">
                 <input type="checkbox" checked={manualPlace} onChange={(e) => setManualPlace(e.target.checked)} className="size-4" />
-                手動指定名次（同分時）
+                {field ? '手動指定名次（同分由裁判判定時）' : '手動指定名次（同分時）'}
               </label>
             )}
           </div>
@@ -604,7 +747,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
           {!readOnly && (
             <p className="text-xs leading-relaxed text-slate-500">
               {field
-                ? `田賽由裁判判定名次：照紙本在「名次」欄直接填名次（按 Enter 跳下一格），沒有名次的空白就好。成績（最遠一次、跳高最高高度，${hint}）有紀錄再填，沒有可以不填。`
+                ? `照紙本打成績（最遠一次、跳高最高高度，${hint}），按 Enter 跳下一格。名次會自動算（越遠、越高越前面，同成績同名次）；同分要由裁判判定時，勾「手動指定名次」再填。沒有量成績的人空白就好（不排名次）。`
                 : `照紙本打成績（${hint}），按 Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。棄權、未完成、犯規在「狀態」選，不用打成績。名次會自動算。`}
             </p>
           )}
@@ -618,7 +761,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                     班級<span className="sm:hidden">／{team ? '隊' : '姓名'}</span>
                   </th>
                   <th className="hidden px-2 py-2 text-left font-semibold sm:table-cell">{team ? '隊員' : '姓名'}</th>
-                  <th className="px-1 py-2 text-left font-semibold">{field ? '成績（選填）' : '成績'}</th>
+                  <th className="px-1 py-2 text-left font-semibold">成績</th>
                   <th className="px-1 py-2 text-left font-semibold">狀態</th>
                   <th className="w-16 px-2 py-2 text-center font-semibold sm:w-36">名次</th>
                 </tr>
@@ -664,7 +807,6 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                           data-mark-input
                           data-testid={`mark-${r.key}`}
                           value={r.mark}
-                          placeholder={field ? '選填' : ''}
                           disabled={readOnly}
                           maxLength={20}
                           onChange={(e) => patchRow(r.key, { mark: e.target.value })}
@@ -725,7 +867,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                           </span>
                         )}
                         <div className="mt-0.5 flex flex-col items-center gap-0.5 sm:flex-row sm:flex-wrap sm:justify-center">
-                          {rank && !rank.auto && !field && <span className="text-[11px] text-blue-700">手動</span>}
+                          {rank && !rank.auto && <span className="text-[11px] text-blue-700">手動</span>}
                           {rank?.tie && !isCut && <Badge tone="amber" testId="tie-badge">同分</Badge>}
                           {isQ && <Badge tone="green" testId="qualified-badge">晉級</Badge>}
                           {isCut && <Badge tone="amber" testId="cutoff-badge">同分待決定</Badge>}

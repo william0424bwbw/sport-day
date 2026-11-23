@@ -342,6 +342,8 @@ export interface ResultsResponse {
   units: ResultUnit[];
   /** 預賽已公布的決賽組道（只有 key、組、道；舊版伺服器沒有） */
   finalLanes?: Record<string, FinalLane[]>;
+  /** 一般人只看得到前幾名（伺服器已拿掉後面的成績；null、沒有 = 全部；紀錄組、管理者一律 null） */
+  publicPlaces?: number | null;
 }
 
 const unitPath = (id: string, unitId: string) => `${projectPath(id)}/results/${encodeURIComponent(unitId)}`;

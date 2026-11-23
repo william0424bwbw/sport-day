@@ -81,8 +81,17 @@ export interface BoardTable {
 /**
  * 一個已公布單位的公告表格（決賽：名次 1～頒獎名單取的名次數（awardPlacesOfUnit，預設 = 積分規則名次數）；預賽：晉級者）。
  * 超過積分規則名次數的名次 points = null（不得分，但列在前面）。
+ * publicPlaces = 老師只看到前幾名（伺服器已拿掉後面的成績；見 publicResults.ts）：
+ *   決賽的前面、其他都只列到這個名次；預賽的晉級者全部列，沒晉級的只列到這個名次。null = 全部。
  */
-export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[], awardPlaces?: AwardPlacesConfig): BoardTable {
+export function boardTable(
+  def: UnitDef,
+  unit: ResultUnit,
+  rules: ScoringRule[],
+  awardPlaces?: AwardPlacesConfig,
+  publicPlaces: number | null = null,
+): BoardTable {
+  const within = (r: BoardRow) => publicPlaces === null || (r.place !== null && r.place <= publicPlaces);
   const ranks = rankRows(def.item, unit.rows);
   const sorted = sortByRank(unit.rows, ranks);
   const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');
@@ -91,7 +100,7 @@ export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[],
   if (def.round === 'heat') {
     const q = new Set(qualifiers(def.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N).qualified);
     const rows = sorted.map((r) => ({ ...base(r), qualified: q.has(r.key), points: null }));
-    return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified) };
+    return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified && within(r)) };
   }
   const rule = ruleFor(def, unit, rules);
   const places = awardPlacesOfUnit(def, unit, rules, awardPlaces);
@@ -99,8 +108,8 @@ export function boardTable(def: UnitDef, unit: ResultUnit, rules: ScoringRule[],
     const place = ranks[r.key].place;
     return { ...base(r), qualified: false, points: place !== null && place <= rule.points.length ? rule.points[place - 1] : null };
   });
-  const listed = (r: BoardRow) => r.place !== null && r.place <= places;
-  return { main: rows.filter(listed), rest: rows.filter((r) => !listed(r)) };
+  const listed = (r: BoardRow) => r.place !== null && r.place <= places && within(r);
+  return { main: rows.filter(listed), rest: rows.filter((r) => !listed(r) && within(r)) };
 }
 
 /** 冠軍、亞軍、季軍、殿軍（有得分才給；同名次同稱號） */

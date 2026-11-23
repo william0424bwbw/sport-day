@@ -3,6 +3,8 @@ import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
 import { ATTACHMENT_KEY_RE } from './attachments';
+import { laneOrderError, MAX_RULE_LANES } from './laneRule';
+import { MAX_PUBLIC_PLACES } from './publicResults';
 
 // Zod schema：Worker 檢查 PUT 內容、前端檢查匯入的 JSON。
 // 一律 .passthrough() / looseObject：保留資料表沒有對應欄位的屬性（存進 extra），不丟資料。
@@ -241,6 +243,20 @@ export const projectSettingsSchema = z.looseObject({
         .optional(),
     })
     .optional(),
+  /** 決賽排道：依預賽名次（rank，預設）或抽籤（draw）；order = 第 1 名、第 2 名…排第幾道（見 shared/laneRule.ts） */
+  finalLaneRule: z
+    .looseObject({
+      mode: z.enum(['rank', 'draw']).optional(),
+      order: z
+        .array(z.number().int().min(1).max(MAX_RULE_LANES))
+        .min(1)
+        .max(MAX_RULE_LANES)
+        .refine((o) => laneOrderError(o) === null, { message: '排道規則：每一道只能用一次' })
+        .optional(),
+    })
+    .optional(),
+  /** 老師查成績看到前幾名（'all' = 全部；沒設定 = 6；見 shared/publicResults.ts） */
+  resultsPublicPlaces: z.union([z.number().int().min(1).max(MAX_PUBLIC_PLACES), z.literal('all')]).optional(),
   /** 大隊接力：年級 → 每班幾人、各班棒子／號碼衣顏色（抽籤後在「抽籤分組」輸入；見 shared/competition.ts 的 bigRelayOf） */
   bigRelay: z
     .record(

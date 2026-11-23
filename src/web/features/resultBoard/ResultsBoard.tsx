@@ -1,6 +1,7 @@
 // 成績公告（年級畫面的「成績」）：選的年級已公布的成績，依比賽日分組（同一天依賽程時間；對不到賽程的放最後「其他」），
 // 最近一次公布的單位標「最新公布」。正式成績以蓋章紙本為準；有上傳紙本照片的單位標「大會認證」，點縮圖看大圖。
-// 決賽列出得分名次（其他名次可以展開），預賽列出晉級決賽的選手。選了班級時標出本班，也可以只看本班。
+// 決賽列出得分名次（其他名次可以展開），預賽列出晉級決賽的選手。
+// 導師只看得到前幾名（settings.resultsPublicPlaces，伺服器已拿掉後面的成績），其他名次不列。選了班級時標出本班，也可以只看本班。
 // 姓名一律用公開名單（伺服器依設定遮好的名字）。
 import { BadgeCheck, CalendarDays, ChevronDown, Sparkles } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -26,6 +27,7 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
   const defs = useUnitDefs();
   const units = useResults((s) => s.units);
   const loaded = useResults((s) => s.loaded);
+  const publicPlaces = useResults((s) => s.publicPlaces);
   const settings = useProject((s) => s.settings);
   const events = useProject((s) => s.events);
   const days = useProject((s) => s.dates);
@@ -56,7 +58,12 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
           </label>
         )}
       </RefreshBar>
-      <p className="text-xs text-slate-500">正式成績以大會蓋章的紙本為準。標「大會認證」的項目可以點照片看紙本成績單。</p>
+      <p className="text-xs text-slate-500">
+        正式成績以大會蓋章的紙本為準。標「大會認證」的項目可以點照片看紙本成績單。
+        {publicPlaces !== null && (
+          <span data-testid="public-places-note">每個項目只公布前 {publicPlaces} 名（預賽晉級的選手都會列出）。</span>
+        )}
+      </p>
 
       {!loaded ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">讀取成績中…</p>
@@ -84,6 +91,7 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
                 onlyMine={mine}
                 rules={rules}
                 awardPlaces={awardPlaces}
+                publicPlaces={publicPlaces}
                 onPhoto={(url) => setPhoto({ url, title: `${x.def.label}・大會認證成績單` })}
               />
             ))}
@@ -102,6 +110,7 @@ function UnitCard({
   onlyMine,
   rules,
   awardPlaces,
+  publicPlaces,
   onPhoto,
 }: {
   item: BoardUnit;
@@ -110,11 +119,12 @@ function UnitCard({
   onlyMine: boolean;
   rules: ReturnType<typeof scoringRulesOf>;
   awardPlaces: AwardPlacesConfig;
+  publicPlaces: number | null;
   onPhoto: (url: string) => void;
 }) {
   const entries = useRoster((s) => s.entries);
   const people = useMemo(() => peopleOf(def, entries), [def, entries]);
-  const table = useMemo(() => boardTable(def, unit, rules, awardPlaces), [def, unit, rules, awardPlaces]);
+  const table = useMemo(() => boardTable(def, unit, rules, awardPlaces, publicPlaces), [def, unit, rules, awardPlaces, publicPlaces]);
   const heat = def.round === 'heat';
   const main = onlyMine ? [...table.main, ...table.rest].filter((r) => r.classCode === classCode) : table.main;
   const rest = onlyMine ? [] : table.rest;

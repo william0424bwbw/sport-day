@@ -622,6 +622,50 @@ export async function runApiTests({ base, token, snapshotFile }) {
       await resApi(`${unit(H)}/publish`, 'POST', { published: false }, asAdmin);
     }
 
+    // 老師看到的名次（settings.resultsPublicPlaces；沒設定 = 前 6 名）：伺服器先拿掉後面的成績，管理者、紀錄組看全部
+    {
+      const F = '4-60M-男-final';
+      const H = '4-60M-男-heat';
+      const rows9 = Array.from({ length: 9 }, (_, i) => row(`40${i + 1}-60M-男-1`, `40${i + 1}`, `9.${i + 1}`, { heat: null, lane: i + 1 }));
+      await resApi(unit(F), 'PUT', { rows: rows9 }, asRec);
+      await resApi(`${unit(F)}/publish`, 'POST', { published: true }, asAdmin);
+      await resApi(unit(H), 'PUT', { rows: rows9, qualifyN: 8 }, asRec);
+      await resApi(`${unit(H)}/publish`, 'POST', { published: true }, asAdmin);
+      const read = async (auth) => (await resApi('results', 'GET', undefined, auth)).json();
+      const unitOf = (body, id) => body.units?.find((u) => u.id === id);
+      const marks = (u) => (u?.rows ?? []).filter((r) => r.mark !== '').map((r) => r.mark);
+
+      let pub = await read();
+      let fin = unitOf(pub, F);
+      t.check('公開名次：沒設定 → 一般人只拿到決賽前 6 名的成績', pub.publicPlaces === 6 && marks(fin).join() === '9.1,9.2,9.3,9.4,9.5,9.6',
+        JSON.stringify(pub.publicPlaces) + JSON.stringify(fin?.rows));
+      t.check('公開名次：第 7 名以後沒有成績、狀態、名次，組道還在', fin?.rows?.length === 9
+        && fin.rows.filter((r) => r.key >= '407').every((r) => r.mark === '' && r.status === '' && r.place === null && r.lane !== null));
+      t.check('公開名次：預賽晉級的 8 人都完整（超過前 6 名也一樣）', marks(unitOf(pub, H)).length === 8, JSON.stringify(unitOf(pub, H)?.rows));
+      const adm = await read(asAdmin);
+      t.check('公開名次：管理者看得到全部', adm.publicPlaces === null && marks(unitOf(adm, F)).length === 9 && marks(unitOf(adm, H)).length === 9);
+      const rec = await read(asRec);
+      t.check('公開名次：紀錄組看得到全部', rec.publicPlaces === null && marks(unitOf(rec, F)).length === 9);
+
+      await put(P, { ...fixture, settings: { resultsPublicPlaces: 3 } });
+      pub = await read();
+      fin = unitOf(pub, F);
+      t.check('公開名次：設前 3 名 → 只拿到 3 個成績', pub.publicPlaces === 3 && marks(fin).length === 3, JSON.stringify(fin?.rows));
+      t.check('公開名次：積分名次內（第 4～6 名）只留名次、沒有成績（總錦標要算分）',
+        fin?.rows?.find((r) => r.key === '405-60M-男-1')?.place === 5 && fin.rows.find((r) => r.key === '405-60M-男-1')?.mark === ''
+        && fin.rows.find((r) => r.key === '407-60M-男-1')?.place === null, JSON.stringify(fin?.rows));
+
+      await put(P, { ...fixture, settings: { resultsPublicPlaces: 'all' } });
+      pub = await read();
+      t.check('公開名次：設全部 → 一般人也拿到全部', pub.publicPlaces === null && marks(unitOf(pub, F)).length === 9);
+      t.check('公開名次：不合格的設定 → 400', (await put(P, { ...fixture, settings: { resultsPublicPlaces: 0 } })).status === 400);
+      t.check('排道規則：同一道用兩次 → 400', (await put(P, { ...fixture, settings: { finalLaneRule: { mode: 'rank', order: [3, 3] } } })).status === 400);
+      t.check('排道規則：合格 → 200', (await put(P, { ...fixture, settings: { finalLaneRule: { mode: 'draw', order: [3, 4, 2, 5, 1, 6] } } })).ok);
+
+      await resApi(`${unit(F)}/publish`, 'POST', { published: false }, asAdmin);
+      await resApi(`${unit(H)}/publish`, 'POST', { published: false }, asAdmin);
+    }
+
     // 名單：遮名模式下，紀錄組拿到全名但沒有匯入紀錄
     await put(P, { ...fixture, settings: { rosterNameMode: 'mask' } });
     await api(`/api/projects/${P}/roster`, {

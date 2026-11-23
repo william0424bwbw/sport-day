@@ -30,7 +30,7 @@ import {
   publishUnit,
   readPhoto,
   readPhotoInfo,
-  readResults,
+  readResultsFor,
   recordPasswordPutSchema,
   resultPutSchema,
   safeEqual,
@@ -853,10 +853,10 @@ async function handleResults(
     return json({ error: 'method_not_allowed' }, 405);
   }
 
-  // 全部成績：一般人只拿到已公布的
+  // 全部成績：一般人只拿到已公布的，而且只到設定的名次（settings.resultsPublicPlaces；見 shared/publicResults.ts）
   if (param === undefined) {
     if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-    return json(await readResults(env.DB, id, await isRecorder(request, env, id)));
+    return json(await readResultsFor(env.DB, id, await isRecorder(request, env, id)));
   }
 
   const unit = unitIdFromPath(param);
