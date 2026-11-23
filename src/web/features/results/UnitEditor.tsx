@@ -395,6 +395,23 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
     }
   };
 
+  /**
+   * 手動指定名次：
+   *   打開 → 每一格先填好系統算的名次（黑字，不是灰色提示），只改要改的就好
+   *   關掉 → 清掉手填的名次，回到依成績自動排
+   */
+  const toggleManualPlace = (on: boolean) => {
+    setManualPlace(on);
+    setRows((rs) =>
+      rs.map((r) => {
+        if (!on) return r.place === null ? r : { ...r, place: null };
+        if (r.place !== null) return r;
+        const auto = ranks[r.key]?.place ?? null;
+        return auto === null ? r : { ...r, place: auto };
+      }),
+    );
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' || e.key === 'ArrowDown') {
       e.preventDefault();
@@ -738,7 +755,13 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
             </label>
             {!readOnly && (
               <label className="flex min-h-10 cursor-pointer items-center gap-1.5 text-slate-700">
-                <input type="checkbox" checked={manualPlace} onChange={(e) => setManualPlace(e.target.checked)} className="size-4" />
+                <input
+                  type="checkbox"
+                  checked={manualPlace}
+                  onChange={(e) => toggleManualPlace(e.target.checked)}
+                  className="size-4"
+                  data-testid="manual-place-toggle"
+                />
                 {field ? '手動指定名次（同分由裁判判定時）' : '手動指定名次（同分時）'}
               </label>
             )}
@@ -846,17 +869,19 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                       <td className="px-1.5 py-1.5 text-center" data-testid="row-place">
                         {placeMode && !readOnly ? (
                           <input
-                            type="number"
+                            // 用文字格＋數字鍵盤：數字格在滑鼠滾輪、觸控板滑過時會偷偷改數字
+                            type="text"
                             inputMode="numeric"
-                            min={1}
-                            max={200}
+                            pattern="[0-9]*"
+                            maxLength={3}
                             data-place-input
                             onKeyDown={onKeyDown}
+                            onFocus={(e) => e.currentTarget.select()}
                             value={r.place ?? ''}
-                            placeholder={rank?.auto && rank.place ? String(rank.place) : ''}
                             onChange={(e) => {
-                              const v = Number(e.target.value);
-                              patchRow(r.key, { place: e.target.value && Number.isInteger(v) && v >= 1 && v <= 200 ? v : null });
+                              const digits = e.target.value.replace(/[^0-9]/g, '');
+                              const v = Number(digits);
+                              patchRow(r.key, { place: digits && Number.isInteger(v) && v >= 1 && v <= 200 ? v : null });
                             }}
                             aria-label={`${r.classCode}${p.name ? ` ${p.name}` : ''} 指定名次`}
                             className="h-9 w-12 rounded-lg border border-blue-300 text-center text-base font-bold tabular-nums placeholder:font-normal placeholder:text-slate-400"

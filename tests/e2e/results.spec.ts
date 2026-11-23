@@ -263,9 +263,19 @@ test('田賽：依班級順序編號、只填成績，名次自動算（越遠�
   expect(unit.rows.find((r) => r.key === '602-跳遠-男-1')).toMatchObject({ place: null, mark: '3.20' });
   expect(unit.rows.find((r) => r.key === '603-跳遠-男-2')).toMatchObject({ place: null, mark: '3m55' });
 
-  // 同分要由裁判判定時：勾「手動指定名次」才出現名次格
+  // 同分要由裁判判定時：勾「手動指定名次」才出現名次格，而且先填好系統算的名次（不是灰色提示）
   await editor.getByLabel('手動指定名次（同分由裁判判定時）').check();
-  await expect(rows.nth(2).getByRole('spinbutton')).toBeVisible();
+  const placeOf = (cls: string) => editor.locator(`[data-place-input][aria-label^="${cls}"]`);
+  await expect(placeOf('603')).toHaveValue('1');
+  await expect(placeOf('602')).toHaveValue('2');
+  // 只改要改的那一格；按上下鍵移到上下一格、不會改到數字
+  await placeOf('602').fill('1');
+  await placeOf('602').press('ArrowUp');
+  await expect(placeOf('602')).toHaveValue('1');
+  // 取消勾選：手填的名次清掉，回到依成績自動排
+  await editor.getByLabel('手動指定名次（同分由裁判判定時）').uncheck();
+  await expect(editor.locator('[data-place-input]')).toHaveCount(0);
+  await expect(editor.getByTestId('place-value').filter({ hasText: /^2$/ })).toHaveCount(1);
 });
 
 test('決賽：預賽晉級者自動帶入，道次依預賽名次自動排好，也可以手動改', async ({ page }) => {
