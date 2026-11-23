@@ -1,7 +1,11 @@
 // 抽籤分組：現場依「班級」抽組別和道次，寫成「組-道」（例 1-5）；系統印空白抽籤表、照紙本輸入、自動檢查。
-// 紙本格式（2026 年）：每年級一張，每個項目＋性別一塊：
-//   六男 60M（1、2組）｜六男 60M（3、4組）｜六女 4×100接力｜六年級 大隊接力
-// 個人徑賽一班兩個名額：表單的「-1」對（1、2組），「-2」對（3、4組）；接力、大隊接力一班一個位置。
+// 紙本格式：每年級一張，每個項目＋性別一塊：
+//   六男 60M｜六女 60M｜六女 4×100接力｜六年級 大隊接力
+// 個人徑賽一班兩個名額，兩位都列在同一塊（601 王○○、601 許○○），全部的人一起分組：
+//   組數 = 人數 ÷ 每組道數（無條件進位），各組人數盡量平均（22 人 6 道 → 6、6、5、5），
+//   同一班的兩位盡量不同組；人少的組用哪幾道看設定 drawLaneUsage（預設 5 人用 1～5 道、4 人用 2～5 道）。
+// 接力、大隊接力一班一個位置。
+// （2026 年以前的紙本是「-1」名額抽 1、2 組、「-2」名額抽 3、4 組，存的格式一樣，舊資料照常可用。）
 // 抽籤結果另存 draw_codes 表（見 migrations/0008_draws.sql），重新匯入名單不會洗掉。
 import { guessAudienceIds, hasAudience } from './blocks';
 import { GRADES } from './competition';
@@ -20,20 +24,36 @@ export const DEFAULT_LANES = 5;
 export const MAX_LANES = 12;
 export const MAX_HEATS = 20;
 
+/** 抽籤表上的一格（一位選手或一隊） */
+export interface DrawRow {
+  /** drawId：班級-項目-性別-名額 */
+  id: string;
+  classCode: string;
+  /** 名額（個人徑賽 1、2；接力、大隊接力 1） */
+  slot: number;
+}
+
 /** 抽籤表上的一塊 */
 export interface DrawBlock {
-  /** 例：6-60M-男-1 */
+  /** 例：6-60M-男 */
   key: string;
   grade: number;
   item: DrawItem;
   gender: DrawGender;
-  /** 名額（個人徑賽 1、2；接力 1） */
-  slot: number;
-  /** 例：六男 60M（1、2組） */
+  /** 例：六男 60M */
   label: string;
-  /** 這一塊應該落在哪幾組（個人徑賽 1、2 或 3、4；接力 null = 不限） */
-  heats: number[] | null;
   classes: string[];
+  /** 依班級排列：個人徑賽一班兩格（名額 1、2），接力一班一格 */
+  rows: DrawRow[];
+}
+
+/** 一個項目一班幾個名額 */
+const slotsOf = (item: DrawItem) => (item === '60M' || item === '100M' ? [1, 2] : [1]);
+
+/** 個人徑賽這一格的選手姓名（接力、大隊接力、沒有名單 null） */
+export function drawRowName(block: Pick<DrawBlock, 'item'>, row: DrawRow, byId: Map<string, Pick<RosterEntry, 'name'>>): string | null {
+  if (block.item !== '60M' && block.item !== '100M') return null;
+  return byId.get(row.id)?.name || null;
 }
 
 export interface DrawCode {
@@ -132,40 +152,29 @@ export function drawBlocks(grade: number, classes: string[], entries: RosterEntr
   const fromRoster = DRAW_ITEMS.filter((it) => gradeEntries.some((e) => e.item === it));
   const items: DrawItem[] = gradeEntries.length ? fromRoster : DEFAULT_ITEMS[grade] ?? [];
   const c = gradeChar(grade);
+  const block = (item: DrawItem, gender: DrawGender, label: string): DrawBlock => ({
+    key: `${grade}-${item}-${gender}`,
+    grade,
+    item,
+    gender,
+    label,
+    classes,
+    rows: classes.flatMap((cls) => slotsOf(item).map((slot) => ({ id: drawId(cls, item, gender, slot), classCode: cls, slot }))),
+  });
   const blocks: DrawBlock[] = [];
   for (const item of items) {
-    for (const gender of ['男', '女'] as const) {
-      if (item === RELAY_ITEM) {
-        blocks.push({ key: `${grade}-${item}-${gender}-1`, grade, item, gender, slot: 1, label: `${c}${gender} ${item}`, heats: null, classes });
-        continue;
-      }
-      for (const slot of [1, 2]) {
-        const heats = [slot * 2 - 1, slot * 2];
-        blocks.push({
-          key: `${grade}-${item}-${gender}-${slot}`,
-          grade,
-          item,
-          gender,
-          slot,
-          label: `${c}${gender} ${item}（${heats.join('、')}組）`,
-          heats,
-          classes,
-        });
-      }
-    }
+    for (const gender of ['男', '女'] as const) blocks.push(block(item, gender, `${c}${gender} ${item}`));
   }
-  if (bigRelayGrades(events).includes(grade)) {
-    blocks.push({ key: `${grade}-${BIG_RELAY}-全-1`, grade, item: BIG_RELAY, gender: '全', slot: 1, label: `${c}年級 ${BIG_RELAY}`, heats: null, classes });
-  }
+  if (bigRelayGrades(events).includes(grade)) blocks.push(block(BIG_RELAY, '全', `${c}年級 ${BIG_RELAY}`));
   return blocks;
 }
 
 /** 這一格有沒有人報名：名單裡這班有交、但這個名額沒人 → false；這班還沒交名單 → null（不知道） */
-export function cellHasEntrant(block: DrawBlock, classCode: string, entries: RosterEntry[]): boolean | null {
+export function cellHasEntrant(block: Pick<DrawBlock, 'item' | 'gender'>, row: Pick<DrawRow, 'classCode' | 'slot'>, entries: RosterEntry[]): boolean | null {
   if (block.item === BIG_RELAY) return true;
-  const own = entries.filter((e) => e.classCode === classCode);
+  const own = entries.filter((e) => e.classCode === row.classCode);
   if (own.length === 0) return null;
-  return own.some((e) => e.item === block.item && e.gender === block.gender && (block.item === RELAY_ITEM || e.slot === block.slot));
+  return own.some((e) => e.item === block.item && e.gender === block.gender && (block.item === RELAY_ITEM || e.slot === row.slot));
 }
 
 export interface DrawIssue {
@@ -173,45 +182,114 @@ export interface DrawIssue {
   message: string;
 }
 
+// ---- 各組人數用哪幾道 ----
+
+/** 各組人數 → 用哪幾道（settings.drawLaneUsage；key 是人數 '1'～'12'），沒設定的人數用預設 */
+export type LaneUsage = Record<string, number[]>;
+
+/**
+ * 預設：靠中間，多出來的空道放後面。每組 6 道時：
+ *   6 人 1～6 道、5 人 1～5 道（第 6 道空）、4 人 2～5 道、3 人 2～4 道、2 人 3～4 道、1 人第 3 道
+ */
+export function defaultLaneUsage(size: number, lanes: number): number[] {
+  const n = Math.max(0, Math.min(size, lanes));
+  const start = Math.floor((lanes - n) / 2) + 1;
+  return Array.from({ length: n }, (_, i) => start + i);
+}
+
+/** 設定的值能不能用：剛好 size 道、不重複、都在 1～lanes */
+function validUsage(v: unknown, size: number, lanes: number): v is number[] {
+  return (
+    Array.isArray(v) &&
+    v.length === size &&
+    v.every((x) => Number.isInteger(x) && x >= 1 && x <= lanes) &&
+    new Set(v).size === v.length
+  );
+}
+
+/** 這一組 size 人用哪幾道（由小到大） */
+export function lanesForSize(size: number, lanes: number, usage: LaneUsage = {}): number[] {
+  const v = usage[String(size)];
+  return validUsage(v, size, lanes) ? [...v].sort((a, b) => a - b) : defaultLaneUsage(size, lanes);
+}
+
+/** 設定裡的各組人數用哪幾道（只留看得懂的） */
+export function laneUsageOf(settings: { [key: string]: unknown } | undefined): LaneUsage {
+  const v = settings?.drawLaneUsage;
+  if (!v || typeof v !== 'object') return {};
+  const out: LaneUsage = {};
+  for (const [k, lanes] of Object.entries(v as Record<string, unknown>)) {
+    const size = Number(k);
+    if (Number.isInteger(size) && size >= 1 && size <= MAX_LANES && validUsage(lanes, size, MAX_LANES)) out[k] = lanes;
+  }
+  return out;
+}
+
+/** 道次寫法：[3] → 第 3 道；[2,3,4,5] → 第 2～5 道；不連續 → 第 1、3、5 道 */
+export function laneListText(list: number[]): string {
+  if (list.length === 0) return '';
+  const contiguous = list.every((x, i) => i === 0 || x === list[i - 1] + 1);
+  if (list.length === 1) return `第 ${list[0]} 道`;
+  return contiguous ? `第 ${list[0]}～${list[list.length - 1]} 道` : `第 ${list.join('、')} 道`;
+}
+
+// ---- 檢查 ----
+
 /**
  * 檢查一個年級的抽籤結果：
  *   錯誤（紅）：看不懂、道次超過範圍、同一項目同性別的同一組同一道有兩班
- *   提醒（黃）：組別不在這塊的範圍（例：（1、2組）填了第 3 組）、有報名卻沒填
+ *   提醒（黃）：有報名卻沒填、名單上沒報這一格；
+ *     這一塊全部填好後才看：同一班兩位在同一組、人少的組用了平常不用的道（例：5 人的組用了第 6 道）
  */
-export function checkDraws(blocks: DrawBlock[], codes: Record<string, string>, lanes: number, entries: RosterEntry[]) {
+export function checkDraws(blocks: DrawBlock[], codes: Record<string, string>, lanes: number, entries: RosterEntry[], usage: LaneUsage = {}) {
   const issues: Record<string, DrawIssue> = {};
   let missing = 0;
-  // 同一個項目＋性別（兩個名額合起來）的同一組同一道：記下是哪幾格
+  // 同一個項目＋性別的同一組同一道：記下是哪幾格
   const used = new Map<string, { id: string; cls: string }[]>();
   for (const b of blocks) {
-    for (const cls of b.classes) {
-      const id = drawId(cls, b.item, b.gender, b.slot);
+    // 這一塊每一組有誰（全部填好才檢查人數、同班）
+    const heats = new Map<number | null, { id: string; cls: string; lane: number }[]>();
+    let blockMissing = 0;
+    for (const row of b.rows) {
+      const { id, classCode: cls } = row;
       const code = parseDrawCode(codes[id] ?? '');
       if (code === null) {
-        if (cellHasEntrant(b, cls, entries)) {
+        if (cellHasEntrant(b, row, entries)) {
           missing++;
+          blockMissing++;
           issues[id] = { level: 'warn', message: '有報名，還沒填' };
         }
         continue;
       }
       if (code === 'invalid') {
         issues[id] = { level: 'error', message: '看不懂，請寫成「組-道」，例如 1-5' };
+        blockMissing++;
         continue;
       }
       if (code.lane < 1 || code.lane > lanes) {
         issues[id] = { level: 'error', message: `道次只有 1～${lanes}` };
+        blockMissing++;
         continue;
       }
       if (code.heat !== null && (code.heat < 1 || code.heat > MAX_HEATS)) {
         issues[id] = { level: 'error', message: '組別不對' };
+        blockMissing++;
         continue;
       }
       const key = `${b.grade}-${b.item}-${b.gender}-${formatDrawCode(code)}`;
       used.set(key, [...(used.get(key) ?? []), { id, cls }]);
-      if (b.heats && code.heat !== null && !b.heats.includes(code.heat)) {
-        issues[id] = { level: 'warn', message: `這一塊是第 ${b.heats.join('、')} 組` };
-      } else if (cellHasEntrant(b, cls, entries) === false) {
-        issues[id] = { level: 'warn', message: '名單上這班沒有報這一格' };
+      heats.set(code.heat, [...(heats.get(code.heat) ?? []), { id, cls, lane: code.lane }]);
+      if (cellHasEntrant(b, row, entries) === false) issues[id] = { level: 'warn', message: '名單上這班沒有報這一格' };
+    }
+    if (blockMissing) continue;
+    const manyHeats = heats.size > 1;
+    for (const [heat, cells] of heats) {
+      const normal = lanesForSize(cells.length, lanes, usage);
+      for (const c of cells) {
+        if (issues[c.id]) continue;
+        const twin = cells.find((o) => o !== c && o.cls === c.cls);
+        if (twin && manyHeats && heat !== null) issues[c.id] = { level: 'warn', message: `${c.cls} 兩位都在第 ${heat} 組，盡量分開` };
+        else if (!normal.includes(c.lane)) issues[c.id] = { level: 'warn', message: `這一組只有 ${cells.length} 人，通常不用第 ${c.lane} 道` };
       }
     }
   }
@@ -226,26 +304,82 @@ export function checkDraws(blocks: DrawBlock[], codes: Record<string, string>, l
   return { issues, errors, missing };
 }
 
+// ---- 電腦抽籤 ----
+
+/** 各組人數：組數 = 人數 ÷ 每組道數（無條件進位），盡量平均，前面的組多一人。例：22 人、6 道 → [6, 6, 5, 5] */
+export function heatSizes(count: number, lanes: number): number[] {
+  if (count <= 0) return [];
+  const heatCount = Math.ceil(count / Math.max(1, lanes));
+  return Array.from({ length: heatCount }, (_, i) => Math.floor(count / heatCount) + (i < count % heatCount ? 1 : 0));
+}
+
+/** 要分組的一位選手（或一隊） */
+export interface DrawEntrant {
+  id: string;
+  classCode: string;
+}
+
 /**
- * 電腦抽籤（備用：來不及現場抽時）：把這一塊有報名的班級隨機分到各組、各道。
- * 個人徑賽分到這塊的兩組；接力依班數決定組數。只填有報名（或名單還沒交）的班。
+ * 把選手分到各組、各道：
+ *   1. 各組人數用 heatSizes（22 人 6 道 → 6、6、5、5）。
+ *   2. 一班一班放（人多的班先放，同樣多的班順序隨機）：同一班的人放到「還沒有這班、空位最多」的組
+ *      （空位一樣多時隨機挑），所以同一班的兩位一定分開（除非組數比這班的人數少），各班會輪流散到每一組。
+ *   3. 每組在「這組人數用哪幾道」（lanesForSize）裡隨機排道次。
+ * 回傳 id → 組、道。
  */
-export function randomDraw(block: DrawBlock, lanes: number, entries: RosterEntry[], random: () => number = Math.random): Record<string, string> {
-  const classes = block.classes.filter((c) => cellHasEntrant(block, c, entries) !== false);
-  const shuffled = shuffle(classes, random);
-  const out: Record<string, string> = {};
-  heatLaneSlots(shuffled.length, lanes, random, block.heats).forEach((slot, k) => {
-    const cls = shuffled[k];
-    if (cls) out[drawId(cls, block.item, block.gender, block.slot)] = `${slot.heat}-${slot.lane}`;
+export function assignHeats(
+  entrants: DrawEntrant[],
+  lanes: number,
+  usage: LaneUsage = {},
+  random: () => number = Math.random,
+): Record<string, DrawCode & { heat: number }> {
+  const sizes = heatSizes(entrants.length, lanes);
+  const left = [...sizes];
+  const members: string[][] = sizes.map(() => []);
+  const classesIn: Set<string>[] = sizes.map(() => new Set());
+  const byClass = new Map<string, string[]>();
+  for (const e of entrants) byClass.set(e.classCode, [...(byClass.get(e.classCode) ?? []), e.id]);
+  const classOrder = shuffle([...byClass.keys()], random).sort((a, b) => byClass.get(b)!.length - byClass.get(a)!.length);
+  for (const cls of classOrder) {
+    for (const id of shuffle(byClass.get(cls)!, random)) {
+      const open = sizes.map((_, h) => h).filter((h) => left[h] > 0);
+      const apart = open.filter((h) => !classesIn[h].has(cls));
+      const pool = apart.length ? apart : open;
+      const most = Math.max(...pool.map((h) => left[h]));
+      const best = pool.filter((h) => left[h] === most);
+      const h = best[Math.floor(random() * best.length)];
+      members[h].push(id);
+      classesIn[h].add(cls);
+      left[h]--;
+    }
+  }
+  const out: Record<string, DrawCode & { heat: number }> = {};
+  members.forEach((ids, h) => {
+    const laneNos = lanesForSize(ids.length, lanes, usage);
+    shuffle(ids, random).forEach((id, k) => (out[id] = { heat: h + 1, lane: laneNos[k] }));
   });
   return out;
+}
+
+/**
+ * 電腦抽籤（備用：來不及現場抽時）：把這一塊有報名（或名單還沒交）的選手／隊一起分組、排道（見 assignHeats）。
+ */
+export function randomDraw(
+  block: DrawBlock,
+  lanes: number,
+  entries: RosterEntry[],
+  opts: { usage?: LaneUsage; random?: () => number } = {},
+): Record<string, string> {
+  const rows = block.rows.filter((r) => cellHasEntrant(block, r, entries) !== false);
+  const drawn = assignHeats(rows, lanes, opts.usage, opts.random);
+  return Object.fromEntries(Object.entries(drawn).map(([id, c]) => [id, formatDrawCode(c)]));
 }
 
 /**
  * 隨機組道：count 個（已經洗亂順序的）人或隊依序分到各組、各道。
  * 組數 = heats 的數量（沒給 = 人數 ÷ 道數，無條件進位）；平均分組，前面的組多一人；每組在 1～lanes 道中隨機挑。
  * 一組的人數超過道數時，超出的人沒有位子（回傳的格數比 count 少）。
- * 電腦抽籤（randomDraw）、決賽抽籤（shared/finalDraw.ts）共用。
+ * 決賽抽籤（shared/finalDraw.ts）用；預賽的電腦抽籤改用 assignHeats（同班分開、人少的組照設定用道）。
  */
 export function heatLaneSlots(
   count: number,

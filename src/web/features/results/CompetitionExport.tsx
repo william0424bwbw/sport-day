@@ -13,6 +13,7 @@ import {
   classRosterTable,
   recordSheets,
   recordTable,
+  type CheckInOrder,
   type FlatTable,
 } from '@shared/sheets';
 import { staleFinalNotice } from '@shared/results';
@@ -38,6 +39,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const [grade, setGrade] = useState<number | null>(null);
   const [filled, setFilled] = useState<'blank' | 'filled'>('blank');
   const [awardStyle, setAwardStyle] = useState<'plain' | 'check'>('plain');
+  // 檢錄名單：依組道（一組一張小表）或依班級（一班一格）；Excel 也照這個排
+  const [checkInOrder, setCheckInOrder] = useState<CheckInOrder>('heat');
   const label = COMPETITION_TABLES.find((t) => t.id === kind)!.label;
 
   const picking = kind === 'checkIn' || kind === 'recordSheet';
@@ -77,9 +80,9 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           disabled: null,
         }));
         const sheets = all.filter((s) => !excluded.has(s.eventId));
-        const pages = sheets.map((s) => <CheckInSheetPage key={s.eventId} sheet={s} />);
+        const pages = sheets.map((s) => <CheckInSheetPage key={s.eventId} sheet={s} order={checkInOrder} />);
         return {
-          table: checkInTable(sheets),
+          table: checkInTable(sheets, checkInOrder),
           count: `${sheets.length} 筆賽程（一筆一張 A4 橫式）`,
           preview: pages,
           sheet: <PrintPages pages={pages} />,
@@ -124,7 +127,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayText 只依 dates
-  }, [kind, input, grade, filled, awardStyle, excluded, dates]);
+  }, [kind, input, grade, filled, awardStyle, checkInOrder, excluded, dates]);
 
   const gradeLabel = grade === null || picking ? '' : GRADES[grade - 1].label;
   const fileBase = [label, gradeLabel]
@@ -190,6 +193,21 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
               ]}
               onChange={setAwardStyle}
             />
+          </div>
+        )}
+        {kind === 'checkIn' && (
+          <div className="max-w-xl" data-testid="checkin-order">
+            <h3 className="mb-1.5 text-sm font-semibold text-slate-700">排列</h3>
+            <Segmented
+              label="檢錄名單排列"
+              value={checkInOrder}
+              options={[
+                { id: 'heat', label: '依組道（第 1 組 1-1、1-2…）' },
+                { id: 'class', label: '依班級（601、602…）' },
+              ]}
+              onChange={setCheckInOrder}
+            />
+            <p className="mt-1 text-xs text-slate-500">個人徑賽才有差別；接力、大隊接力、田賽都是一班一格。</p>
           </div>
         )}
         {kind === 'recordSheet' && (

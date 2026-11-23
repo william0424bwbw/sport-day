@@ -204,6 +204,19 @@ export const projectSettingsSchema = z.looseObject({
   homeView: z.enum(['auto', 'grade', 'today']).optional(),
   /** 抽籤分組：每組幾道（見 shared/draw.ts） */
   drawLanes: z.number().int().min(1).max(12).optional(),
+  /** 抽籤分組：一組 N 人時用哪幾道（key 是人數 1～12；沒設定的人數用預設，見 shared/draw.ts 的 lanesForSize） */
+  drawLaneUsage: z
+    .record(
+      z.string().regex(/^([1-9]|1[0-2])$/, { message: '人數要是 1～12' }),
+      z.array(z.number().int().min(1).max(12)).min(1).max(12),
+    )
+    .superRefine((r, ctx) => {
+      for (const [size, lanes] of Object.entries(r)) {
+        if (lanes.length !== Number(size)) ctx.addIssue({ code: 'custom', path: [size], message: `${size} 人要選 ${size} 道` });
+        else if (new Set(lanes).size !== lanes.length) ctx.addIssue({ code: 'custom', path: [size], message: '道次重複' });
+      }
+    })
+    .optional(),
   /** 積分規則：每個名次幾分 */
   scoringRules: z
     .array(

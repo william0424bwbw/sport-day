@@ -45,18 +45,22 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   const editor = await openDraw(page);
   await editor.getByRole('button', { name: '六年級', exact: true }).click();
 
-  // 依名單列出：60M 男女各兩塊、4×100 接力男女、大隊接力
+  // 依名單列出：60M 男女各一塊（一班兩格，旁邊寫姓名）、4×100 接力男女、大隊接力
   const blocks = editor.getByTestId('draw-block');
-  await expect(blocks.first()).toContainText('六男 60M（1、2組）');
+  await expect(blocks.first().getByRole('heading')).toHaveText('六男 60M');
+  const nameOf = (id: string) => editor.getByTestId('draw-row').filter({ has: editor.getByTestId(id) }).getByTestId('draw-name');
+  await expect(nameOf('draw-601-60M-男-1')).toHaveText('王跑一');
+  await expect(nameOf('draw-602-60M-男-1')).toHaveText('李跑二');
+  await expect(nameOf('draw-601-60M-男-2')).toHaveText('第 2 位'); // 名單上沒有這一位
   await expect(editor.getByRole('region', { name: '六年級 大隊接力' })).toBeVisible();
   await expect(editor.getByTestId('draw-status')).toContainText('還有');
 
-  // 打「15」按 Enter：自動變成 1-5，跳到下一格
+  // 打「15」按 Enter：自動變成 1-5，跳到下一格（同一班的第 2 位）
   const cell601 = editor.getByTestId('draw-601-60M-男-1');
   await cell601.fill('15');
   await cell601.press('Enter');
   await expect(cell601).toHaveValue('1-5');
-  await expect(editor.getByTestId('draw-602-60M-男-1')).toBeFocused();
+  await expect(editor.getByTestId('draw-601-60M-男-2')).toBeFocused();
 
   // 602 也打 1-5：兩格都標紅
   await editor.getByTestId('draw-602-60M-男-1').fill('1-5');
@@ -75,8 +79,12 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   const preview = editor.getByTestId('draw-preview');
   await expect(preview).toContainText('六年級 徑賽抽籤分組表');
   await expect(preview).not.toContainText('2-3');
+  // 空白表也印姓名（管理者用，全名）
+  const sheetRow601 = preview.getByTestId('draw-sheet-block').filter({ hasText: '六男 60M' }).getByTestId('draw-sheet-row').first();
+  await expect(sheetRow601).toHaveText('601王跑一');
   await editor.getByRole('radio', { name: '填入抽籤結果' }).click();
   await expect(preview).toContainText('2-3');
+  await expect(sheetRow601).toHaveText('601王跑一1-5');
 
   // 老師：年級賽程選 601，名字旁邊出現道次
   if (mobile) await page.goto('/grade?role=teacher');
@@ -201,4 +209,65 @@ test('網路慢：抽籤資料還沒讀到就開始輸入，輸入的不會被�
   const codes = ((await (await page.request.get(`/api/projects/${PROJECT_ID}/draws`, { headers: auth })).json()) as { codes: Record<string, string> }).codes;
   expect(codes['601-大隊接力-全-1']).toBe('1-3');
   expect(codes['602-大隊接力-全-1']).toBe('1-4');
+});
+
+test('電腦抽籤：11 班 22 人每組 6 道 → 4 組 6、6、5、5，同一班不同組；人少的組用哪幾道可以設定', async ({ page }) => {
+  const classes = Array.from({ length: 11 }, (_, i) => String(601 + i));
+  const data = fixture();
+  await seedProject(page, { ...data, settings: { classCounts: { 6: 11 }, drawLanes: 6 } });
+  const left = (await (await page.request.get(`/api/projects/${PROJECT_ID}/roster`)).json()) as { entries: { classCode: string }[] };
+  const res = await page.request.put(`/api/projects/${PROJECT_ID}/roster`, {
+    headers: auth,
+    data: {
+      classes: [...new Set([...classes, ...left.entries.map((e) => e.classCode)])],
+      entries: classes.flatMap((c, i) => [entry(c, '60M', '男', 1, `甲生${i + 1}`), entry(c, '60M', '男', 2, `乙生${i + 1}`)]),
+    },
+  });
+  expect(res.ok()).toBe(true);
+
+  const editor = await openDraw(page);
+  await editor.getByRole('button', { name: '六年級', exact: true }).click();
+  const block = editor.getByRole('region', { name: '六男 60M', exact: true });
+  await expect(block.getByTestId('draw-row')).toHaveCount(22);
+  await expect(block.getByTestId('draw-name').first()).toHaveText('甲生1');
+
+  await block.getByRole('button', { name: '六男 60M 電腦抽籤' }).click();
+  await page.getByRole('button', { name: '抽籤', exact: true }).click();
+  await expect(block.getByTestId('draw-601-60M-男-1')).not.toHaveValue('');
+
+  const codes: Record<string, string> = {};
+  for (const c of classes) for (const s of [1, 2]) codes[`${c}-${s}`] = await block.getByTestId(`draw-${c}-60M-男-${s}`).inputValue();
+  const heats = new Map<string, { cls: string; lane: number }[]>();
+  for (const [key, code] of Object.entries(codes)) {
+    const [h, l] = code.split('-');
+    heats.set(h, [...(heats.get(h) ?? []), { cls: key.slice(0, 3), lane: Number(l) }]);
+  }
+  expect([...heats.values()].map((m) => m.length).sort()).toEqual([5, 5, 6, 6]);
+  for (const m of heats.values()) {
+    expect(new Set(m.map((x) => x.cls)).size).toBe(m.length); // 同一組沒有同一班
+    const lanes = m.map((x) => x.lane).sort();
+    expect(lanes).toEqual(m.length === 6 ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5]); // 5 人的組不用第 6 道
+  }
+  // 名額 1 的人不是都在前兩組
+  expect(new Set(classes.map((c) => codes[`${c}-1`].split('-')[0])).size).toBeGreaterThan(2);
+  await expect(block).not.toContainText('盡量分開');
+  await expect(block).not.toContainText('通常不用');
+  await expect(block.locator('[aria-invalid="true"]')).toHaveCount(0);
+
+  // 設定：5 人的組改用 2～6 道 → 原本用第 1 道的格子變黃色提醒
+  const usage = editor.getByTestId('draw-lane-usage');
+  await usage.locator('summary').click();
+  await usage.getByLabel('5 人的組用哪幾道').selectOption({ label: '第 2～6 道' });
+  await expect(usage).toContainText('改過 1 項');
+  await expect
+    .poll(async () => ((await (await page.request.get(`/api/projects/${PROJECT_ID}`)).json()) as { settings?: { drawLaneUsage?: unknown } }).settings?.drawLaneUsage, {
+      timeout: 10_000,
+    })
+    .toEqual({ '5': [2, 3, 4, 5, 6] });
+  const lane1In5 = Object.entries(codes).find(([, code]) => code.endsWith('-1') && heats.get(code.split('-')[0])!.length === 5)!;
+  const [cls, slot] = lane1In5[0].split('-');
+  await expect(block.getByTestId('draw-row').filter({ has: block.getByTestId(`draw-${cls}-60M-男-${slot}`) })).toContainText('通常不用第 1 道');
+  // 改回預設
+  await usage.getByLabel('5 人的組用哪幾道').selectOption({ label: '第 1～5 道（預設）' });
+  await expect(usage).toContainText('用預設');
 });

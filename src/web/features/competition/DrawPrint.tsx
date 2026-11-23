@@ -1,10 +1,12 @@
-// 抽籤表列印：空白表帶去現場抽，或印出抽籤結果公告。每年級一張，每個項目＋性別一塊「班級｜分組道次」。
+// 抽籤表列印：空白表帶去現場抽，或印出抽籤結果公告。每年級一張，每個項目＋性別一塊「班級｜分組道次」；
+// 個人徑賽一班兩位，多一欄姓名（管理者用，印全名）。
 // 填入抽籤結果時，大隊接力有填顏色的話多兩欄「棒子｜號碼衣」。
 import { Printer } from 'lucide-react';
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { bigRelayOf, classesOfGrade, GRADES, type BigRelayGrade } from '@shared/competition';
-import { BIG_RELAY, drawBlocks, drawId, type DrawBlock } from '@shared/draw';
+import { BIG_RELAY, drawBlocks, drawRowName, type DrawBlock } from '@shared/draw';
+import type { RosterEntry } from '@shared/roster';
 import { useMeetName } from '../../hooks/useMeetName';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
@@ -37,8 +39,14 @@ export function DrawPrint({ grade, codes, relay }: { grade: number; codes: Recor
   const codesOf = (n: number) => (n === grade ? codes : savedCodes);
   const savedRelay = bigRelayOf(settings);
   const relayOf = (n: number): BigRelayGrade | null => (n === grade ? relay : (savedRelay[n] ?? null));
+  const byId = new Map(entries.map((e) => [e.id, e]));
   const content = (
-    <DrawSheets sheets={sheets} codesOf={filled === 'filled' ? codesOf : null} relayOf={filled === 'filled' ? relayOf : null} />
+    <DrawSheets
+      sheets={sheets}
+      byId={byId}
+      codesOf={filled === 'filled' ? codesOf : null}
+      relayOf={filled === 'filled' ? relayOf : null}
+    />
   );
 
   return (
@@ -82,10 +90,12 @@ export function DrawPrint({ grade, codes, relay }: { grade: number; codes: Recor
 
 function DrawSheets({
   sheets,
+  byId,
   codesOf,
   relayOf,
 }: {
   sheets: Sheet[];
+  byId: Map<string, RosterEntry>;
   codesOf: ((grade: number) => Record<string, string>) | null;
   relayOf: ((grade: number) => BigRelayGrade | null) | null;
 }) {
@@ -106,33 +116,46 @@ function DrawSheets({
             {s.blocks.map((b) => {
               const relay = b.item === BIG_RELAY ? relayOf?.(s.grade) : null;
               const colors = relay && Object.keys(relay.colors).length > 0 ? relay.colors : null;
+              // 個人徑賽一班兩位：多一欄姓名
+              const person = b.item === '60M' || b.item === '100M';
               return (
                 <table key={b.key} className="w-full border-collapse break-inside-avoid text-[13px] text-black" data-testid="draw-sheet-block">
                   <thead>
                     <tr>
-                      <th colSpan={colors ? 4 : 2} className="border border-black bg-slate-100 px-1 py-1 text-center font-bold">
+                      <th colSpan={colors ? 4 : person ? 3 : 2} className="border border-black bg-slate-100 px-1 py-1 text-center font-bold">
                         {b.label}
                         {relay?.count && <span className="ml-1 text-[11px] font-semibold">（每班 {relay.count} 人）</span>}
                       </th>
                     </tr>
                     <tr>
-                      <th className={cn('border border-black px-1 py-0.5 font-semibold', colors ? 'w-[24%]' : 'w-1/2')}>班級</th>
-                      <th className="border border-black px-1 py-0.5 font-semibold">{colors ? '組道' : '分組道次'}</th>
+                      <th className={cn('border border-black px-1 py-0.5 font-semibold', colors || person ? 'w-[24%]' : 'w-1/2')}>班級</th>
+                      {person && <th className="border border-black px-1 py-0.5 font-semibold">姓名</th>}
+                      <th className={cn('border border-black px-1 py-0.5 font-semibold', person && 'w-[28%]')}>
+                        {colors || person ? '組道' : '分組道次'}
+                      </th>
                       {colors && <th className="w-[24%] border border-black px-0.5 py-0.5 text-[11.5px] font-semibold">棒子</th>}
                       {colors && <th className="w-[24%] border border-black px-0.5 py-0.5 text-[11.5px] font-semibold">號碼衣</th>}
                     </tr>
                   </thead>
                   <tbody>
-                    {b.classes.map((c) => (
-                      <tr key={c}>
-                        <td className="h-[22px] border border-black px-1 text-center font-mono tabular-nums">{c}</td>
-                        <td className="border border-black px-1 text-center font-mono font-bold tabular-nums">
-                          {codesOf?.(s.grade)[drawId(c, b.item, b.gender, b.slot)] ?? ''}
-                        </td>
-                        {colors && <td className="border border-black px-0.5 text-center text-[12px] font-bold">{colors[c]?.baton ?? ''}</td>}
-                        {colors && <td className="border border-black px-0.5 text-center text-[12px] font-bold">{colors[c]?.bib ?? ''}</td>}
-                      </tr>
-                    ))}
+                    {b.rows.map((r) => {
+                      const c = r.classCode;
+                      return (
+                        <tr key={r.id} data-testid="draw-sheet-row">
+                          <td className="h-[22px] border border-black px-1 text-center font-mono tabular-nums">{c}</td>
+                          {person && (
+                            <td className="border border-black px-1 text-center whitespace-nowrap" data-testid="draw-sheet-name">
+                              {drawRowName(b, r, byId) ?? ''}
+                            </td>
+                          )}
+                          <td className="border border-black px-1 text-center font-mono font-bold tabular-nums">
+                            {codesOf?.(s.grade)[r.id] ?? ''}
+                          </td>
+                          {colors && <td className="border border-black px-0.5 text-center text-[12px] font-bold">{colors[c]?.baton ?? ''}</td>}
+                          {colors && <td className="border border-black px-0.5 text-center text-[12px] font-bold">{colors[c]?.bib ?? ''}</td>}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               );

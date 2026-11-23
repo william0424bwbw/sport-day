@@ -3,7 +3,7 @@
 // 白話說明、細節清單，以及要到哪一頁處理。
 // 只檢查現有資料判斷得出來的事；判斷不了的不列（例如每位選手最多報幾項：目前沒有這條規則的資料）。
 import { awardSlotsOf, bigRelayOf, classCountsOf, classesOfGrade, GRADES, meetNameOf, scoringRulesOf } from '@shared/competition';
-import { BIG_RELAY, bigRelayGrades, checkDraws, drawBlocks, drawId, lanesOf } from '@shared/draw';
+import { BIG_RELAY, bigRelayGrades, checkDraws, drawBlocks, lanesOf } from '@shared/draw';
 import { itemsInTitle } from '@shared/eventRoster';
 import { dayDateOf, startOfDay } from '@shared/meetDate';
 import { resultUnits, rowFilled } from '@shared/results';
@@ -327,10 +327,10 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
         // 整個年級一起檢查（同一項目兩塊之間的「同一組同一道」才看得出來），再依每一塊列出
         const { issues } = checkDraws(blocks, input.drawCodes, lanes, input.roster);
         for (const b of blocks) {
-          const cells = b.classes.map((c) => issues[drawId(c, b.item, b.gender, b.slot)]).filter(Boolean);
+          const cells = b.rows.map((r) => issues[r.id]).filter(Boolean);
           const missing = cells.filter((i) => i.message === MISSING_DRAW).length;
           const errors = cells.filter((i) => i.level === 'error').length;
-          if (missing) details.push(`${b.label}：${missing} 班還沒填`);
+          if (missing) details.push(`${b.label}：${missing} 格還沒填`);
           if (errors) details.push(`${b.label}：${errors} 格有錯（看不懂、道次超過或同一組同一道）`);
           count += missing + errors;
         }

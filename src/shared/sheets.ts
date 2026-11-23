@@ -539,6 +539,8 @@ export function recordTable(sheets: RecordSheet[]): FlatTable {
 // ---- 檢錄名單 ----
 
 export interface CheckInRow {
+  /** 成績列的 key（個人 = 名單 id，例 601-60M-男-1；隊 = 班級）：依班級排列時用 */
+  key: string;
   /** 組-道（徑賽）或編號（田賽）；沒抽籤 = 空白 */
   code: string;
   classCode: string;
@@ -555,6 +557,10 @@ export interface CheckInRow {
 export interface CheckInGroup {
   /** 六男 60M 預賽 第1組 */
   label: string;
+  /** 比賽單位名稱（六男 60M 預賽）：同一單位的各組合併（依班級排列）時用 */
+  unit: string;
+  /** 第幾組（不分組、依班級合併後 null） */
+  heat: number | null;
   /** 組-道或編號 */
   codeLabel: string;
   /** 4×100 接力：一位隊員一列，多「棒次」欄 */
@@ -569,6 +575,8 @@ export interface CheckInGroup {
 
 /** 班級格裡的一行：組-道（或編號）＋姓名；接力是棒次＋姓名 */
 export interface CheckInLine {
+  /** 成績列的 key（同 CheckInRow.key）：班級格裡依名額排 */
+  key: string;
   /** 組-道或編號（接力是整隊的組道）；沒抽籤 = 空白 */
   code: string;
   /** 接力棒次：1～4、候補1、候補2；其他項目 null */
@@ -603,6 +611,10 @@ export interface CheckInBlock {
   cells: CheckInClassCell[];
   /** 人數（接力 = 隊數） */
   count: number;
+  /** 個人徑賽（分組道次）：可以改印成「依組道」的分組名單 */
+  byHeat: boolean;
+  /** 這一區塊的各組名單（依組道印時用；組內依道次） */
+  groups: CheckInGroup[];
 }
 
 export interface CheckInSheet extends EventInfo {
@@ -623,6 +635,29 @@ export function checkInGridColumns(cells: number): number {
 }
 
 const GENDER_ORDER: Record<ResultGender, number> = { 男: 0, 女: 1, 全: 2 };
+
+/** 依 key 排（穩定排序：同一隊的隊員維持棒次順序） */
+const byKey = <T extends { key: string }>(list: T[]): T[] => [...list].sort((a, b) => a.key.localeCompare(b.key));
+
+/** 檢錄名單怎麼排：依組道（第 1 組 1-1、1-2…）或依班級（601 王○○ 1-1、601 許○○ 5-2…） */
+export type CheckInOrder = 'heat' | 'class';
+
+/**
+ * 依班級排列：同一個比賽單位的各組合併成一份，依班級、名額排（接力隊員維持棒次順序）。
+ * 依組道時用原本的 groups（一組一份，組內依道次）。
+ */
+export function checkInGroupsByClass(groups: CheckInGroup[]): CheckInGroup[] {
+  const out: CheckInGroup[] = [];
+  for (const g of groups) {
+    const last = out[out.length - 1];
+    if (last && last.unit === g.unit) {
+      last.rows.push(...g.rows);
+      last.count += g.count;
+      last.note = last.note ?? g.note;
+    } else out.push({ ...g, label: g.unit, heat: null, rows: [...g.rows] });
+  }
+  return out.map((g) => ({ ...g, rows: [...g.rows].sort((a, b) => a.classCode.localeCompare(b.classCode) || a.key.localeCompare(b.key)) }));
+}
 
 /**
  * 檢錄名單：每筆有名單的賽程一份，依性別 → 年級 → 項目 → 組。
@@ -657,29 +692,34 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       const blank = sheet.groups.every((g) => g.rows.every((r) => !r.classCode));
       if (blank) {
         const note = '預賽成績公布後才有決賽名單。';
-        groups.push({ label: def.label, codeLabel, relay, rows: [], count: 0, note, expected });
-        blocks.push({ label: blockLabel, codeLabel, relay, bigRelay, expected, note, cells: [], count: 0 });
+        const group: CheckInGroup = { label: def.label, unit: def.label, heat: null, codeLabel, relay, rows: [], count: 0, note, expected };
+        groups.push(group);
+        blocks.push({ label: blockLabel, codeLabel, relay, bigRelay, expected, note, cells: [], count: 0, byHeat: false, groups: [group] });
         continue;
       }
       // 班級格：這個年級的全部班級（沒有人報名的也列）；名單上有、班級設定沒有的接在後面
       const cells = new Map<string, CheckInLine[]>((input.classesByGrade[def.grade] ?? []).map((c) => [c, []]));
       let blockCount = 0;
+      const blockGroups: CheckInGroup[] = [];
       for (const g of sheet.groups) {
         const rows: CheckInRow[] = [];
         for (const r of g.rows) {
           const code = track && g.heat !== null && r.no ? `${g.heat}-${r.no}` : r.no;
           const team = runners?.get(r.classCode) ?? [];
           const colors = colorsOf(r.classCode);
-          if (team.length === 0) rows.push({ code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors });
-          else team.forEach((m, i) => rows.push({ code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors }));
+          const key = r.key;
+          if (team.length === 0) rows.push({ key, code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors });
+          else team.forEach((m, i) => rows.push({ key, code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors }));
           const lines = cells.get(r.classCode) ?? [];
-          if (team.length === 0) lines.push({ code, slot: null, name: r.name });
-          else lines.push(...team.map((m) => ({ code, slot: m.slot, name: m.name })));
+          if (team.length === 0) lines.push({ key, code, slot: null, name: r.name });
+          else lines.push(...team.map((m) => ({ key, code, slot: m.slot, name: m.name })));
           cells.set(r.classCode, lines);
           blockCount++;
         }
-        groups.push({
+        blockGroups.push({
           label: g.heat === null ? def.label : `${def.label} 第${g.heat}組`,
+          unit: def.label,
+          heat: g.heat,
           codeLabel: track ? '組-道' : '編號',
           relay,
           rows,
@@ -688,6 +728,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
           expected,
         });
       }
+      groups.push(...blockGroups);
       blocks.push({
         label: blockLabel,
         codeLabel,
@@ -695,8 +736,11 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
         bigRelay,
         expected,
         note: null,
-        cells: [...cells].map(([classCode, lines]) => ({ classCode, lines, colors: colorsOf(classCode) })),
+        // 班級格裡依名額排（601 王○○ 5-2、601 許○○ 1-1 → 名額 1 在前）
+        cells: [...cells].map(([classCode, lines]) => ({ classCode, lines: byKey(lines), colors: colorsOf(classCode) })),
         count: blockCount,
+        byHeat: track && !relay && !bigRelay,
+        groups: blockGroups,
       });
     }
     out.push({
@@ -710,10 +754,10 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
   return out;
 }
 
-export function checkInTable(sheets: CheckInSheet[]): FlatTable {
+export function checkInTable(sheets: CheckInSheet[], order: CheckInOrder = 'heat'): FlatTable {
   const rows: string[][] = [];
   for (const s of sheets) {
-    for (const g of s.groups) {
+    for (const g of order === 'class' ? checkInGroupsByClass(s.groups) : s.groups) {
       const head = [s.day, s.time, s.checkIn ?? '', s.title, s.venue, g.label];
       if (g.rows.length === 0) rows.push([...head, '', '', '', g.note ?? '', '', '', '', '', '']);
       for (const r of g.rows) {

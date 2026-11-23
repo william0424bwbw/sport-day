@@ -1,7 +1,9 @@
 // 抽籤分組（管理者）：印空白抽籤表帶去現場抽 → 回來照紙本輸入「組-道」→ 儲存。
 // 畫面排版和紙本一樣：一個項目＋性別一塊、每班一格；Enter 跳下一格，也可以整欄貼上。
 // 大隊接力另外輸入各班棒子／號碼衣顏色和每班人數（存在專案設定 settings.bigRelay，和抽籤結果一起按「儲存」）。
-// 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）、組別不在這一塊（黃）。
+// 個人徑賽一班兩位都列在同一塊，旁邊寫姓名（管理者看到全名）。
+// 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）；整塊填好後，同班兩位同一組、人少的組用了平常不用的道（黃）。
+// 「人少的組用哪幾道」存在專案設定 settings.drawLaneUsage（見 shared/draw.ts 的 lanesForSize），電腦抽籤也照這個排道。
 import { AlertTriangle, CheckCircle2, Dices, RotateCcw, Save } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import {
@@ -17,15 +19,20 @@ import {
   BIG_RELAY,
   cellHasEntrant,
   checkDraws,
+  defaultLaneUsage,
   drawBlocks,
-  drawId,
+  drawRowName,
   formatDrawCode,
+  laneListText,
+  lanesForSize,
   lanesOf,
+  laneUsageOf,
   MAX_LANES,
   parseDrawCode,
   randomDraw,
   type DrawBlock,
   type DrawIssue,
+  type LaneUsage,
 } from '@shared/draw';
 import type { RosterEntry } from '@shared/roster';
 import { useDraws } from '../../stores/draws';
@@ -93,6 +100,7 @@ const sameRelay = (a: BigRelayGrade, b: BigRelayGrade) => {
 export function DrawEditor() {
   const settings = useProject((s) => s.settings);
   const lanes = lanesOf(settings);
+  const usage = useMemo(() => laneUsageOf(settings), [settings]);
   const draws = useDraws();
   const entries = useRoster((s) => s.entries);
   const [grade, setGrade] = useState(6);
@@ -130,7 +138,7 @@ export function DrawEditor() {
   const codesDirty = !sameCodes(draft, saved);
   const relayDirty = !sameRelay(relay, savedRelay);
   const dirty = codesDirty || relayDirty;
-  const check = useMemo(() => checkDraws(blocks, draft, lanes, entries), [blocks, draft, lanes, entries]);
+  const check = useMemo(() => checkDraws(blocks, draft, lanes, entries, usage), [blocks, draft, lanes, entries, usage]);
 
   const pickGrade = async (n: number) => {
     if (n === grade) return;
@@ -199,15 +207,15 @@ export function DrawEditor() {
   };
 
   const computerDraw = async (block: DrawBlock) => {
-    const filled = block.classes.some((c) => draft[drawId(c, block.item, block.gender, block.slot)]);
+    const ids = block.rows.map((r) => r.id);
+    const filled = ids.some((id) => draft[id]);
     const ok = await confirmDialog({
       title: `電腦抽籤：${block.label}`,
-      message: `${filled ? '這一塊已經填的會被換掉。' : ''}備用：來不及現場抽時才用。抽完要按「儲存」才會生效。`,
+      message: `${filled ? '這一塊已經填的會被換掉。' : ''}備用：來不及現場抽時才用。全部的人一起平均分組（每組最多 ${lanes} 人），同一班的盡量不同組。抽完要按「儲存」才會生效。`,
       confirmText: '抽籤',
     });
     if (!ok) return;
-    const ids = block.classes.map((c) => drawId(c, block.item, block.gender, block.slot));
-    const drawn = randomDraw(block, lanes, entries);
+    const drawn = randomDraw(block, lanes, entries, { usage });
     setDraft((d) => {
       const next = { ...d };
       for (const id of ids) delete next[id];
@@ -249,6 +257,7 @@ export function DrawEditor() {
           道
         </label>
       </div>
+      <LaneUsageSettings lanes={lanes} usage={usage} />
 
       <Segmented
         label="抽籤分組"
@@ -325,6 +334,63 @@ function DrawStatus({ errors, missing, dirty }: { errors: number; missing: numbe
   );
 }
 
+/** 人少的組用哪幾道（預設：5 人用 1～5 道、4 人用 2～5 道…；存在 settings.drawLaneUsage） */
+function LaneUsageSettings({ lanes, usage }: { lanes: number; usage: LaneUsage }) {
+  // 滿組（人數 = 道數）一定全部用；從多到少列出
+  const sizes = Array.from({ length: lanes - 1 }, (_, i) => lanes - 1 - i);
+  if (sizes.length === 0) return null;
+  const changed = sizes.filter((n) => usage[String(n)]).length;
+  const pick = (size: number, start: number) => {
+    const value = Array.from({ length: size }, (_, i) => start + i);
+    const next: LaneUsage = { ...usage };
+    if (value.join() === defaultLaneUsage(size, lanes).join()) delete next[String(size)];
+    else next[String(size)] = value;
+    useProject.getState().updateSettings({ drawLaneUsage: Object.keys(next).length ? next : undefined });
+  };
+  return (
+    <details className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm" data-testid="draw-lane-usage">
+      <summary className="cursor-pointer font-semibold text-slate-700">
+        人少的組用哪幾道
+        <span className="ml-2 text-xs font-normal text-slate-500">{changed ? `改過 ${changed} 項` : '用預設'}</span>
+      </summary>
+      <p className="mt-1 text-xs text-slate-500">
+        電腦抽籤照這裡排道；自己輸入時用了別的道會提醒（黃色）。一組 {lanes} 人時 1～{lanes} 道全用。
+      </p>
+      <div className="mt-2 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+        {sizes.map((size) => {
+          const current = lanesForSize(size, lanes, usage);
+          const contiguous = current.every((x, i) => i === 0 || x === current[i - 1] + 1);
+          const starts = Array.from({ length: lanes - size + 1 }, (_, i) => i + 1);
+          const defaultStart = defaultLaneUsage(size, lanes)[0];
+          return (
+            <label key={size} className="flex items-center gap-2 font-semibold text-slate-700">
+              <span className="w-12 shrink-0 tabular-nums">{size} 人</span>
+              <select
+                value={contiguous ? String(current[0]) : 'custom'}
+                onChange={(e) => pick(size, Number(e.target.value))}
+                aria-label={`${size} 人的組用哪幾道`}
+                className="min-h-10 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-sm"
+              >
+                {!contiguous && (
+                  <option value="custom" disabled>
+                    {laneListText(current)}
+                  </option>
+                )}
+                {starts.map((start) => (
+                  <option key={start} value={start}>
+                    {laneListText(Array.from({ length: size }, (_, i) => start + i))}
+                    {start === defaultStart ? '（預設）' : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          );
+        })}
+      </div>
+    </details>
+  );
+}
+
 /** 焦點移到抽籤表的下一格（依畫面順序） */
 function focusNext(from: HTMLElement, step = 1) {
   const inputs = [...document.querySelectorAll<HTMLInputElement>('[data-draw-input]')];
@@ -376,7 +442,8 @@ function DrawBlockCard({
     />
   );
 
-  const ids = block.classes.map((c) => drawId(c, block.item, block.gender, block.slot));
+  const ids = block.rows.map((r) => r.id);
+  const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' || e.key === 'ArrowDown') {
@@ -452,14 +519,21 @@ function DrawBlockCard({
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
-          {block.classes.map((cls, i) => {
-            const id = ids[i];
+          {block.rows.map((row, i) => {
+            const { id, classCode: cls } = row;
             const issue = issues[id];
-            const entrant = cellHasEntrant(block, cls, entries);
+            const entrant = cellHasEntrant(block, row, entries);
+            const name = drawRowName(block, row, byId);
+            const person = block.item === '60M' || block.item === '100M';
             return (
-              <tr key={cls} className={cn(entrant === false && 'bg-slate-50')}>
-                <th scope="row" className="w-14 px-2.5 py-1 text-left font-mono font-bold text-slate-700 tabular-nums">
-                  {cls}
+              <tr key={id} className={cn(entrant === false && 'bg-slate-50')} data-testid="draw-row">
+                <th scope="row" className={cn('px-2.5 py-1 text-left text-slate-700', person ? 'w-[45%]' : 'w-14')}>
+                  <span className="font-mono font-bold tabular-nums">{cls}</span>
+                  {person && (
+                    <span className={cn('ml-1.5 text-sm', name ? 'font-semibold text-slate-900' : 'font-normal text-slate-400')} data-testid="draw-name">
+                      {name ?? `第 ${row.slot} 位`}
+                    </span>
+                  )}
                 </th>
                 <td className={cn('px-1.5 py-1', relay && 'w-[4.75rem]')}>
                   <input
@@ -473,7 +547,7 @@ function DrawBlockCard({
                     onPaste={(e) => onPaste(e, i)}
                     inputMode="numeric"
                     autoComplete="off"
-                    aria-label={`${block.label} ${cls}`}
+                    aria-label={person ? `${block.label} ${cls} ${name ?? `第 ${row.slot} 位`}` : `${block.label} ${cls}`}
                     aria-invalid={issue?.level === 'error' || undefined}
                     title={issue?.message}
                     className={cn(

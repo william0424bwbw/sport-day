@@ -406,6 +406,44 @@ describe('檢錄名單', () => {
     expect(plain.blocks[0].expected).toBeNull();
   });
 
+  it('依組道或依班級排：個人徑賽可以印成一組一張小表；Excel 依班級時各組合併、依班級和名額排', () => {
+    // 601 名額 1 抽到第 3 組、名額 2 抽到第 1 組：班級格裡仍是名額 1 在前
+    const swapped = { ...input(), drawCodes: { ...drawCodes, '601-60M-男-1': '3-2', '601-60M-男-2': '1-3' } };
+    const [heat] = checkInSheets(swapped);
+    const b = heat.blocks[0];
+    expect(b.byHeat).toBe(true);
+    expect(b.groups.map((g) => [g.heat, g.rows.map((r) => `${r.code} ${r.classCode} ${r.name}`)])).toEqual([
+      [1, ['1-1 602 李大同', '1-3 601 陳志強']],
+      [3, ['3-2 601 王小明', '3-4 602 林家豪']],
+    ]);
+    expect(b.cells[0].lines.map((l) => `${l.code} ${l.name}`)).toEqual(['3-2 王小明', '1-3 陳志強']);
+    // Excel
+    const byHeat = checkInTable([heat]).rows.map((r) => [r[5], r[6], r[7], r[9]]);
+    expect(byHeat).toEqual([
+      ['六男 60M 預賽 第1組', '1-1', '602', '李大同'],
+      ['六男 60M 預賽 第1組', '1-3', '601', '陳志強'],
+      ['六男 60M 預賽 第3組', '3-2', '601', '王小明'],
+      ['六男 60M 預賽 第3組', '3-4', '602', '林家豪'],
+    ]);
+    const byClass = checkInTable([heat], 'class').rows.map((r) => [r[5], r[6], r[7], r[9]]);
+    expect(byClass).toEqual([
+      ['六男 60M 預賽', '3-2', '601', '王小明'],
+      ['六男 60M 預賽', '1-3', '601', '陳志強'],
+      ['六男 60M 預賽', '1-1', '602', '李大同'],
+      ['六男 60M 預賽', '3-4', '602', '林家豪'],
+    ]);
+    // 田賽、接力、大隊接力只有班級格
+    const all = checkInSheets(input());
+    expect(all.find((s) => s.eventId === 'e-jump')!.blocks[0].byHeat).toBe(false);
+    expect(all.find((s) => s.eventId === 'e-relay')!.blocks[0].byHeat).toBe(false);
+    expect(all.find((s) => s.eventId === 'e-big')!.blocks[0].byHeat).toBe(false);
+    // 接力依班級：同一隊的隊員維持棒次順序
+    const both = { ...input(), drawCodes: { ...drawCodes, '602-4×100接力-女-1': '1-1' } };
+    const relay = checkInSheets(both).find((s) => s.eventId === 'e-relay')!;
+    const relayRows = checkInTable([relay], 'class').rows.map((r) => `${r[7]} ${r[8]}`);
+    expect(relayRows).toEqual(['601 1', '601 2', '601 3', '601 4', '601 候補1', '602 1', '602 2', '602 3', '602 4']);
+  });
+
   it('班級格排法：2 排，超過 12 班 3 排', () => {
     expect([0, 1, 2, 5, 10, 11, 12, 13, 15].map(checkInGridColumns)).toEqual([1, 1, 1, 3, 5, 6, 6, 5, 5]);
   });
