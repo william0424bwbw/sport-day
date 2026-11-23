@@ -1,9 +1,10 @@
 // 成績公告（年級畫面的「成績」）：選的年級已公布的成績，依比賽日分組（同一天依賽程時間；對不到賽程的放最後「其他」），
 // 最近一次公布的單位標「最新公布」。正式成績以蓋章紙本為準；有上傳紙本照片的單位標「大會認證」，點縮圖看大圖。
 // 決賽列出得分名次（其他名次可以展開），預賽列出晉級決賽的選手。
-// 導師只看得到前幾名（settings.resultsPublicPlaces，伺服器已拿掉後面的成績），其他名次不列。選了班級時標出本班，也可以只看本班。
+// 導師只看得到管理者勾的名次（settings.resultsPublicPlaces，伺服器已拿掉其他名次的成績），其他名次不列。選了班級時標出本班，也可以只看本班。
 // 姓名一律用公開名單（伺服器依設定遮好的名字）。
 import { BadgeCheck, CalendarDays, ChevronDown, Sparkles } from 'lucide-react';
+import { publicPlacesText } from '@shared/publicResults';
 import { useMemo, useState } from 'react';
 import { awardPlacesOf, scoringRulesOf, type AwardPlacesConfig } from '@shared/competition';
 import { boardTable, groupByDay, newestUnitId, publishedOfGrade, type BoardRow, type BoardUnit } from '@shared/resultBoard';
@@ -61,7 +62,7 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
       <p className="text-xs text-slate-500">
         正式成績以大會蓋章的紙本為準。標「大會認證」的項目可以點照片看紙本成績單。
         {publicPlaces !== null && (
-          <span data-testid="public-places-note">每個項目只公布前 {publicPlaces} 名（預賽晉級的選手都會列出）。</span>
+          <span data-testid="public-places-note">每個項目只公布{publicPlacesText(publicPlaces)}（預賽晉級的選手都會列出）。</span>
         )}
       </p>
 
@@ -119,7 +120,7 @@ function UnitCard({
   onlyMine: boolean;
   rules: ReturnType<typeof scoringRulesOf>;
   awardPlaces: AwardPlacesConfig;
-  publicPlaces: number | null;
+  publicPlaces: number[] | null;
   onPhoto: (url: string) => void;
 }) {
   const entries = useRoster((s) => s.entries);

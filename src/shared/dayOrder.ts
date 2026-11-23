@@ -142,7 +142,9 @@ export function moveDayBy<T extends DayItem>(dates: T[], id: string, dir: -1 | 1
 export function moveDayTo<T extends DayItem>(dates: T[], id: string, category: string, index: number): T[] {
   const day = dates.find((d) => d.id === id);
   if (!day) return dates;
-  const groups = groupByCategory(dates.filter((d) => d.id !== id));
+  // 分類順序要用「拿掉之前」的完整清單算：先拿掉的話，例如會前賽的第一天被移走，
+  // 剩下的第一天是正式賽，正式賽就會整段跑到會前賽前面
+  const groups = groupByCategory(dates).map((g) => ({ ...g, items: g.items.filter((d) => d.id !== id) }));
   const cat = category || UNCATEGORIZED;
   const g = groupFor(groups, cat);
   const at = Math.max(0, Math.min(Number.isInteger(index) ? index : g.items.length, g.items.length));

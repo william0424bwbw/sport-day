@@ -48,7 +48,7 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   // 依名單列出：60M 男女各一塊（一班兩格，旁邊寫姓名）、4×100 接力男女、大隊接力
   const blocks = editor.getByTestId('draw-block');
   await expect(blocks.first().getByRole('heading')).toHaveText('六男 60M');
-  const nameOf = (id: string) => editor.getByTestId('draw-row').filter({ has: editor.getByTestId(id) }).getByTestId('draw-name');
+  const nameOf = (id: string) => editor.getByTestId('draw-row').filter({ has: page.getByTestId(id) }).getByTestId('draw-name');
   await expect(nameOf('draw-601-60M-男-1')).toHaveText('王跑一');
   await expect(nameOf('draw-602-60M-男-1')).toHaveText('李跑二');
   await expect(nameOf('draw-601-60M-男-2')).toHaveText('第 2 位'); // 名單上沒有這一位
@@ -266,7 +266,7 @@ test('電腦抽籤：11 班 22 人每組 6 道 → 4 組 6、6、5、5，同一�
     .toEqual({ '5': [2, 3, 4, 5, 6] });
   const lane1In5 = Object.entries(codes).find(([, code]) => code.endsWith('-1') && heats.get(code.split('-')[0])!.length === 5)!;
   const [cls, slot] = lane1In5[0].split('-');
-  await expect(block.getByTestId('draw-row').filter({ has: block.getByTestId(`draw-${cls}-60M-男-${slot}`) })).toContainText('通常不用第 1 道');
+  await expect(block.getByTestId('draw-row').filter({ has: page.getByTestId(`draw-${cls}-60M-男-${slot}`) })).toContainText('通常不用第 1 道');
   // 改回預設
   await usage.getByLabel('5 人的組用哪幾道').selectOption({ label: '第 1～5 道（預設）' });
   await expect(usage).toContainText('用預設');

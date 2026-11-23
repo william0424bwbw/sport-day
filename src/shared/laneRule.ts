@@ -17,7 +17,7 @@ export interface FinalLaneRule {
 }
 
 /** 預設：第1名→3道、第2名→4道、第3名→2道、第4名→5道、第5名→1道、第6名→6道 */
-export const DEFAULT_LANE_ORDER: readonly number[] = [3, 4, 2, 5, 1, 6];
+export const DEFAULT_LANE_ORDER: readonly number[] = [3, 4, 2, 5, 6, 1];
 
 /** 排道規則最多幾個名次（= 最多幾道） */
 export const MAX_RULE_LANES = MAX_LANES;
@@ -61,7 +61,7 @@ export interface RankLanesResult {
 
 /**
  * 依預賽名次排決賽道次：
- *   1. 決賽名單依預賽名次排（同名次依決賽名單原本的順序，也就是報名順序；ties 列出來提醒）。
+ *   1. 決賽名單依預賽名次排（同名次依競賽規則「依分組先後順序排定」：預賽前面組別的先，同一組再依決賽名單原本的順序；ties 列出來提醒）。
  *   2. 人數不超過規則的名次數：一組，第 1 名排 order[0] 道、第 2 名排 order[1] 道…（heat = null）。
  *   3. 人數超過：平均分成幾組（前面的組多一人），第 1 組是名次最前面的，每組再依規則排道。
  */
@@ -69,9 +69,10 @@ export function rankFinalLanes(item: string, heatRows: ResultRow[], finalRows: R
   const lanes = laneOrderError(order) === null ? order : DEFAULT_LANE_ORDER;
   const ranks = rankRows(item, heatRows);
   const placeOf = (key: string) => ranks[key]?.place ?? null;
+  const heatOf = new Map(heatRows.map((r) => [r.key, r.heat ?? Infinity]));
   const sorted = finalRows
-    .map((r, i) => ({ r, i, p: placeOf(r.key) }))
-    .sort((a, b) => (a.p ?? Infinity) - (b.p ?? Infinity) || a.i - b.i);
+    .map((r, i) => ({ r, i, p: placeOf(r.key), h: heatOf.get(r.key) ?? Infinity }))
+    .sort((a, b) => (a.p ?? Infinity) - (b.p ?? Infinity) || a.h - b.h || a.i - b.i);
 
   const byPlace = new Map<number, string[]>();
   for (const x of sorted) if (x.p !== null) byPlace.set(x.p, [...(byPlace.get(x.p) ?? []), x.r.key]);

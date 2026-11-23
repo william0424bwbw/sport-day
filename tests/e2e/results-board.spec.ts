@@ -237,7 +237,7 @@ test('老師只看得到前幾名：設前 3 名 → 決賽只列 3 名、沒有
   type Res = { publicPlaces: number | null; units: { id: string; rows: { classCode: string; mark: string; place: number | null }[] }[] };
   const pub = (await (await page.request.get(api('/results'))).json()) as Res;
   const fourth = pub.units.find((u) => u.id === '6-60M-男-final')!.rows.find((r) => r.classCode === '604')!;
-  expect(pub.publicPlaces).toBe(3);
+  expect(pub.publicPlaces).toEqual([1, 2, 3]);
   expect(fourth).toMatchObject({ mark: '', place: 4 });
   const adm = (await (await page.request.get(api('/results'), { headers: admin })).json()) as Res;
   expect(adm.publicPlaces).toBeNull();

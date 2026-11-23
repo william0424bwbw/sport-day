@@ -75,7 +75,7 @@ export function LaneRuleEditor({ order, maxLane, onSave }: LaneRuleEditorProps) 
           刪掉最後一個
         </Button>
         <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} onClick={() => setDraft([...DEFAULT_LANE_ORDER])}>
-          改回預設（3、4、2、5、1、6）
+          改回預設（3、4、2、5、6、1）
         </Button>
         <Button
           size="sm"

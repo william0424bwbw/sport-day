@@ -1,4 +1,5 @@
-// 老師（一般人）查成績看到第幾名（settings.resultsPublicPlaces；純函式，Worker 與測試共用；設計見 docs/results.md「老師看到的名次」）
+// 老師（一般人）查成績看到哪幾個名次（settings.resultsPublicPlaces；純函式，Worker 與測試共用；設計見 docs/results.md「老師看到的名次」）
+// 設定可以是：勾選的名次清單（例如 [1,2,3,4,5,6,7]，第 6 名並列時多勾第 7 名）、舊的「前 N 名」數字、或 'all'。
 // 管理者、紀錄組看得到全部；一般人讀成績時，Worker 先用 capPublicUnits 把名次以後的成績拿掉，不是只在畫面上藏起來。
 //   決賽：第 1～N 名完整（成績、狀態、名次）。
 //         N 名以後、但還在積分名次或頒獎名單名次內的：只留名次（成績、狀態清空），總錦標、本班得獎才算得對。
@@ -11,23 +12,36 @@ import type { ProjectSettings } from './types';
 
 /** 沒設定時老師看到前幾名 */
 export const DEFAULT_PUBLIC_PLACES = 6;
-/** 設定的上限 */
+/** 設定的上限（名次最大到幾） */
 export const MAX_PUBLIC_PLACES = 50;
-/** 畫面上的選項（'all' = 全部名次） */
-export const PUBLIC_PLACE_OPTIONS: (number | 'all')[] = [3, 4, 5, 6, 8, 10, 'all'];
+/** 畫面上可以勾的名次（第 1～12 名；再後面的用「全部名次」） */
+export const PUBLIC_PLACE_CHOICES = Array.from({ length: 12 }, (_, i) => i + 1);
+/** 預設勾的名次：第 1～6 名 */
+export const DEFAULT_PUBLIC_PLACE_LIST: readonly number[] = Array.from({ length: DEFAULT_PUBLIC_PLACES }, (_, i) => i + 1);
 
-/** 老師看到前幾名；null = 全部名次 */
-export function publicPlacesOf(settings: ProjectSettings | undefined): number | null {
+const validPlace = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= MAX_PUBLIC_PLACES;
+
+/** 老師看得到哪幾個名次（由小到大、不重複）；null = 全部名次 */
+export function publicPlacesOf(settings: ProjectSettings | undefined): number[] | null {
   const v = settings?.resultsPublicPlaces;
   if (v === 'all') return null;
-  return typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_PUBLIC_PLACES ? v : DEFAULT_PUBLIC_PLACES;
+  if (validPlace(v)) return Array.from({ length: v }, (_, i) => i + 1);
+  if (Array.isArray(v) && v.length > 0 && v.every(validPlace)) return [...new Set(v)].sort((a, b) => a - b);
+  return [...DEFAULT_PUBLIC_PLACE_LIST];
+}
+
+/** 名次清單的說法：連續從 1 開始 →「前 6 名」，否則「第 1、2、3、5 名」 */
+export function publicPlacesText(places: readonly number[]): string {
+  const contiguous = places.every((p, i) => p === i + 1);
+  return contiguous ? `前 ${places.length} 名` : `第 ${places.join('、')} 名`;
 }
 
 /** 拿掉成績、狀態、名次（組道、班級留著） */
 const blank = (r: ResultRow): ResultRow => ({ ...r, mark: '', status: '', place: null });
 
-/** 一個已公布單位給一般人的內容（cap = 前幾名；見檔案開頭） */
-export function capPublicUnit(unit: ResultUnit, cap: number, rules: ScoringRule[], awardPlaces?: AwardPlacesConfig): ResultUnit {
+/** 一個已公布單位給一般人的內容（shown = 看得到的名次；見檔案開頭） */
+export function capPublicUnit(unit: ResultUnit, shown: readonly number[], rules: ScoringRule[], awardPlaces?: AwardPlacesConfig): ResultUnit {
+  const show = new Set(shown);
   const p = parseUnitId(unit.id);
   if (!p) return { ...unit, rows: unit.rows.map(blank) };
   const ranks = rankRows(p.item, unit.rows);
@@ -35,10 +49,11 @@ export function capPublicUnit(unit: ResultUnit, cap: number, rules: ScoringRule[
 
   if (p.round === 'heat') {
     const q = qualifiers(p.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N);
-    const keep = new Set([...q.qualified, ...q.tieAtCutoff]);
+    // 最後一個名額同分的人都完整公開（看得出為什麼是前面組別的晉級）
+    const keep = new Set([...q.qualified, ...q.tieAtCutoff, ...q.tieByHeat]);
     const rows = unit.rows.map((r) => {
       const place = placeOf(r);
-      return keep.has(r.key) || (place !== null && place <= cap) ? r : blank(r);
+      return keep.has(r.key) || (place !== null && show.has(place)) ? r : blank(r);
     });
     return { ...unit, rows };
   }
@@ -48,7 +63,7 @@ export function capPublicUnit(unit: ResultUnit, cap: number, rules: ScoringRule[
   const rows = unit.rows.map((r): ResultRow => {
     const place = placeOf(r);
     if (place === null) return blank(r);
-    if (place <= cap) return r;
+    if (show.has(place)) return r;
     // 只留名次：存成手動名次，前端算出來的名次一樣
     if (place <= placeOnly) return { ...r, mark: '', status: '', place };
     return blank(r);
@@ -56,7 +71,7 @@ export function capPublicUnit(unit: ResultUnit, cap: number, rules: ScoringRule[
   return { ...unit, rows };
 }
 
-/** 一般人讀成績：已公布的單位依設定拿掉名次以後的成績；cap = null（全部名次）原樣 */
+/** 一般人讀成績：已公布的單位依設定拿掉沒勾的名次的成績；全部名次（null）原樣 */
 export function capPublicUnits(units: ResultUnit[], settings: ProjectSettings | undefined): ResultUnit[] {
   const cap = publicPlacesOf(settings);
   if (cap === null) return units;

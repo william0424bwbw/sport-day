@@ -139,11 +139,12 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   await expect(rows.nth(2).getByTestId('tie-badge')).toHaveText('同分');
   await expect(editor.getByTestId('tie-badge')).toHaveCount(2);
 
-  // 預設取前 6 名：全部晉級；改成取前 2 名：第 2 名同分待決定；取前 3 名：三人晉級
+  // 預設取前 6 名：全部晉級；改成取前 2 名：第 2 名同分，依競賽規則「依分組先後順序排定」補滿 2 人並提醒；取前 3 名：三人晉級
   await expect(editor.getByTestId('qualified-badge')).toHaveCount(6);
   await editor.getByLabel('晉級人數').fill('2');
-  await expect(editor.getByTestId('qualified-badge')).toHaveCount(1);
-  await expect(editor.getByTestId('cutoff-badge')).toHaveCount(2);
+  await expect(editor.getByTestId('qualified-badge')).toHaveCount(2);
+  await expect(editor.getByTestId('cutoff-badge')).toHaveCount(0);
+  await expect(editor.getByTestId('tie-by-heat')).toContainText('依分組先後順序排定');
   await editor.getByLabel('晉級人數').fill('3');
   await expect(editor.getByTestId('cutoff-badge')).toHaveCount(0);
   await expect(editor.getByTestId('qualified-badge')).toHaveCount(3);

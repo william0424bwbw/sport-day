@@ -109,6 +109,14 @@ describe('移動', () => {
     expect(base[2].category).toBe('運動會正式賽');
   });
 
+  it('moveDayTo：同分類的比賽日沒排在一起時，移走分類的第一天，分類順序不變', () => {
+    // 舊資料常見：會前賽、正式賽、會前賽（同分類沒排在一起）
+    const mixed = [day('d1', '12/14 (一)', '會前賽'), day('d2', '12/19 (六)', '運動會正式賽'), day('d3', '12/18 (五)', '會前賽')];
+    const next = moveDayTo(mixed, 'd1', '會前賽', 1);
+    expect(ids(next)).toEqual(['d3', 'd1', 'd2']);
+    expect(groupByCategory(next).map((g) => g.category)).toEqual(['會前賽', '運動會正式賽']);
+  });
+
   it('setDayCategory：改分類後依日期排進新分類', () => {
     const list = [...base, day('n', '12/15 跳繩', '運動會正式賽')];
     const next = setDayCategory(list, 'n', '會前賽', now);

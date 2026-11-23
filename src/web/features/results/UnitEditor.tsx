@@ -886,6 +886,11 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
               最後一個晉級名額有 {q.tieAtCutoff.length} 人同分：請管理者決定誰晉級（勾「手動指定名次」填名次）。
             </p>
           )}
+          {q && q.tieByHeat.length > 0 && (
+            <p className="text-sm text-amber-800" data-testid="tie-by-heat">
+              最後一個晉級名額有 {q.tieByHeat.length} 人同分：依競賽規則「依分組先後順序排定」，前面組別的先晉級。要改的話勾「手動指定名次」。
+            </p>
+          )}
         </>
       )}
 

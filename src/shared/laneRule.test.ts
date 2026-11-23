@@ -32,12 +32,12 @@ describe('laneOrderError', () => {
 
 describe('finalLaneRuleOf', () => {
   it('沒設定：依名次、3 4 2 5 1 6', () => {
-    expect(finalLaneRuleOf(undefined)).toEqual({ mode: 'rank', order: [3, 4, 2, 5, 1, 6] });
-    expect(finalLaneRuleOf({})).toEqual({ mode: 'rank', order: [3, 4, 2, 5, 1, 6] });
+    expect(finalLaneRuleOf(undefined)).toEqual({ mode: 'rank', order: [3, 4, 2, 5, 6, 1] });
+    expect(finalLaneRuleOf({})).toEqual({ mode: 'rank', order: [3, 4, 2, 5, 6, 1] });
   });
   it('讀設定；不合格的順序用預設', () => {
     expect(finalLaneRuleOf({ finalLaneRule: { mode: 'draw', order: [4, 3, 5, 2] } })).toEqual({ mode: 'draw', order: [4, 3, 5, 2] });
-    expect(finalLaneRuleOf({ finalLaneRule: { mode: 'x', order: [3, 3] } })).toEqual({ mode: 'rank', order: [3, 4, 2, 5, 1, 6] });
+    expect(finalLaneRuleOf({ finalLaneRule: { mode: 'x', order: [3, 3] } })).toEqual({ mode: 'rank', order: [3, 4, 2, 5, 6, 1] });
   });
   it('規則文字', () => {
     expect(laneOrderText([3, 4, 2])).toBe('第1名→3道、第2名→4道、第3名→2道');
@@ -47,7 +47,7 @@ describe('finalLaneRuleOf', () => {
 describe('settings schema：finalLaneRule、resultsPublicPlaces', () => {
   const ok = (settings: unknown) => projectSettingsSchema.safeParse(settings).success;
   it('合格', () => {
-    expect(ok({ finalLaneRule: { mode: 'rank', order: [3, 4, 2, 5, 1, 6] } })).toBe(true);
+    expect(ok({ finalLaneRule: { mode: 'rank', order: [3, 4, 2, 5, 6, 1] } })).toBe(true);
     expect(ok({ finalLaneRule: { mode: 'draw' } })).toBe(true);
     expect(ok({ resultsPublicPlaces: 3 })).toBe(true);
     expect(ok({ resultsPublicPlaces: 'all' })).toBe(true);
@@ -64,15 +64,15 @@ describe('settings schema：finalLaneRule、resultsPublicPlaces', () => {
 });
 
 describe('rankFinalLanes', () => {
-  it('預設規則：第1名→3道、第2名→4道、第3名→2道、第4名→5道、第5名→1道、第6名→6道', () => {
+  it('預設規則（學校競賽規則 3-4-2-5-6-1）：第1名→3道、第2名→4道、第3名→2道、第4名→5道、第5名→6道、第6名→1道', () => {
     const res = rankFinalLanes('60M', heatOf(8), finalOf(['4', '1', '6', '2', '5', '3']), DEFAULT_LANE_ORDER);
     expect(res.rows.map((r) => [r.key, r.heat, r.lane])).toEqual([
-      ['5', null, 1],
+      ['6', null, 1],
       ['3', null, 2],
       ['1', null, 3],
       ['2', null, 4],
       ['4', null, 5],
-      ['6', null, 6],
+      ['5', null, 6],
     ]);
     expect(res.ties).toEqual([]);
     expect(res.unranked).toEqual([]);
@@ -93,7 +93,15 @@ describe('rankFinalLanes', () => {
     ]);
   });
 
-  it('預賽同名次：依決賽名單原本的順序排，列在 ties', () => {
+  it('預賽同名次：依分組先後（競賽規則），前面組別的排前面', () => {
+    const heat = [row('1', '8.1', { heat: 1 }), row('2', '8.3', { heat: 1 }), row('3', '8.3', { heat: 2 }), row('4', '8.5', { heat: 2 })];
+    // 3 在決賽名單上比 2 前面，但 2 是第 1 組 → 2 排第 2 名的道（4 道）
+    const res = rankFinalLanes('60M', heat, finalOf(['1', '3', '2', '4']), DEFAULT_LANE_ORDER);
+    expect([laneOf(res.rows, '1'), laneOf(res.rows, '2'), laneOf(res.rows, '3'), laneOf(res.rows, '4')]).toEqual([3, 4, 2, 5]);
+    expect(res.ties).toEqual([['2', '3']]);
+  });
+
+  it('預賽同名次、同一組（或沒有組別）：依決賽名單原本的順序排，列在 ties', () => {
     const heat = [row('1', '8.1'), row('2', '8.3'), row('3', '8.3'), row('4', '8.5')];
     const res = rankFinalLanes('60M', heat, finalOf(['1', '3', '2', '4']), DEFAULT_LANE_ORDER);
     // 3 在名單上比 2 前面 → 3 排第 2 名的道（4 道）

@@ -157,13 +157,17 @@ describe('classFinalAdvance', () => {
     expect(finalAdvanceSummary(groups)).toBe('none');
   });
 
-  it('最後一個名額同分：標 tie，不給道次', () => {
-    const rows = [row('601-60M-男-1', '601', '8.10'), row('602-60M-男-1', '602', '8.20'), row('601-60M-男-2', '601', '8.20')];
+  it('最後一個名額同分：依分組先後，前面組別的晉級（競賽規則）', () => {
+    const rows = [
+      row('601-60M-男-1', '601', '8.10', { heat: 1 }),
+      row('602-60M-男-1', '602', '8.20', { heat: 2 }),
+      row('601-60M-男-2', '601', '8.20', { heat: 1 }),
+    ];
     const groups = classFinalAdvance(input({ units: { '6-60M-男-heat': unit('6-60M-男-heat', 'published', rows, 2) } }));
     const men = groups.find((g) => g.gender === '男')!;
     expect(men.people.map((p) => [p.key, p.tie])).toEqual([
       ['601-60M-男-1', false],
-      ['601-60M-男-2', true],
+      ['601-60M-男-2', false],
     ]);
   });
 

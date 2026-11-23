@@ -81,17 +81,17 @@ export interface BoardTable {
 /**
  * 一個已公布單位的公告表格（決賽：名次 1～頒獎名單取的名次數（awardPlacesOfUnit，預設 = 積分規則名次數）；預賽：晉級者）。
  * 超過積分規則名次數的名次 points = null（不得分，但列在前面）。
- * publicPlaces = 老師只看到前幾名（伺服器已拿掉後面的成績；見 publicResults.ts）：
- *   決賽的前面、其他都只列到這個名次；預賽的晉級者全部列，沒晉級的只列到這個名次。null = 全部。
+ * publicPlaces = 老師看得到的名次（伺服器已拿掉其他名次的成績；見 publicResults.ts）：
+ *   決賽只列這些名次；預賽的晉級者全部列，沒晉級的只列這些名次。null = 全部。
  */
 export function boardTable(
   def: UnitDef,
   unit: ResultUnit,
   rules: ScoringRule[],
   awardPlaces?: AwardPlacesConfig,
-  publicPlaces: number | null = null,
+  publicPlaces: readonly number[] | null = null,
 ): BoardTable {
-  const within = (r: BoardRow) => publicPlaces === null || (r.place !== null && r.place <= publicPlaces);
+  const within = (r: BoardRow) => publicPlaces === null || (r.place !== null && publicPlaces.includes(r.place));
   const ranks = rankRows(def.item, unit.rows);
   const sorted = sortByRank(unit.rows, ranks);
   const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');

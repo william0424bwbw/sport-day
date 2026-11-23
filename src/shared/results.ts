@@ -143,23 +143,41 @@ export function sortByRank(rows: ResultRow[], ranks: Record<string, RowRank>): R
 
 // ---- 預賽晉級 ----
 
+/** 同名次時依「分組先後」排：第 1 組在前（沒有組別的排最後），同一組依原本順序 */
+export function byHeatOrder<T extends { heat: number | null }>(rows: readonly T[]): T[] {
+  return rows
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => (a.r.heat ?? Infinity) - (b.r.heat ?? Infinity) || a.i - b.i)
+    .map((x) => x.r);
+}
+
 /**
  * 全部小組合併，取名次最好的 n 名。
- * 第 n 名和第 n+1 名同名次時，那一個名次的所有列都放進 tieAtCutoff（不算晉級），
- * 等管理者手填名次分出先後（手填不同名次後就不再同分）。
+ * 第 n 名和第 n+1 名同名次時，依學校競賽規則「擇優時成績相同者，依分組先後順序排定」：
+ * 前面組別的人先進決賽，補滿 n 名。
+ *   tieAtCutoff：還沒決定、不算晉級的人（依規則都排得出來，所以現在一律是空的；保留給呼叫的地方判斷）
+ *   tieByHeat：最後一個名額同分、依分組先後決定的所有人（畫面提醒管理者確認）
+ * 管理者手填不同名次後就不再同分。
  */
-export function qualifiers(item: string, heatRows: ResultRow[], n: number = DEFAULT_QUALIFY_N): { qualified: string[]; tieAtCutoff: string[] } {
+export function qualifiers(
+  item: string,
+  heatRows: ResultRow[],
+  n: number = DEFAULT_QUALIFY_N,
+): { qualified: string[]; tieAtCutoff: string[]; tieByHeat: string[] } {
   const ranks = rankRows(item, heatRows);
   const ranked = sortByRank(
     heatRows.filter((r) => ranks[r.key].place !== null),
     ranks,
   );
-  if (ranked.length <= n) return { qualified: ranked.map((r) => r.key), tieAtCutoff: [] };
+  if (ranked.length <= n) return { qualified: ranked.map((r) => r.key), tieAtCutoff: [], tieByHeat: [] };
   const cutoff = ranks[ranked[n - 1].key].place!;
-  if (ranks[ranked[n].key].place !== cutoff) return { qualified: ranked.slice(0, n).map((r) => r.key), tieAtCutoff: [] };
+  if (ranks[ranked[n].key].place !== cutoff) return { qualified: ranked.slice(0, n).map((r) => r.key), tieAtCutoff: [], tieByHeat: [] };
+  const better = ranked.filter((r) => ranks[r.key].place! < cutoff);
+  const tied = byHeatOrder(ranked.filter((r) => ranks[r.key].place === cutoff));
   return {
-    qualified: ranked.filter((r) => ranks[r.key].place! < cutoff).map((r) => r.key),
-    tieAtCutoff: ranked.filter((r) => ranks[r.key].place === cutoff).map((r) => r.key),
+    qualified: [...better, ...tied.slice(0, n - better.length)].map((r) => r.key),
+    tieAtCutoff: [],
+    tieByHeat: tied.map((r) => r.key),
   };
 }
 
@@ -312,7 +330,9 @@ export function baseRowsOf(
     const rows = finalRowsFromHeat(def.item, heat);
     const note = q.tieAtCutoff.length
       ? `預賽最後一個晉級名額有 ${q.tieAtCutoff.length} 人同分，還沒列進決賽名單；請管理者在預賽指定名次後再回來。`
-      : null;
+      : q.tieByHeat.length
+        ? `預賽最後一個晉級名額有 ${q.tieByHeat.length} 人同分，已依分組先後（前面的組先）排定，請確認。`
+        : null;
     return { rows, qualifyN, note };
   }
   return { rows: defaultRows(def, entries, drawCodes, classes), qualifyN, note: null };

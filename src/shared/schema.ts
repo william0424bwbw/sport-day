@@ -269,7 +269,18 @@ export const projectSettingsSchema = z.looseObject({
     })
     .optional(),
   /** 老師查成績看到前幾名（'all' = 全部；沒設定 = 6；見 shared/publicResults.ts） */
-  resultsPublicPlaces: z.union([z.number().int().min(1).max(MAX_PUBLIC_PLACES), z.literal('all')]).optional(),
+  /** 老師看得到的名次：勾選的名次清單、舊的「前 N 名」數字或 'all'（見 shared/publicResults.ts） */
+  resultsPublicPlaces: z
+    .union([
+      z.number().int().min(1).max(MAX_PUBLIC_PLACES),
+      z.literal('all'),
+      z
+        .array(z.number().int().min(1).max(MAX_PUBLIC_PLACES))
+        .min(1, { message: '至少要勾一個名次' })
+        .max(MAX_PUBLIC_PLACES)
+        .refine((a) => new Set(a).size === a.length, { message: '名次不能重複' }),
+    ])
+    .optional(),
   /** 大隊接力：年級 → 每班幾人、各班棒子／號碼衣顏色（抽籤後在「抽籤分組」輸入；見 shared/competition.ts 的 bigRelayOf） */
   bigRelay: z
     .record(

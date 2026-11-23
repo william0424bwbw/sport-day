@@ -157,14 +157,14 @@ async function readSettings(db: D1Database, projectId: string): Promise<ProjectS
  * GET /results 的內容：
  *   紀錄組、管理者（staff）：全部單位（含草稿），publicPlaces = null。
  *   一般人（導師）：只有已公布的單位，而且依 settings.resultsPublicPlaces 拿掉第 N 名以後的成績（capPublicUnits）；
- *   publicPlaces = 只看得到前幾名（null = 全部），成績公告用來顯示「只公布前 N 名」。
+ *   publicPlaces = 看得到的名次（null = 全部），成績公告用來顯示「只公布前 N 名」或「只公布第 1、2、3 名」。
  * 只讀不寫。
  */
 export async function readResultsFor(
   db: D1Database,
   projectId: string,
   staff: boolean,
-): Promise<{ units: ResultUnit[]; finalLanes: Record<string, FinalLane[]>; publicPlaces: number | null }> {
+): Promise<{ units: ResultUnit[]; finalLanes: Record<string, FinalLane[]>; publicPlaces: number[] | null }> {
   if (staff) return { ...(await readResults(db, projectId, true)), publicPlaces: null };
   const [res, settings] = await Promise.all([readResults(db, projectId, false), readSettings(db, projectId)]);
   return { ...res, units: capPublicUnits(res.units, settings), publicPlaces: publicPlacesOf(settings) };

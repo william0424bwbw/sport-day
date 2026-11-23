@@ -167,19 +167,22 @@ describe('qualifiers', () => {
   ];
 
   it('全部小組合併取前 n 名', () => {
-    expect(qualifiers('60M', heat, 2)).toEqual({ qualified: ['a', 'c'], tieAtCutoff: [] });
-    expect(qualifiers('60M', heat, 6)).toEqual({ qualified: ['a', 'c', 'b', 'd', 'e'], tieAtCutoff: [] });
+    expect(qualifiers('60M', heat, 2)).toEqual({ qualified: ['a', 'c'], tieAtCutoff: [], tieByHeat: [] });
+    expect(qualifiers('60M', heat, 6)).toEqual({ qualified: ['a', 'c', 'b', 'd', 'e'], tieAtCutoff: [], tieByHeat: [] });
   });
 
-  it('第 n 名同分：同分的都不算晉級，放 tieAtCutoff', () => {
-    expect(qualifiers('60M', heat, 3)).toEqual({ qualified: ['a', 'c'], tieAtCutoff: ['b', 'd'] });
+  it('第 n 名同分：依分組先後（前面的組先）補滿，tieByHeat 列出同分的人', () => {
+    // b（第 1 組）和 d（第 2 組）同為 8.4：第 1 組的 b 晉級
+    expect(qualifiers('60M', heat, 3)).toEqual({ qualified: ['a', 'c', 'b'], tieAtCutoff: [], tieByHeat: ['b', 'd'] });
+    // 輸入順序不同，結果一樣（看組別，不看順序）
+    expect(qualifiers('60M', [...heat].reverse(), 3).qualified).toEqual(['a', 'c', 'b']);
     // 同分剛好都在 n 名內就不算
-    expect(qualifiers('60M', heat, 4)).toEqual({ qualified: ['a', 'c', 'b', 'd'], tieAtCutoff: [] });
+    expect(qualifiers('60M', heat, 4)).toEqual({ qualified: ['a', 'c', 'b', 'd'], tieAtCutoff: [], tieByHeat: [] });
   });
 
   it('管理者手填名次後分出晉級', () => {
     const fixed = heat.map((r) => (r.key === 'd' ? { ...r, place: 3 } : r.key === 'b' ? { ...r, place: 4 } : r));
-    expect(qualifiers('60M', fixed, 3)).toEqual({ qualified: ['a', 'c', 'd'], tieAtCutoff: [] });
+    expect(qualifiers('60M', fixed, 3)).toEqual({ qualified: ['a', 'c', 'd'], tieAtCutoff: [], tieByHeat: [] });
   });
 });
 
