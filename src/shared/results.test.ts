@@ -352,3 +352,30 @@ describe('ruleFor / awards / classPoints / rankClasses', () => {
     ]);
   });
 });
+
+describe('決賽自動名次（只填成績，不用填名次）', () => {
+  const rules = DEFAULT_SCORING_RULES;
+  it('徑賽決賽：時間越少越前面；同成績同名次；棄權、未完成、犯規沒有名次', () => {
+    const rows = [
+      row('601-a', '8.30'),
+      row('602-a', '8.10'),
+      row('603-a', '8.30'),
+      row('604-a', '', { status: 'DNS' }),
+      row('605-a', '8.90'),
+      row('606-a', '8.20', { status: 'DQ' }),
+    ];
+    expect(places(rankRows('60M', rows))).toEqual({ '601-a': 2, '602-a': 1, '603-a': 2, '604-a': null, '605-a': 4, '606-a': null });
+  });
+  it('田賽決賽：越遠越前面，名次不用手填；沒有成績的不排', () => {
+    const rows = [row('601-a', '3.10'), row('602-a', '3.55'), row('603-a', ''), row('604-a', '3.55'), row('605-a', '2.9')];
+    expect(places(rankRows('跳遠', rows))).toEqual({ '601-a': 3, '602-a': 1, '603-a': null, '604-a': 1, '605-a': 4 });
+  });
+  it('頒獎、積分用算出來的名次（同名次都拿那個名次的分數）', () => {
+    const u = unit('6-跳遠-女-final', [row('601-a', '3.10'), row('602-a', '3.55'), row('604-a', '3.55')]);
+    expect(awards({ item: '跳遠' }, u, rules).map((a) => [a.classCode, a.place, a.points])).toEqual([
+      ['602', 1, 7],
+      ['604', 1, 7],
+      ['601', 3, 4],
+    ]);
+  });
+});

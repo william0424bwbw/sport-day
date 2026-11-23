@@ -21,6 +21,7 @@ import { unitProgress, useUnitDefs } from '../results/resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from '../results/ResultBits';
 import { AwardPrint, RecordSheetPrint } from '../results/SheetPrint';
 import { AwardLinkCard } from './AwardLinkCard';
+import { PublicPlacesSettings } from './PublicPlacesSettings';
 import { adminPath } from '../admin/sections';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -45,6 +46,7 @@ export function ResultsAdmin() {
   return (
     <div className="space-y-4" data-testid="results-admin">
       <AwardPlacesHint />
+      <PublicPlacesSettings />
       <UnitsOverview token={token} />
     </div>
   );

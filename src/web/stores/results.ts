@@ -99,6 +99,8 @@ interface ResultsStore {
   units: Record<string, ResultUnit>;
   /** 預賽已公布、決賽還沒公布的決賽組道（年級賽程的「本班晉級決賽」用） */
   finalLanes: Record<string, FinalLane[]>;
+  /** 這次讀到的成績只到第幾名（一般人；null = 全部，見 shared/publicResults.ts） */
+  publicPlaces: number | null;
   /** 每讀一次、存一次加 1（編輯畫面用來知道要換成雲端的內容）；照片增刪不加 */
   version: number;
   loaded: boolean;
@@ -137,6 +139,7 @@ const emptyUnit = (id: string): ResultUnit => ({
 export const useResults = create<ResultsStore>()((set, get) => ({
   units: {},
   finalLanes: {},
+  publicPlaces: null,
   version: 0,
   loaded: false,
   loadedAt: null,
@@ -149,7 +152,7 @@ export const useResults = create<ResultsStore>()((set, get) => ({
     try {
       const res = await fetchResults(projectId(), auth ?? recordAuth());
       const units = Object.fromEntries((res.units ?? []).map((u) => [u.id, u]));
-      set({ units, finalLanes: res.finalLanes ?? {}, version: get().version + 1, loaded: true, loading: false, loadedAt: Date.now() });
+      set({ units, finalLanes: res.finalLanes ?? {}, publicPlaces: res.publicPlaces ?? null, version: get().version + 1, loaded: true, loading: false, loadedAt: Date.now() });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : '讀取成績失敗' });
     }

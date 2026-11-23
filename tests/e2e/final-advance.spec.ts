@@ -157,6 +157,12 @@ test('管理者在決賽按「決賽抽籤」：先看結果、可重抽，按�
   await expect(panel.getByTestId('final-lanes-status')).toContainText('還沒公布');
   await expect(editor.getByTestId('result-table').locator('tbody tr')).toHaveCount(3);
 
+  // 預設是依預賽名次排道（已自動排好）；排道方式改成「抽籤」
+  await expect(panel.getByTestId('final-rank-auto')).toBeVisible();
+  await panel.getByTestId('final-lane-mode-draw').click();
+  await expect(panel.getByTestId('final-lane-mode-draw')).toHaveAttribute('aria-checked', 'true');
+  await expect(panel.getByTestId('final-draw')).toHaveText('決賽抽籤');
+
   // 抽籤：三個人都有組道（只有一組 → 只寫道次），還沒儲存
   await panel.getByTestId('final-draw').click();
   await expect(panel.getByTestId('final-draw-result')).toBeVisible();
@@ -200,4 +206,59 @@ test('管理者在決賽按「決賽抽籤」：先看結果、可重抽，按�
   await page.reload();
   await expect(panel.getByTestId('final-draw')).toBeDisabled();
   await expect(panel.getByTestId('final-draw-blocked')).toContainText('已經有決賽成績');
+});
+
+test('決賽依預賽名次排道（預設）：自動排好 → 改規則 → 公布 → 手動改了可以重新排', async ({ page }, testInfo) => {
+  // 預賽（取 3 名）並公布：王晉一 8.1（第 1）、陳晉三 8.3（第 2）、林晉四 8.6（第 3）晉級
+  const heat = [row(RUNNERS[0].id, '601', '8.1'), row(RUNNERS[1].id, '601', '9.5'), row(RUNNERS[2].id, '602', '8.3'), row(RUNNERS[3].id, '603', '8.6')];
+  await saveUnit(page, '6-60M-男-heat', heat, true, 3);
+
+  await page.addInitScript((t) => localStorage.setItem('sport-day:v1:adminToken', t), ADMIN_TOKEN);
+  await page.goto(`/admin/record?role=admin&unit=${encodeURIComponent('6-60M-男-final')}`);
+  const editor = page.getByTestId('unit-editor');
+  const panel = editor.getByTestId('final-lanes-panel');
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByTestId('final-lane-mode-rank')).toHaveAttribute('aria-checked', 'true');
+  await expect(panel.getByTestId('final-draw')).toHaveCount(0);
+  await expect(panel.getByTestId('final-rank-help')).toContainText('第1名→3道、第2名→4道、第3名→2道');
+
+  // 還沒存過的決賽名單：自動依預賽名次排好（第 1 名第 3 道、第 2 名第 4 道、第 3 名第 2 道）
+  await expect(panel.getByTestId('final-rank-auto')).toBeVisible();
+  const lane = (i: number) => editor.getByTestId(`lane-${RUNNERS[i].id}`);
+  await expect(lane(0)).toHaveValue('3');
+  await expect(lane(2)).toHaveValue('4');
+  await expect(lane(3)).toHaveValue('2');
+
+  // 改規則：同一道用兩次不能存；改好後道次跟著重排
+  await panel.getByTestId('lane-rule').locator('summary').click();
+  await panel.getByTestId('lane-rule-1').selectOption('4');
+  await expect(panel.getByTestId('lane-rule-error')).toContainText('每一道只能用一次');
+  await expect(panel.getByTestId('lane-rule-save')).toBeDisabled();
+  await panel.getByTestId('lane-rule-2').selectOption('3');
+  await expect(panel.getByTestId('lane-rule-error')).toHaveCount(0);
+  await panel.getByTestId('lane-rule-save').click();
+  await expect(panel.getByTestId('final-rank-help')).toContainText('第1名→4道、第2名→3道');
+  await expect(lane(0)).toHaveValue('4');
+  await expect(lane(2)).toHaveValue('3');
+  await testInfo.attach('final-rank-lanes', { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+
+  // 公布決賽道次（先儲存再公布）→ 導師拿到組道
+  await panel.getByTestId('final-lanes-publish').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.getByTestId('final-lanes-status')).toContainText('已公布');
+  const res = (await (await page.request.get(api('/results'))).json()) as { finalLanes: Record<string, { key: string; heat: number | null; lane: number }[]> };
+  expect(res.finalLanes['6-60M-男-final']).toEqual(
+    expect.arrayContaining([
+      { key: RUNNERS[0].id, heat: null, lane: 4 },
+      { key: RUNNERS[2].id, heat: null, lane: 3 },
+      { key: RUNNERS[3].id, heat: null, lane: 2 },
+    ]),
+  );
+
+  // 手動改了道次，可以按「重新依預賽名次排道」排回來（要確認）
+  await lane(2).fill('6');
+  await lane(2).blur();
+  await panel.getByTestId('final-rank-lanes').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(lane(2)).toHaveValue('3');
 });

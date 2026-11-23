@@ -220,7 +220,7 @@ test('紀錄組上傳、刪除蓋章成績單照片（還沒打成績也可以�
   await expect(photos).toContainText('（0 張）');
 });
 
-test('田賽：依班級順序編號、直接填名次，成績可以空白', async ({ page }) => {
+test('田賽：依班級順序編號、只填成績，名次自動算（越遠越前面）', async ({ page }) => {
   const FIELD = '6-跳遠-男-final';
   const jump = (classCode: string, slot: number, name: string) => ({
     id: `${classCode}-跳遠-男-${slot}`, classCode, grade: 6, item: '跳遠', gender: '男', slot, reserve: false, seat: null, name,
@@ -235,30 +235,39 @@ test('田賽：依班級順序編號、直接填名次，成績可以空白', as
   const editor = page.getByTestId('unit-editor');
   const table = editor.getByTestId('result-table');
   await expect(table.locator('thead')).toContainText('編號');
-  await expect(table.locator('thead')).toContainText('成績（選填）');
+  await expect(table.locator('thead')).not.toContainText('選填');
   // 編號：601 是 1、2 號，602 第 1 位是 3 號，603 第 2 位是 6 號
   const rows = table.locator('tbody tr');
   await expect(rows.nth(2)).toContainText('3');
   await expect(rows.nth(3)).toContainText('林跳四');
   await expect(rows.nth(3).locator('td').first()).toHaveText('6');
 
-  // 不用勾「手動指定名次」：名次格直接出現；Enter 跳下一個名次格
-  const placeIn = (i: number) => rows.nth(i).getByRole('spinbutton');
-  await placeIn(2).fill('1');
-  await placeIn(2).press('Enter');
-  await expect(placeIn(3)).toBeFocused();
-  await placeIn(3).fill('2');
-  await expect(editor.getByTestId('unit-summary')).toContainText('2 位有名次');
+  // 只填成績，名次自動算（不用手填名次）；Enter 跳下一格成績
+  await expect(table.getByRole('spinbutton')).toHaveCount(0);
+  const markIn = (i: number) => rows.nth(i).locator('[data-mark-input]');
+  await markIn(2).fill('3.20');
+  await markIn(2).press('Enter');
+  await expect(markIn(3)).toBeFocused();
+  await markIn(3).fill('3m55');
+  await expect(rows.nth(3).getByTestId('place-value')).toHaveText('1');
+  await expect(rows.nth(2).getByTestId('place-value')).toHaveText('2');
+  await expect(rows.nth(0).getByTestId('place-value')).toHaveText('');
+  await expect(editor.getByTestId('unit-summary')).toContainText('2/4 有成績');
   await editor.getByRole('button', { name: '儲存', exact: true }).click();
   await expect(editor.getByTestId('unit-summary')).not.toContainText('還沒儲存');
 
   const saved = (await (await page.request.get(api('/results'), { headers: admin })).json()) as { units: { id: string; rows: { key: string; place: number | null; mark: string }[] }[] };
   const unit = saved.units.find((u) => u.id === FIELD)!;
-  expect(unit.rows.find((r) => r.key === '602-跳遠-男-1')).toMatchObject({ place: 1, mark: '' });
-  expect(unit.rows.find((r) => r.key === '603-跳遠-男-2')).toMatchObject({ place: 2 });
+  // 存的是成績；名次由成績算（不存手填名次）
+  expect(unit.rows.find((r) => r.key === '602-跳遠-男-1')).toMatchObject({ place: null, mark: '3.20' });
+  expect(unit.rows.find((r) => r.key === '603-跳遠-男-2')).toMatchObject({ place: null, mark: '3m55' });
+
+  // 同分要由裁判判定時：勾「手動指定名次」才出現名次格
+  await editor.getByLabel('手動指定名次（同分由裁判判定時）').check();
+  await expect(rows.nth(2).getByRole('spinbutton')).toBeVisible();
 });
 
-test('決賽：預賽晉級者自動帶入，道次由大會手動填', async ({ page }) => {
+test('決賽：預賽晉級者自動帶入，道次依預賽名次自動排好，也可以手動改', async ({ page }) => {
   const HEAT = '6-60M-男-heat';
   const FINAL = '6-60M-男-final';
   const row = (key: string, classCode: string, mark: string) => ({ key, classCode, heat: 1, lane: 1, mark, status: '', place: null });
@@ -274,6 +283,9 @@ test('決賽：預賽晉級者自動帶入，道次由大會手動填', async ({
   const rows = editor.getByTestId('result-table').locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('李跑二'); // 預賽最快
+  // 依預賽名次排道（預設規則）：第 1 名第 3 道、第 2 名第 4 道
+  await expect(editor.getByTestId('lane-602-60M-男-1')).toHaveValue('3');
+  await expect(editor.getByTestId('lane-603-60M-男-1')).toHaveValue('4');
   await editor.getByTestId('lane-602-60M-男-1').fill('13');
   await editor.getByTestId('lane-603-60M-男-1').fill('1-4');
   await editor.getByTestId('lane-603-60M-男-1').blur();
