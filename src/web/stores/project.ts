@@ -15,6 +15,7 @@ import {
   setEventTime,
 } from '@shared/schedule';
 import type { CommandSlot, Day, ProjectData, ScheduleEvent, Venue } from '@shared/types';
+import { insertDayByDate, sameDayOrder } from '@shared/dayOrder';
 import { audiencesOf, guessAudienceIds, hasAudience } from '@shared/blocks';
 import { equipmentLocationsOf, removeLocationIn, renameLocationIn } from '@shared/equipment';
 import type { ProjectStore } from './contracts';
@@ -199,8 +200,17 @@ export const useProject = create<ProjectStore>((set, get) => {
     // ---- 比賽日與司令台 ----
     addDay: (init) => {
       const id = typeof init.id === 'string' && init.id ? init.id : newId('date');
-      commit({ dates: [...get().dates, normalizeDay({ commandDeckEnabled: false, ...init, id })] });
+      // 依日期放進它的分類（例如 12/15 會前賽排在 12/14 和 12/18 之間），不是一律加在最後
+      commit({ dates: insertDayByDate(get().dates, normalizeDay({ commandDeckEnabled: false, ...init, id }), new Date()) });
       return id;
+    },
+    arrangeDays: (next) => {
+      // 只接受同一組比賽日（排序、改分類用）；順序和分類都沒變就不存檔
+      const { dates } = get();
+      const ids = new Set(dates.map((d) => d.id));
+      if (next.length !== dates.length || !next.every((d) => ids.has(d.id))) return;
+      if (sameDayOrder(dates, next)) return;
+      commit({ dates: next });
     },
     updateDay: (id, patch) => mapDay(id, (d) => ({ ...d, ...patch, id })),
     deleteDay: (id) => {
