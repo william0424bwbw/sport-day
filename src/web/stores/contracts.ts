@@ -65,6 +65,8 @@ export interface ProjectStore extends ProjectData {
   // ---- 比賽日與司令台 ----
   addDay(init: Partial<Day> & { label: string }): string;
   updateDay(id: string, patch: Partial<Day>): void;
+  /** 整份比賽日換成新的順序（可同時改分類；用 @shared/dayOrder 算好再傳進來） */
+  arrangeDays(next: Day[]): void;
   deleteDay(id: string): void;
   upsertCommandSlot(dayId: string, slot: Omit<CommandSlot, 'id'> & { id?: string }): string;
   deleteCommandSlot(dayId: string, slotId: string): void;

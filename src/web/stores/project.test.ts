@@ -171,6 +171,32 @@ describe('project store', () => {
     expect(byId(useProject.getState().venues, venueId)).toMatchObject({ name: '新場地 4' });
   });
 
+  it('addDay 依日期排進分類；arrangeDays 只接受同一組比賽日、沒變不存檔', async () => {
+    const { useProject, changes } = await load();
+    const s = () => useProject.getState();
+    s().replaceAll({
+      venues: [],
+      events: [],
+      dates: [
+        { id: 'a', label: '12/14 立定跳遠', category: '會前賽' },
+        { id: 'b', label: '12/18 預賽', category: '會前賽' },
+        { id: 'c', label: '12/19 正式賽', category: '運動會正式賽' },
+      ],
+    }, 'remote');
+    const id = s().addDay({ label: '12/15 跳繩', category: '會前賽' });
+    expect(s().dates.map((d) => d.id)).toEqual(['a', id, 'b', 'c']);
+
+    const before = s().dates;
+    changes.mockClear();
+    s().arrangeDays(before.slice(0, 2));
+    s().arrangeDays(before.slice());
+    expect(s().dates).toBe(before);
+    expect(changes).not.toHaveBeenCalled();
+    s().arrangeDays([before[3], before[0], before[1], before[2]]);
+    expect(s().dates.map((d) => d.id)).toEqual(['c', 'a', id, 'b']);
+    expect(changes).toHaveBeenCalledTimes(1);
+  });
+
   it('司令台時段：新增、修改、刪除', async () => {
     const { useProject } = await load();
     const id = useProject.getState().upsertCommandSlot('d1', { type: 'award', startMin: 570, endMin: 630 });

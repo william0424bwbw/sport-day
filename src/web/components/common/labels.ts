@@ -48,23 +48,8 @@ export const ROLE_OPTIONS = [
   { id: 'teacher', label: '導師' },
 ] as const;
 
-/** 比賽日分類（與舊版相同的兩類，另外保留資料中出現的其他分類） */
-export const DAY_CATEGORIES = ['會前賽', '運動會正式賽'];
-export const UNCATEGORIZED = '未分類';
-
-/** 依分類分組（固定分類在前，其他分類依出現順序，沒有分類的放最後） */
-export function groupByCategory<T extends { category?: string }>(items: T[]): { category: string; items: T[] }[] {
-  const order = [...DAY_CATEGORIES];
-  for (const it of items) {
-    const c = it.category || UNCATEGORIZED;
-    if (!order.includes(c)) order.push(c);
-  }
-  // 「未分類」一律放最後
-  const sorted = order.filter((c) => c !== UNCATEGORIZED).concat(order.includes(UNCATEGORIZED) ? [UNCATEGORIZED] : []);
-  return sorted
-    .map((category) => ({ category, items: items.filter((it) => (it.category || UNCATEGORIZED) === category) }))
-    .filter((g) => g.items.length > 0 || DAY_CATEGORIES.includes(g.category));
-}
+// 比賽日分類與分組移到 @shared/dayOrder（排序、移動也在那裡），這裡沿用舊的引用位置
+export { DAY_CATEGORIES, groupByCategory, UNCATEGORIZED } from '@shared/dayOrder';
 
 /** 司令台時段類型的中文名稱 */
 export function slotTypeLabel(type: string): string {

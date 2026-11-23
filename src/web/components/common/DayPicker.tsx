@@ -1,12 +1,12 @@
 // I5：比賽日切換（chips：手機橫向晶片；list：電腦左側樹狀清單），讀寫 useSession().currentDayId
 import { FolderOpen } from 'lucide-react';
 import { useMemo } from 'react';
+import { groupByCategory, orderDays } from '@shared/dayOrder';
 import { useCurrentDay } from '../../hooks/useCurrentDay';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { Chip } from '../../ui/Chip';
 import { cn } from '../../ui/cn';
-import { groupByCategory } from './labels';
 
 export interface DayPickerProps {
   layout?: 'chips' | 'list';
@@ -20,6 +20,8 @@ export function DayPicker({ layout = 'chips', onSelect, className }: DayPickerPr
   const loaded = useProject((s) => s.loaded);
   const events = useProject((s) => s.events);
   const current = useCurrentDay();
+  // 手機晶片也照分類順序（和電腦左欄、管理比賽日一致）
+  const ordered = useMemo(() => orderDays(dates), [dates]);
 
   const counts = useMemo(() => {
     const m = new Map<string, number>();
@@ -43,7 +45,7 @@ export function DayPicker({ layout = 'chips', onSelect, className }: DayPickerPr
   if (layout === 'chips') {
     return (
       <nav aria-label="比賽日" className={cn('-mx-1 flex min-w-0 gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none]', className)}>
-        {dates.map((d) => (
+        {ordered.map((d) => (
           <Chip key={d.id} className="min-h-11" active={d.id === current?.id} aria-current={d.id === current?.id ? 'date' : undefined}
             onClick={() => select(d.id)}>
             {d.label || '未命名'}
