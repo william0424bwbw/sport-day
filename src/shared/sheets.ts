@@ -26,6 +26,7 @@ import {
   ruleFor,
   type UnitDef,
 } from './results';
+import { meetRecordKey, meetRecordLine, RECORD_LABELS, recordResults, type MeetRecords, type RecordResult } from './meetRecords';
 import { STATUS_LABELS, type ResultGender, type ResultRow, type ResultUnit, type Round } from './resultTypes';
 import { compareEntries, RELAY_ITEM, type RosterEntry } from './roster';
 import { checkInStart } from './schedule';
@@ -56,6 +57,8 @@ export interface SheetInput {
   fieldRuleTexts?: Record<string, string>;
   /** 抽籤每組幾道（settings.drawLanes，見 lanesOf）；徑賽記錄表至少印這麼多道 */
   lanes?: number;
+  /** 大會紀錄（settings.meetRecords，見 meetRecordsOf；P10）：記錄表最下面印一行、頒獎名單標破紀錄 */
+  meetRecords?: MeetRecords;
 }
 
 /** Excel（.csv）用的平面表格 */
@@ -252,6 +255,8 @@ export interface TrackBlock {
   event: EventInfo | null;
   /** 提醒（決賽名單還沒產生等） */
   note: string | null;
+  /** 區塊最下面「大會紀錄：○○」（P10）；沒有 = null */
+  meetRecord?: string | null;
 }
 
 export interface RecordSheet {
@@ -278,6 +283,8 @@ export interface RecordSheet {
   blocks: TrackBlock[];
   /** 還不能印（有預賽的徑賽決賽：預賽還沒公布或決賽還沒排道次）；可以印 = null */
   blocked: RecordBlocked | null;
+  /** 最下面一行「大會紀錄：○○」（P10）；沒有紀錄 = null */
+  meetRecord: string | null;
 }
 
 /** 還不能印的決賽：區塊標題（六年級男生組60公尺 決賽）＋原因（預賽成績還沒公布） */
@@ -419,6 +426,7 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
         lanes: laneColumns(lanes, input.lanes ?? DEFAULT_LANES),
         event,
         note: i === 0 ? note : null,
+        meetRecord: meetRecordLine(def.item, input.meetRecords?.[meetRecordKey(def)]),
       });
     });
   }
@@ -447,6 +455,7 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
     groups,
     blocks,
     blocked,
+    meetRecord: meetRecordLine(def.item, input.meetRecords?.[meetRecordKey(def)]),
   };
 }
 
@@ -773,12 +782,16 @@ export function checkInTable(sheets: CheckInSheet[], order: CheckInOrder = 'heat
 // ---- 頒獎名單 ----
 
 export interface AwardRow {
+  /** 成績列的 key（頒獎進度記缺席用；獎狀名單連結不送） */
+  key?: string;
   place: number;
   classCode: string;
   name: string | null;
   members: string[];
   mark: string;
   points: number;
+  /** 破大會紀錄、平大會紀錄（P10） */
+  record?: RecordResult;
 }
 
 export interface AwardUnit {
@@ -875,6 +888,7 @@ export function awardBatches(input: SheetInput, opts: { grade?: number | null } 
     const unit = input.units[def.id];
     const published = unit?.status === 'published';
     const people = peopleOf(def, input.entries);
+    const records = published ? recordResults(def.item, unit.rows, input.meetRecords?.[meetRecordKey(def)]) : {};
     return {
       unitId: def.id,
       label: def.label,
@@ -882,7 +896,8 @@ export function awardBatches(input: SheetInput, opts: { grade?: number | null } 
       rows: published
         ? awards(def, unit, input.rules, awardPlacesOfUnit(def, unit, input.rules, input.awardPlaces)).map((a) => {
             const p = people({ key: a.rowKey, classCode: a.classCode });
-            return { place: a.place, classCode: a.classCode, name: p.name, members: p.members, mark: a.mark, points: a.points };
+            const record = records[a.rowKey];
+            return { key: a.rowKey, place: a.place, classCode: a.classCode, name: p.name, members: p.members, mark: a.mark, points: a.points, ...(record ? { record } : {}) };
           })
         : [],
     };
@@ -912,7 +927,7 @@ export function awardTable(batches: AwardBatch[]): FlatTable {
     const when = b.event ? `${b.event.day} ${b.event.time}` : '';
     for (const u of b.units) {
       if (!u.published) rows.push([b.title, when, u.label, '', '', '成績還沒公布', '', '']);
-      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.mark, r.points > 0 ? String(r.points) : '—']);
+      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.record ? `${r.mark}（${RECORD_LABELS[r.record]}）` : r.mark, r.points > 0 ? String(r.points) : '—']);
     }
   }
   return { header: ['頒獎梯次', '時間', '項目', '名次', '班級', '姓名／隊員', '成績', '得分'], rows };

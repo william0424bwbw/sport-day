@@ -6,7 +6,7 @@
 import { z } from 'zod';
 import { prepGroupsFrom, RECORD_GROUP_ID, type PrepGroup } from './prepTodos';
 
-export const STAFF_JOB_IDS = ['roster', 'draw', 'record', 'awards', 'tables'] as const;
+export const STAFF_JOB_IDS = ['roster', 'draw', 'record', 'awards', 'ceremony', 'awardCall', 'tables'] as const;
 export type StaffJobId = (typeof STAFF_JOB_IDS)[number];
 
 export interface StaffJob {
@@ -47,8 +47,22 @@ export const STAFF_JOBS: readonly StaffJob[] = [
     id: 'awards',
     label: '成績公布・頒獎',
     question: '成績公布和頒獎名單由哪一組負責？',
-    detail: '公布成績、公布決賽道次、老師看得到第幾名、頒獎名單與總錦標。',
+    detail: '公布成績、發成績公告、公布決賽道次、老師看得到第幾名、頒獎名單與總錦標。',
     defaultGroup: 'results',
+  },
+  {
+    id: 'ceremony',
+    label: '頒獎・司令台',
+    question: '頒獎時的唱名、叫人、檢錄清點由哪一組負責？',
+    detail: '排頒獎順序（可以拖曳）、現在頒到哪、下一項叫誰上台、誰沒到。',
+    defaultGroup: 'announce',
+  },
+  {
+    id: 'awardCall',
+    label: '頒獎點名',
+    question: '頒獎前，誰負責把得獎者集合起來、點名到了沒？',
+    detail: '在「頒獎・司令台」點開項目，得獎者到了就按「到了」；司儀的平板馬上看得到還缺誰（不能改頒獎順序、備忘）。',
+    defaultGroup: 'competition',
   },
   {
     id: 'tables',
@@ -133,7 +147,12 @@ export const JOB_SETTINGS: Readonly<Record<StaffJobId, readonly string[]>> = {
   roster: [],
   draw: ['bigRelay', 'drawLanes', 'drawLaneUsage'],
   record: ['finalLaneRule'],
-  awards: ['awardSlots', 'resultsPublicPlaces', 'finalLaneRule'],
+  // 成績公布組按「發公告」（P9）會改公告
+  // 大會紀錄也可以改（P10，2026-11-24 使用者決定）
+  awards: ['awardSlots', 'resultsPublicPlaces', 'finalLaneRule', 'announcements', 'meetRecords'],
+  // 頒獎順序、換梯次、頒獎人（P11）
+  ceremony: ['awardOrder', 'awardSlots', 'awardPresenters', 'awardBatchOrder', 'awardNotes', 'awardScripts'],
+  awardCall: [],
   tables: [],
 };
 

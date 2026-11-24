@@ -4,6 +4,7 @@ import { BIG_RELAY } from './draw';
 import { awardPlacesOfUnit, classPoints, compareRows, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
 import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
 import { scheduleEventOfUnit } from './sheets';
+import { recordResults, type MeetRecord, type RecordResult } from './meetRecords';
 import type { Day, ScheduleEvent } from './types';
 
 /** 年級畫面的三種模式：賽程、成績公告、總錦標 */
@@ -69,6 +70,8 @@ export interface BoardRow {
   qualified: boolean;
   /** 決賽：這個名次的得分（不在得分名次內 = null） */
   points: number | null;
+  /** 破大會紀錄、平大會紀錄（P10） */
+  record?: RecordResult;
 }
 
 export interface BoardTable {
@@ -96,12 +99,22 @@ export function boardTable(
   rules: ScoringRule[],
   awardPlaces?: AwardPlacesConfig,
   publicPlaces: readonly number[] | null = null,
+  /** 這個項目的大會紀錄（P10）；沒有 = 不標 */
+  meetRecord: MeetRecord | null = null,
 ): BoardTable {
+  const recs = recordResults(def.item, unit.rows, meetRecord);
   const within = (r: BoardRow) => publicPlaces === null || (r.place !== null && publicPlaces.includes(r.place));
   const ranks = rankRows(def.item, unit.rows);
   const sorted = sortByRank(unit.rows, ranks);
   const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');
-  const base = (r: ResultRow) => ({ key: r.key, classCode: r.classCode, place: ranks[r.key].place, tie: ranks[r.key].tie, mark: mark(r) });
+  const base = (r: ResultRow) => ({
+    key: r.key,
+    classCode: r.classCode,
+    place: ranks[r.key].place,
+    tie: ranks[r.key].tie,
+    mark: mark(r),
+    ...(recs[r.key] ? { record: recs[r.key] } : {}),
+  });
 
   // 導師畫面：下段是全部選手（成績記錄表的順序），沒勾的名次不標
   const shown = publicPlaces === null ? null : new Set(publicPlaces);

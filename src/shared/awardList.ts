@@ -3,6 +3,7 @@
 // 還沒公布的決賽只列項目名稱（標「成績還沒公布」），不帶任何成績或名單。
 // 純函式：Worker 讀出賽程、名單、已公布的成績後呼叫；排法和後台的頒獎名單相同（shared/sheets.ts 的 awardBatches）。
 import { awardPlacesOf, awardSlotsOf, classesOfGrade, GRADES, meetNameOf, scoringRulesOf } from './competition';
+import { meetRecordsOf } from './meetRecords';
 import { resultUnits } from './results';
 import type { ResultUnit } from './resultTypes';
 import type { RosterEntry } from './roster';
@@ -54,6 +55,7 @@ export function awardListOf(src: AwardListSource): AwardListData {
     rules: scoringRulesOf(src.settings),
     awardPlaces: awardPlacesOf(src.settings),
     awardSlots: awardSlotsOf(src.settings),
+    meetRecords: meetRecordsOf(src.settings),
   });
   const times = published.map((u) => u.publishedAt).filter((t): t is number => typeof t === 'number');
   return {
@@ -66,7 +68,7 @@ export function awardListOf(src: AwardListSource): AwardListData {
         label: u.label,
         published: u.published,
         rows: u.published
-          ? u.rows.map((r) => ({ place: r.place, classCode: r.classCode, name: r.name, members: r.members, mark: r.mark, points: r.points }))
+          ? u.rows.map((r) => ({ place: r.place, classCode: r.classCode, name: r.name, members: r.members, mark: r.mark, points: r.points, ...(r.record ? { record: r.record } : {}) }))
           : [],
       })),
     })),

@@ -3,6 +3,8 @@ import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
 import { staffJobsSchema } from './staffJobs';
+import { meetRecordsSchema } from './meetRecords';
+import { awardBatchOrderSchema, awardNotesSchema, awardOrderSchema, awardPresentersSchema, awardScriptsSchema } from './awardProgress';
 import { ATTACHMENT_KEY_RE } from './attachments';
 import { laneOrderError, MAX_RULE_LANES } from './laneRule';
 import { MAX_PUBLIC_PLACES } from './publicResults';
@@ -302,6 +304,18 @@ export const projectSettingsSchema = z.looseObject({
   prepCheckGroups: prepCheckGroupsSchema.optional(),
   /** 分工：後台的工作由哪一組負責（工作 → 組別 id，null = 只有管理者；沒列的用預設，見 shared/staffJobs.ts） */
   staffJobs: staffJobsSchema.optional(),
+  /** 大會紀錄（年級-項目-性別 → 紀錄；見 shared/meetRecords.ts） */
+  meetRecords: meetRecordsSchema.optional(),
+  /** 頒獎順序：梯次 → 單位 id 依序（見 shared/awardProgress.ts；P11） */
+  awardOrder: awardOrderSchema.optional(),
+  /** 頒獎人：梯次 → 例如「校長」（P11） */
+  awardPresenters: awardPresentersSchema.optional(),
+  /** 頒獎梯次的先後（臨時把整個梯次往後推；沒列的照賽程時間） */
+  awardBatchOrder: awardBatchOrderSchema.optional(),
+  /** 頒獎備忘：項目 id → 念完要做的事（像簡報的備忘稿） */
+  awardNotes: awardNotesSchema.optional(),
+  /** 司儀稿：比賽日 id → 文字（P11） */
+  awardScripts: awardScriptsSchema.optional(),
 }).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 
 export const projectDataSchema = z

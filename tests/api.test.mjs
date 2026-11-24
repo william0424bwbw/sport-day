@@ -1260,6 +1260,25 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('分工：改了以後競賽組不能存抽籤 → 401', (await drawsPut(comp)).status === 401);
     t.check('分工：改了以後成績組可以存抽籤', (await drawsPut(results)).ok);
     t.check('分工：改成只有管理者 → 成績組也不能存', (await patch(adminJson, { staffJobs: { draw: null } })).ok && (await drawsPut(results)).status === 401);
+    // P11 頒獎進度：預設公告組（司令台）負責頒獎；成績組（成績公布）也可以按
+    const APW = 'staff-announce-1';
+    await api(`/api/projects/${P}/prep-passwords/announce`, { method: 'PUT', headers: adminJson, body: JSON.stringify({ password: APW }) });
+    const announce = group('announce', APW);
+    const award = (headers, body) => api(`/api/projects/${P}/award-progress`, { method: 'PUT', headers, body: JSON.stringify(body) });
+    t.check('頒獎進度：沒帶密碼讀 → 401', (await api(`/api/projects/${P}/award-progress`)).status === 401);
+    t.check('頒獎進度：公告組開始頒一項 → 200', (await award(announce, { op: 'call', unitId: '6-60M-男-final' })).ok);
+    t.check('頒獎進度：成績組也可以點名', (await award(results, { op: 'arrived', unitId: '6-60M-男-final', rowKey: 'k1', arrived: true })).ok);
+    t.check('頒獎進度：競賽組不能按 → 401', (await award(comp, { op: 'call', unitId: '6-60M-男-final' })).status === 401);
+    t.check('頒獎進度：動作不對 → 400', (await award(announce, { op: 'jump' })).status === 400);
+    const prog = await (await api(`/api/projects/${P}/award-progress`, { headers: comp })).json();
+    t.check('頒獎進度：讀回頒獎中、點名與誰改的', prog.units?.['6-60M-男-final']?.status === 'calling' &&
+      prog.units['6-60M-男-final'].arrived.join() === 'k1' && prog.units['6-60M-男-final'].updatedBy === 'results', JSON.stringify(prog));
+    t.check('頒獎進度：公告組可以改頒獎順序', (await patch(announce, { awardOrder: { other: ['6-60M-男-final'] } })).ok);
+    t.check('頒獎進度：公告組可以填頒獎人、換梯次', (await patch(announce, { awardPresenters: { other: '校長' }, awardSlots: { '6-60M-男-final': 'other' } })).ok);
+    t.check('大會紀錄：成績組可以改', (await patch(results, { meetRecords: { '6-60M-男': { mark: '8.2' } } })).ok);
+    t.check('大會紀錄：競賽組不能改 → 403', (await patch(comp, { meetRecords: {} })).status === 403);
+    t.check('頒獎進度：公告組不能改積分規則 → 403', (await patch(announce, { scoringRules: [] })).status === 403);
+
     const changes = await (await api(`/api/projects/${P}/changes`, { headers: adminJson })).json();
     t.check('分工：異動紀錄記下哪一組存的', changes.changes?.some((c) => c.actor === 'prep:results' && c.summary?.type === 'draws-save'));
   }

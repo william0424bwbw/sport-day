@@ -23,7 +23,19 @@ export interface Announcement {
   until?: number;
   /** 建立時間（毫秒）；新的排前面 */
   createdAt: number;
+  /** 成績公布後按「發公告」產生的：哪一個成績單位（P9；後台標「已發公告」） */
+  unitId?: string;
 }
+
+/** 成績公布的公告文字（P9：按「發公告」時先帶好，可以再改） */
+export function resultAnnouncementText(label: string, round: 'heat' | 'final'): string {
+  return round === 'heat'
+    ? `${label}成績公布了，晉級決賽名單請到「成績公告」查看`
+    : `${label}成績公布了，請到「成績公告」查看`;
+}
+
+/** 這個成績單位發過的公告（新的在前） */
+export const announcementsOfUnit = (list: Announcement[], unitId: string): Announcement[] => list.filter((a) => a.unitId === unitId);
 
 export const ANNOUNCEMENT_LINKS: { id: string; label: string }[] = [
   { id: 'grade', label: '年級賽程' },

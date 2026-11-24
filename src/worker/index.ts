@@ -62,6 +62,8 @@ import {
 } from './prep.ts';
 import { jobOwner, jobsOfGroup, settingsKeysOf, settingsPatchSchema, type StaffConfig, type StaffJobId } from '../shared/staffJobs.ts';
 import { patchSettings } from './settingsPatch.ts';
+import { applyAwardOp, readAwardProgress } from './awardProgress.ts';
+import { awardOpSchema } from '../shared/awardProgress.ts';
 import {
   deleteBaseMap,
   deleteImage,
@@ -387,6 +389,27 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (pp) {
     if (!ID_RE.test(pp[1])) return json({ error: 'not_found' }, 404);
     return handlePrep(request, env, ctx, pp[1], pp[2] as 'prep-todos' | 'prep-passwords', pp[3]);
+  }
+
+  // P11 頒獎進度：GET 管理者、有分到工作的組別；PUT 一次一個動作：點名限管理者與頒獎・司令台、頒獎點名、成績公布的組別，其他動作不含頒獎點名
+  const ap = url.pathname.match(/^\/api\/projects\/([^/]+)\/award-progress$/);
+  if (ap) {
+    if (!ID_RE.test(ap[1])) return json({ error: 'not_found' }, 404);
+    const id = ap[1];
+    if (request.method === 'GET') {
+      if (!(await hasAnyJob(request, env, id))) return json({ error: 'unauthorized' }, 401);
+      return json({ units: await readAwardProgress(env.DB, id) });
+    }
+    if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
+    const parsed = await parseJsonBody(request, awardOpSchema, BODY_LIMITS.small);
+    if (parsed instanceof Response) return parsed;
+    // 點名（到了）：頒獎點名的組別也可以；開始頒、頒完、重來：司儀（頒獎・司令台）、成績公布的組別
+    const allowed: StaffJobId[] = parsed.data.op === 'arrived' ? ['ceremony', 'awards', 'awardCall'] : ['ceremony', 'awards'];
+    if (!(await hasAnyJob(request, env, id, allowed))) return json({ error: 'unauthorized' }, 401);
+    const who = isAdmin(request, env) ? ADMIN_ACTOR : ((await staffGroupOf(request, env, id)) ?? 'unknown');
+    await applyAwardOp(env.DB, id, parsed.data, who, Date.now());
+    notifyData(env, ctx, id, 'awards', true);
+    return json({ ok: true, units: await readAwardProgress(env.DB, id) });
   }
 
   // /api/projects/:id/draws（抽籤分組）、/api/projects/:id/draws/undo（復原上一次儲存）

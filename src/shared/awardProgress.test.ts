@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { awardOrderOf, callingUnit, mergeBatchOrder, nextUnit, orderBatches, orderUnits, planFromList, type AwardProgress } from './awardProgress';
+
+const u = (unitId: string, published = true) => ({ unitId, published });
+const p = (entries: Record<string, '' | 'calling' | 'done'>): AwardProgress =>
+  Object.fromEntries(Object.entries(entries).map(([k, status]) => [k, { status, arrived: [], updatedAt: 0, updatedBy: null }]));
+
+describe('頒獎順序與進度（P11）', () => {
+  it('依設定排：有列的照順序，沒列的照原本順序排在後面', () => {
+    const list = [u('a'), u('b'), u('c'), u('d')];
+    expect(orderUnits(list, ['c', 'a']).map((x) => x.unitId)).toEqual(['c', 'a', 'b', 'd']);
+    expect(orderUnits(list, undefined).map((x) => x.unitId)).toEqual(['a', 'b', 'c', 'd']);
+    expect(orderUnits(list, ['gone', 'b']).map((x) => x.unitId)).toEqual(['b', 'a', 'c', 'd']);
+  });
+
+  it('頒獎中、下一項：跳過已頒、還沒公布的；從頒獎中的下一個往後找，找不到再從頭', () => {
+    const list = [u('a'), u('b', false), u('c'), u('d')];
+    expect(callingUnit(p({}))).toBeNull();
+    expect(nextUnit(list, p({}))).toBe('a');
+    expect(nextUnit(list, p({ a: 'calling' }))).toBe('c');
+    expect(nextUnit(list, p({ a: 'done', c: 'calling' }))).toBe('d');
+    expect(nextUnit(list, p({ d: 'calling' }))).toBe('a');
+    expect(nextUnit(list, p({ a: 'done', c: 'done', d: 'calling' }))).toBeNull();
+  });
+
+  it('設定讀取：看不懂的略過', () => {
+    expect(awardOrderOf({ awardOrder: { e1: ['a', 3, 'b'], bad: 'x' } })).toEqual({ e1: ['a', 'b'] });
+    expect(awardOrderOf(undefined)).toEqual({});
+  });
+});
+
+describe('整天的頒獎安排（拖到別的梯次）', () => {
+  const b = (key: string) => ({ kind: 'batch' as const, key });
+  const x = (unitId: string, batchKey: string) => ({ kind: 'unit' as const, unitId, batchKey });
+  const before = [b('e1'), x('a', 'e1'), x('b', 'e1'), b('e2'), x('c', 'e2')];
+
+  it('同一梯次換順序', () => {
+    expect(planFromList(before, [b('e1'), x('b', 'e1'), x('a', 'e1'), b('e2'), x('c', 'e2')])).toEqual({ order: { e1: ['b', 'a'], e2: ['c'] }, moved: [] });
+  });
+
+  it('拖到下一個梯次：記下換梯次', () => {
+    expect(planFromList(before, [b('e1'), x('a', 'e1'), b('e2'), x('b', 'e1'), x('c', 'e2')])).toEqual({
+      order: { e1: ['a'], e2: ['b', 'c'] },
+      moved: [{ unitId: 'b', batchKey: 'e2' }],
+    });
+  });
+
+  it('拖到最上面 = 第一個梯次', () => {
+    expect(planFromList(before, [x('c', 'e2'), b('e1'), x('a', 'e1'), x('b', 'e1'), b('e2')])?.moved).toEqual([{ unitId: 'c', batchKey: 'e1' }]);
+  });
+
+  it('拖梯次標題換先後：整個梯次連項目一起搬，項目不換梯次', () => {
+    expect(planFromList(before, [x('a', 'e1'), x('b', 'e1'), b('e2'), b('e1'), x('c', 'e2')])).toEqual({
+      order: { e1: ['a', 'b'], e2: ['c'] },
+      moved: [],
+      batchOrder: ['e2', 'e1'],
+    });
+  });
+
+  it('梯次先後：有列的照順序；併進其他天', () => {
+    expect(orderBatches([{ key: 'e1' }, { key: 'e2' }, { key: 'e3' }], ['e3', 'e1']).map((x) => x.key)).toEqual(['e3', 'e1', 'e2']);
+    expect(mergeBatchOrder(['d1a', 'e1', 'e2'], ['e1', 'e2'], ['e2', 'e1'])).toEqual(['d1a', 'e2', 'e1']);
+  });
+});

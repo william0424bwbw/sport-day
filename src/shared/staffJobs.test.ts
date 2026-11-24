@@ -7,10 +7,10 @@ const groups = DEFAULT_PREP_GROUPS.map((g) => ({ ...g }));
 
 describe('分工（staffJobs）', () => {
   it('沒設定過用預設：名單、抽籤、表格 → 競賽組；成績登錄 → 紀錄組；成績公布 → 成績組', () => {
-    expect(jobOwners({})).toEqual({ roster: 'competition', draw: 'competition', record: 'record', awards: 'results', tables: 'competition' });
-    expect(jobsOfGroup({}, 'competition')).toEqual(['roster', 'draw', 'tables']);
+    expect(jobOwners({})).toEqual({ roster: 'competition', draw: 'competition', record: 'record', awards: 'results', ceremony: 'announce', awardCall: 'competition', tables: 'competition' });
+    expect(jobsOfGroup({}, 'announce')).toEqual(['ceremony']);
+    expect(jobsOfGroup({}, 'competition')).toEqual(['roster', 'draw', 'awardCall', 'tables']);
     expect(jobsOfGroup({}, 'record')).toEqual(['record']);
-    expect(jobsOfGroup({}, 'announce')).toEqual([]);
     expect(jobsOfGroup({}, null)).toEqual([]);
   });
 

@@ -1,9 +1,10 @@
 // WebSocket 訊息格式（Durable Object ProjectRoom ⇄ 前端）
 
 /** 和賽程分開存的資料：名單、抽籤、成績、賽前準備的待辦寫入後也會廣播（N5） */
-export type DataKind = 'roster' | 'draws' | 'results' | 'prep';
+export type DataKind = 'roster' | 'draws' | 'results' | 'prep' | 'awards';
 
-export const DATA_KINDS: readonly DataKind[] = ['roster', 'draws', 'results', 'prep'];
+/** awards = 頒獎進度（P11） */
+export const DATA_KINDS: readonly DataKind[] = ['roster', 'draws', 'results', 'prep', 'awards'];
 
 /** 伺服器 → 前端 */
 export type ServerMessage =
