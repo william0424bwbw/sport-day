@@ -55,6 +55,7 @@ import { baseRowsOf, finalHasHeat, rowFilled, unitProgress, useClassesByGrade, u
 import { PhotoThumb, PhotoViewer, ProgressChip } from './ResultBits';
 import { RecordSheetPrint } from './SheetPrint';
 import { LaneRuleEditor } from './LaneRuleEditor';
+import { MeetRecordBanner } from './MeetRecordBanner';
 
 const STATUS_OPTIONS: { id: ResultStatus; label: string }[] = [
   { id: '', label: '—' },
@@ -775,6 +776,8 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                 : `照紙本打成績（${hint}），按 Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。棄權、未完成、犯規在「狀態」選，不用打成績。名次會自動算。`}
             </p>
           )}
+
+          <MeetRecordBanner def={def} rows={rows} people={people} />
 
           <div className="-mx-4 overflow-x-auto sm:mx-0">
             <table className="w-full min-w-[20rem] border-y border-slate-200 bg-white text-sm sm:rounded-xl sm:border" data-testid="result-table">

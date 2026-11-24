@@ -303,7 +303,7 @@ test('各組用組別密碼登入：只能勾自己這一組，別組的只能�
   await expect(prep).toBeVisible({ timeout: 15_000 });
   await expect(app.getByTestId('admin-identity')).toHaveText('競賽組');
   // 競賽組：賽前準備＋分工預設分給競賽組的頁面
-  await expect(app.getByTestId('admin-nav').getByRole('link')).toHaveText(['賽前準備', '選手名單', '抽籤分組', '表格列印・匯出']);
+  await expect(app.getByTestId('admin-nav').getByRole('link')).toHaveText(['賽前準備', '選手名單', '抽籤分組', '頒獎・司令台', '表格列印・匯出']);
 
   const comp = groupOf(prep, 'competition');
   const rec = groupOf(prep, 'record');
@@ -412,6 +412,10 @@ test('分工問答：一題一題選、當場新增組別；分到抽籤的組�
   await card.getByTestId('staff-quiz-add-group').click();
   await card.getByTestId('staff-quiz-new-group').fill('頒獎組');
   await card.getByRole('button', { name: '新增並選這組' }).click();
+  await expect(card).toHaveAttribute('data-job', 'ceremony');
+  await page.getByTestId('staff-quiz-next').click();
+  await expect(card).toHaveAttribute('data-job', 'awardCall');
+  await page.getByTestId('staff-quiz-next').click();
   await expect(card).toHaveAttribute('data-job', 'tables');
   await page.getByTestId('staff-quiz-next').click();
 

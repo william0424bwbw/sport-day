@@ -1,7 +1,7 @@
 // P6 分工：這台裝置在後台的身分（管理者、哪一組）與能做的工作（見 shared/staffJobs.ts）。
 // 組別：組別密碼登入（usePrepSession）；舊的紀錄組密碼登入（useRecordSession）= 紀錄組。
 // 各組改自己頁面上的設定（例如大隊接力）走 PATCH /api/projects/:id/settings，不經過整份存檔（整份存檔只有管理者）。
-import { jobsOfGroup, settingsKeysOf, type StaffJobId } from '@shared/staffJobs';
+import { jobsOfGroup, settingsKeysOf, STAFF_JOB_IDS, type StaffJobId } from '@shared/staffJobs';
 import { RECORD_GROUP_ID } from '@shared/prepTodos';
 import type { ProjectSettings } from '@shared/types';
 import { patchProjectSettings } from '../services/api';
@@ -19,7 +19,7 @@ export interface StaffIdentity {
   jobs: readonly StaffJobId[];
 }
 
-const ALL_JOBS: readonly StaffJobId[] = ['roster', 'draw', 'record', 'awards', 'tables'];
+const ALL_JOBS: readonly StaffJobId[] = STAFF_JOB_IDS;
 
 function identityFrom(admin: boolean, prepGroup: string | null, recordOk: boolean, settings: ProjectSettings | undefined): StaffIdentity {
   if (admin) return { admin: true, groupId: null, jobs: ALL_JOBS };

@@ -10,9 +10,11 @@ export const ADMIN_SECTIONS = [
   { id: 'draw', label: '抽籤分組', access: 'draw' },
   { id: 'record', label: '成績登錄', access: 'record' },
   { id: 'awards', label: '成績公布・頒獎', access: 'awards' },
+  // 頒獎・司令台：司儀（ceremony）和點名的人（awardCall）用同一頁
+  { id: 'ceremony', label: '頒獎・司令台', access: ['ceremony', 'awardCall'] },
   { id: 'tables', label: '表格列印・匯出', access: 'tables' },
   { id: 'settings', label: '設定', access: 'admin' },
-] as const satisfies readonly { id: string; label: string; access: 'admin' | 'prep' | StaffJobId }[];
+] as const satisfies readonly { id: string; label: string; access: 'admin' | 'prep' | StaffJobId | readonly StaffJobId[] }[];
 
 export type AdminSectionId = (typeof ADMIN_SECTIONS)[number]['id'];
 export type SectionAccess = (typeof ADMIN_SECTIONS)[number]['access'];
@@ -33,7 +35,8 @@ export function canOpenSection(access: SectionAccess, who: AdminIdentity): boole
   if (who.admin) return true;
   if (access === 'admin') return false;
   if (access === 'prep') return who.group;
-  return who.jobs.includes(access);
+  if (Array.isArray(access)) return access.some((j: StaffJobId) => who.jobs.includes(j));
+  return who.jobs.includes(access as StaffJobId);
 }
 
 /** 某一組（工作清單）看得到的區塊 */

@@ -1,0 +1,127 @@
+// P10 大會紀錄：一個項目（年級×項目×性別）一筆，自己輸入成績和紀錄保持人；離開欄位就存。
+// 在後台「設定」和「成績公布・頒獎」都有；管理者和負責成績公布的組別都能改（2026-11-24 使用者決定）。
+// 項目清單跟著名單（有報名的項目才列）。
+import { useEffect, useMemo, useState } from 'react';
+import { GRADES } from '@shared/competition';
+import {
+  MEET_RECORD_HOLDER_MAX,
+  MEET_RECORD_MARK_MAX,
+  meetRecordKey,
+  meetRecordMarkError,
+  meetRecordsOf,
+  type MeetRecords,
+} from '@shared/meetRecords';
+import { displayMark, itemKind } from '@shared/results';
+import { useProject } from '../../stores/project';
+import { saveSettings } from '../../stores/staff';
+import { staffAuth } from '../../stores/results';
+import { useRoster } from '../../stores/roster';
+import { cn } from '../../ui/cn';
+import { toast } from '../../ui/Toast';
+import { useUnitDefs } from '../results/resultData';
+
+interface RecordItem {
+  key: string;
+  grade: number;
+  item: string;
+  label: string;
+}
+
+const inputCls = 'min-h-10 w-full rounded-lg border border-slate-300 bg-white px-2 text-base sm:text-sm';
+
+export function MeetRecordSettings() {
+  // 項目清單跟著名單：設定頁本來沒有讀名單
+  useEffect(() => {
+    if (!useRoster.getState().loaded) void useRoster.getState().load(staffAuth());
+  }, []);
+  const defs = useUnitDefs();
+  const settings = useProject((s) => s.settings);
+  const records = meetRecordsOf(settings);
+  const items = useMemo(() => {
+    const seen = new Map<string, RecordItem>();
+    for (const d of defs) {
+      const key = meetRecordKey(d);
+      if (!seen.has(key)) seen.set(key, { key, grade: d.grade, item: d.item, label: d.label.replace(/\s*(預賽|決賽)$/, '') });
+    }
+    return [...seen.values()];
+  }, [defs]);
+  const grades = GRADES.filter((g) => items.some((x) => x.grade === g.n));
+  const [picked, setPicked] = useState<number | null>(null);
+  const grade = picked ?? grades[0]?.n ?? 6;
+  const list = items.filter((x) => x.grade === grade);
+  const count = (g: number) => items.filter((x) => x.grade === g && records[x.key]).length;
+
+  const save = (next: MeetRecords) => void saveSettings({ meetRecords: Object.keys(next).length ? next : undefined });
+
+  const change = (x: RecordItem, patch: { mark?: string; holder?: string }) => {
+    const cur = records[x.key] ?? { mark: '' };
+    const mark = (patch.mark ?? cur.mark).trim();
+    const holder = (patch.holder ?? cur.holder ?? '').trim();
+    const error = meetRecordMarkError(x.item, mark);
+    if (error) return toast(`${x.label}：${error}`, 'error');
+    const next = { ...records };
+    if (!mark) delete next[x.key];
+    else next[x.key] = { mark, ...(holder ? { holder } : {}) };
+    if (JSON.stringify(next[x.key]) !== JSON.stringify(records[x.key])) save(next);
+  };
+
+  return (
+    <div className="space-y-3" data-testid="meet-record-settings">
+      <p className="text-sm text-slate-600">
+        每個項目一筆。登錄成績時比紀錄好就標「破大會紀錄」、一樣標「平大會紀錄」，成績公告、頒獎名單也會標出來；成績記錄表最下面印「大會紀錄：○○」。沒有紀錄的項目空白就好。
+      </p>
+      {items.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">還沒有比賽項目：先到「選手名單」匯入名單。</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="選擇年級">
+            {grades.map((g) => (
+              <button
+                key={g.n}
+                type="button"
+                onClick={() => setPicked(g.n)}
+                aria-pressed={grade === g.n}
+                className={cn(
+                  'min-h-10 rounded-xl border px-3 text-sm font-bold',
+                  grade === g.n ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+                )}
+              >
+                {g.label}
+                <span className="ml-1 text-xs font-semibold opacity-80">{count(g.n)}</span>
+              </button>
+            ))}
+          </div>
+          <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+            {list.map((x) => {
+              const r = records[x.key];
+              return (
+                <li key={`${x.key}-${r?.mark ?? ''}-${r?.holder ?? ''}`} className="grid gap-2 px-3 py-2 sm:grid-cols-[9rem_8rem_1fr] sm:items-center" data-testid="meet-record-row" data-key={x.key}>
+                  <span className="font-semibold text-slate-800">{x.label}</span>
+                  <input
+                    defaultValue={r?.mark ?? ''}
+                    maxLength={MEET_RECORD_MARK_MAX}
+                    placeholder={itemKind(x.item) === 'track' ? '秒數，例 9.8' : '公尺，例 3.25'}
+                    aria-label={`${x.label} 大會紀錄成績`}
+                    onBlur={(e) => change(x, { mark: e.target.value })}
+                    className={cn(inputCls, 'font-mono')}
+                    data-testid="meet-record-mark"
+                  />
+                  <input
+                    defaultValue={r?.holder ?? ''}
+                    maxLength={MEET_RECORD_HOLDER_MAX}
+                    placeholder="紀錄保持人（可以不填，例 601 王小明 112 學年度）"
+                    aria-label={`${x.label} 紀錄保持人`}
+                    onBlur={(e) => change(x, { holder: e.target.value })}
+                    className={inputCls}
+                    data-testid="meet-record-holder"
+                  />
+                  {r && <span className="text-xs text-slate-500 sm:col-start-2 sm:col-end-4">記錄表印：大會紀錄：{displayMark(x.item, r.mark)}</span>}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

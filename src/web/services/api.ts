@@ -5,6 +5,7 @@ import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import type { FinalLane } from '@shared/finalAdvance';
 import type { RosterEntry } from '@shared/roster';
 import type { PrepActor, PrepOp, PrepTodo } from '@shared/prepTodos';
+import type { AwardOp, AwardProgress } from '@shared/awardProgress';
 import type { IntegrityIssue, ProjectData, ProjectResponse } from '@shared/types';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
 import { CHANGE_LOG_PAGE, cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, RESTORE_FROM_HEADER, type ChangeLogPage } from '@shared/changeLog';
@@ -718,4 +719,20 @@ export async function patchProjectSettings(id: string, auth: Auth, settings: Rec
     body: JSON.stringify({ settings }),
   });
   return res.updatedAt;
+}
+
+// ---- 頒獎進度（P11；見 shared/awardProgress.ts） ----
+
+export async function fetchAwardProgress(id: string, auth: Auth): Promise<AwardProgress> {
+  const res = await request<{ units: AwardProgress }>(`${projectPath(id)}/award-progress`, { headers: authHeaders(auth) });
+  return res.units ?? {};
+}
+
+export async function putAwardOp(id: string, auth: Auth, op: AwardOp): Promise<AwardProgress> {
+  const res = await request<{ units: AwardProgress }>(`${projectPath(id)}/award-progress`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(auth) },
+    body: JSON.stringify(op),
+  });
+  return res.units ?? {};
 }

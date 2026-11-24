@@ -310,3 +310,99 @@ test('決賽：預賽晉級者自動帶入，道次依預賽名次自動排好�
   expect(unit.rows.find((r) => r.key === '602-60M-男-1')).toMatchObject({ heat: 1, lane: 3 });
   expect(unit.rows.find((r) => r.key === '603-60M-男-1')).toMatchObject({ heat: 1, lane: 4 });
 });
+
+test('第三批：看成績面板、公布後另外發公告、大會紀錄、頒獎・司令台', async ({ page }) => {
+  const marks = ['8.10', '8.30', '8.40', '8.50', '8.70', '9.00'];
+  const rows = RUNNERS.map((r, i) => ({ key: r.e.id, classCode: r.e.classCode, heat: Number(r.code[0]), lane: Number(r.code[2]), mark: marks[i], status: '', place: null }));
+  const FINAL = '6-60M-男-final';
+  const put = (unit: string, data: unknown) => page.request.put(api(`/results/${encodeURIComponent(unit)}`), { headers: admin, data });
+  const publish = (unit: string) => page.request.post(api(`/results/${encodeURIComponent(unit)}/publish`), { headers: admin, data: { published: true } });
+  expect((await put(UNIT, { rows, qualifyN: 3 })).ok()).toBe(true);
+  expect((await put(FINAL, { rows: rows.slice(0, 3).map((r, i) => ({ ...r, heat: null, lane: i + 3 })) })).ok()).toBe(true);
+  expect((await publish(FINAL)).ok()).toBe(true);
+  // 大會紀錄 8.2：王跑一 8.10 破紀錄
+  expect((await page.request.patch(api('/settings'), { headers: admin, data: { settings: { meetRecords: { '6-60M-男': { mark: '8.2', holder: '601 舊紀錄' } } } } })).ok()).toBe(true);
+
+  // P10：設定頁看得到紀錄
+  const settings = await openAdminSection(page, 'settings');
+  await expect(settings.locator('[data-testid="meet-record-row"][data-key="6-60M-男"] [data-testid="meet-record-mark"]')).toHaveValue('8.2');
+
+  // P8：看成績面板（不跳頁），標破大會紀錄；可以收起
+  const results = await openResultsAdmin(page);
+  const adminUnit = results.locator(`[data-unit-id="${UNIT}"]`);
+  await adminUnit.getByTestId('unit-open-panel').click();
+  const panel = page.getByTestId('result-panel');
+  await expect(panel).toHaveAttribute('data-unit-id', UNIT);
+  await expect(panel.getByTestId('board-row')).toHaveCount(6);
+  await expect(panel.getByTestId('board-row').first()).toContainText('王跑一');
+  await expect(panel.getByTestId('record-badge')).toHaveText('破大會紀錄');
+  // 成績公布頁也可以改大會紀錄（成績組也能用）
+  await expect(results.getByTestId('meet-record-section')).toBeVisible();
+  await expect(page).toHaveURL(/\/admin\/awards/);
+  await panel.getByTestId('result-panel-toggle').click();
+  await expect(panel).toHaveAttribute('data-collapsed', 'true');
+  await panel.getByTestId('result-panel-toggle').click();
+
+  // P9：公布和發公告分開；公布前沒有發公告按鈕
+  await expect(panel.getByTestId('announce-button')).toHaveCount(0);
+  await panel.getByTestId('publish-button').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(panel.getByTestId('publish-button')).toHaveText('取消公布');
+  await panel.getByTestId('announce-button').click();
+  const dialog = page.getByTestId('announce-dialog');
+  await expect(dialog.getByTestId('announce-text')).toHaveValue('六男 60M 預賽成績公布了，晉級決賽名單請到「成績公告」查看');
+  await page.getByTestId('announce-send').click();
+  await expect(panel.getByTestId('announce-button')).toHaveText('已發公告');
+  await expect
+    .poll(async () => ((await (await page.request.get(api(''))).json()).settings?.announcements ?? [])[0]?.unitId, { timeout: 15_000 })
+    .toBe(UNIT);
+  await panel.getByTestId('result-panel-close').click();
+  await expect(panel).toHaveCount(0);
+
+  // P11：頒獎・司令台（決賽已公布）：開始頒、標沒到，重新整理後還在
+  await page.goto('/admin/ceremony');
+  const ceremony = page.getByTestId('ceremony-page');
+  await expect(ceremony).toBeVisible({ timeout: 15_000 });
+  await ceremony.getByTestId('ceremony-start').click();
+  await expect(ceremony.getByTestId('ceremony-current-title')).toHaveText('六男 60M 決賽');
+  const first = ceremony.getByTestId('ceremony-current').getByTestId('ceremony-winner').first();
+  await expect(first).toContainText('王跑一');
+  await expect(first).toContainText('破大會紀錄');
+  // 點名：還沒點 → 還缺 3 人；點第 1 名「到了」→ 還缺 2 人，清單上「到 1/3」
+  await expect(ceremony.getByTestId('ceremony-current').getByTestId('ceremony-missing')).toContainText('還缺 3 人');
+  await first.getByTestId('ceremony-arrived').click();
+  await expect(first).toHaveAttribute('data-arrived', 'true');
+  await expect(ceremony.getByTestId('ceremony-current').getByTestId('ceremony-missing')).toContainText('還缺 2 人');
+  await expect(ceremony.locator(`[data-testid="ceremony-unit"][data-unit-id="${FINAL}"] [data-testid="ceremony-arrival"]`)).toHaveText('到 1/3');
+  // 司儀稿：每天一份，離開輸入框就存
+  await ceremony.getByTestId('ceremony-script').locator('summary').click();
+  const script = ceremony.getByTestId('ceremony-script-input');
+  await script.fill('1. 校長致詞\n2. 頒發六年級獎項');
+  await script.blur();
+  await expect
+    .poll(async () => Object.values((await (await page.request.get(api(''))).json()).settings?.awardScripts ?? {})[0], { timeout: 15_000 })
+    .toBe('1. 校長致詞\n2. 頒發六年級獎項');
+  await page.reload();
+  await expect(page.getByTestId('ceremony-current').getByTestId('ceremony-winner').first()).toHaveAttribute('data-arrived', 'true', { timeout: 15_000 });
+  // 頒獎人：填了之後「現在頒獎」也看得到
+  const presenter = page.getByTestId('ceremony-presenter').first();
+  await presenter.fill('校長');
+  await presenter.blur();
+  await expect(page.getByTestId('ceremony-current-presenter')).toHaveText('頒獎人：校長');
+  // 備忘：寫在現在頒獎那一格，畫面最下面也固定顯示
+  const noteInput = page.getByTestId('ceremony-current').getByTestId('ceremony-note-input');
+  await noteInput.fill('念完請校長留在台上');
+  await noteInput.blur();
+  await expect(page.getByTestId('ceremony-note-bar')).toContainText('念完請校長留在台上');
+  await page.getByTestId('ceremony-next').click();
+  const line = page.locator(`[data-testid="ceremony-unit"][data-unit-id="${FINAL}"]`);
+  await expect(line).toHaveAttribute('data-status', 'done');
+  // 清單上直接打勾：取消 → 待頒，再勾 → 已頒（不會展開）
+  await line.getByTestId('ceremony-done').click();
+  await expect(line).toHaveAttribute('data-status', 'pending');
+  await line.getByTestId('ceremony-done').click();
+  await expect(line).toHaveAttribute('data-status', 'done');
+  await expect(line).not.toHaveAttribute('open', '');
+  // 清掉，不影響其他測試
+  await page.request.put(api('/award-progress'), { headers: admin, data: { op: 'reset' } });
+});

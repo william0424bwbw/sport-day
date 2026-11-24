@@ -1,6 +1,7 @@
 // 競賽表格的紙本樣式（預覽、列印、存成圖片共用）：成績記錄表、檢錄名單、頒獎名單、各班參賽名單。
 // 資料由 shared/sheets.ts 產生；這裡只負責排版。紙張內容寬 186mm、高 273mm（A4 直式扣掉 12mm 邊界）；檢錄名單、徑賽成績記錄表是橫式（277×190mm）。
 import type { ReactNode } from 'react';
+import { RECORD_LABELS } from '@shared/meetRecords';
 import {
   checkInGridColumns,
   recordColumns,
@@ -149,6 +150,11 @@ function TrackBlockTable({ block: b }: { block: TrackBlock }) {
           ))}
         </tbody>
       </table>
+      {b.meetRecord && (
+        <p className="mt-0.5 text-[13px] font-bold" data-testid="record-meet-record">
+          {b.meetRecord}
+        </p>
+      )}
     </section>
   );
 }
@@ -269,6 +275,11 @@ export function FieldRecordPage({ sheet }: { sheet: RecordSheet }) {
           ))}
         </tbody>
       </table>
+      {sheet.meetRecord && (
+        <p className="mt-1 text-[14px] font-bold" data-testid="record-meet-record">
+          {sheet.meetRecord}
+        </p>
+      )}
       <footer
         className="mt-4 flex items-end justify-between gap-4 break-inside-avoid text-[14px] font-semibold"
         data-testid="sign-footer"
@@ -575,7 +586,14 @@ export function AwardSheets({
                           <td className={cell}>
                             {r.name ? <span className="font-semibold">{r.name}</span> : <span className="text-[10.5px] leading-tight">{r.members.join('、')}</span>}
                           </td>
-                          <td className={cn(cell, 'text-center font-mono tabular-nums')}>{r.mark}</td>
+                          <td className={cn(cell, 'text-center font-mono tabular-nums')}>
+                            {r.mark}
+                            {r.record && (
+                              <span className="block text-[10px] leading-tight font-bold" data-testid="award-record">
+                                {RECORD_LABELS[r.record]}
+                              </span>
+                            )}
+                          </td>
                           <td className={cn(cell, 'text-center tabular-nums')}>{r.points > 0 ? r.points : '—'}</td>
                           {checkColumns && <td className={cn(cell, 'text-center')} data-testid="award-check-print">{box}</td>}
                           {checkColumns && <td className={cn(cell, 'text-center')}>{box}</td>}

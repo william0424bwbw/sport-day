@@ -531,7 +531,7 @@ describe('名單、抽籤、成績的推送（N5）', () => {
     await vi.advanceTimersByTimeAsync(2_000);
     FakeWebSocket.last.open();
     await flush();
-    expect(changes.map((c) => (c as { kind: string }).kind)).toEqual(['roster', 'draws', 'results', 'prep']);
+    expect(changes.map((c) => (c as { kind: string }).kind)).toEqual(['roster', 'draws', 'results', 'prep', 'awards']);
     unsub();
     stop();
   });

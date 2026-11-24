@@ -1,12 +1,11 @@
 // 後台「成績公布・頒獎」（管理者、負責成績公布的組別）：看各項目的登錄進度與蓋章成績單照片、公布成績。
 // 紀錄組在後台「成績登錄」輸入成績（見 features/results/RecordWorkspace.tsx）。也可以印整個年級的成績記錄表、頒獎名單。
 // 決賽項目可以手動改「頒獎梯次」（存在 settings.awardSlots，沒指定就自動對）。
-import { Camera, Link2, Megaphone, PenLine, Printer, RefreshCw, Trophy, Undo2 } from 'lucide-react';
+import { Camera, Eye, Link2, Printer, RefreshCw, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { AWARD_OTHER, awardPlacesOf, awardSlotsOf, GRADES } from '@shared/competition';
-import { itemKind, qualifiers, type UnitDef } from '@shared/results';
-import { DEFAULT_QUALIFY_N } from '@shared/resultTypes';
+import { type UnitDef } from '@shared/results';
 import { awardCeremonies, awardSlotResolver, type AwardSlot, type EventInfo } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
@@ -17,13 +16,13 @@ import { useRoster } from '../../stores/roster';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
-import { confirmDialog } from '../../ui/ConfirmDialog';
-import { toast } from '../../ui/Toast';
 import { unitProgress, useUnitDefs } from '../results/resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from '../results/ResultBits';
 import { AwardPrint, RecordSheetPrint } from '../results/SheetPrint';
 import { AwardLinkCard } from './AwardLinkCard';
+import { AnnounceButton, PublishButton, ResultPanel } from './ResultPanel';
 import { PublicPlacesSettings } from './PublicPlacesSettings';
+import { MeetRecordSettings } from './MeetRecordSettings';
 import { adminPath } from '../admin/sections';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -53,6 +52,15 @@ export function ResultsAdmin() {
     <div className="space-y-4" data-testid="results-admin">
       <AwardPlacesHint />
       <PublicPlacesSettings />
+      <details className="group rounded-2xl border border-slate-200 bg-white" data-testid="meet-record-section">
+        <summary className="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 font-bold text-slate-900 [&::-webkit-details-marker]:hidden">
+          大會紀錄
+          <span className="text-sm font-normal text-slate-500">（點開輸入或修改）</span>
+        </summary>
+        <div className="border-t border-slate-100 p-4">
+          <MeetRecordSettings />
+        </div>
+      </details>
       <UnitsOverview token={token} />
     </div>
   );
@@ -90,6 +98,10 @@ function UnitsOverview({ token }: { token: string }) {
   const list = defs.filter((d) => d.grade === grade);
   const published = (g: number) => defs.filter((d) => d.grade === g && units[d.id]?.status === 'published').length;
   const { ceremonies, slotOf } = useAwardSlots();
+  // P8：點「看成績」從下方拉出浮動面板（換年級時關掉）
+  const [openId, setOpenId] = useState<string | null>(null);
+  const openIndex = list.findIndex((d) => d.id === openId);
+  const openDef = openIndex >= 0 ? list[openIndex] : null;
 
   return (
     <section className="space-y-3" aria-label="各項目成績">
@@ -166,9 +178,30 @@ function UnitsOverview({ token }: { token: string }) {
       ) : (
         <ul className="space-y-2" data-testid="admin-unit-list">
           {list.map((d) => (
-            <AdminUnitRow key={d.id} def={d} auth={auth} award={d.round === 'final' && ceremonies.length > 0 ? { ceremonies, slot: slotOf(d) } : null} />
+            <AdminUnitRow
+              key={d.id}
+              def={d}
+              auth={auth}
+              award={d.round === 'final' && ceremonies.length > 0 ? { ceremonies, slot: slotOf(d) } : null}
+              onOpen={() => setOpenId(d.id)}
+              opened={openId === d.id}
+            />
           ))}
         </ul>
+      )}
+      {openDef && (
+        <>
+          {/* 面板蓋住的部分：列表下面留空間，最後幾項也捲得到 */}
+          <div className="h-[50dvh]" aria-hidden />
+          <ResultPanel
+            key={openDef.id}
+            def={openDef}
+            auth={auth}
+            onClose={() => setOpenId(null)}
+            onPrev={openIndex > 0 ? () => setOpenId(list[openIndex - 1].id) : undefined}
+            onNext={openIndex >= 0 && openIndex < list.length - 1 ? () => setOpenId(list[openIndex + 1].id) : undefined}
+          />
+        </>
       )}
       <p className="text-xs text-slate-500">年級按鈕上的數字：已公布／全部項目。公布前請對照蓋章成績單照片。</p>
     </section>
@@ -228,61 +261,30 @@ function AwardSlotSelect({ def, ceremonies, slot }: { def: UnitDef; ceremonies: 
   );
 }
 
-function AdminUnitRow({ def, auth, award }: { def: UnitDef; auth: Auth; award: { ceremonies: EventInfo[]; slot: AwardSlot } | null }) {
+function AdminUnitRow({
+  def,
+  auth,
+  award,
+  onOpen,
+  opened,
+}: {
+  def: UnitDef;
+  auth: Auth;
+  award: { ceremonies: EventInfo[]; slot: AwardSlot } | null;
+  onOpen: () => void;
+  opened: boolean;
+}) {
   const unit = useResults((s) => s.units[def.id]);
   const progress = unitProgress(unit);
   const [showPhotos, setShowPhotos] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const isPublished = unit?.status === 'published';
-
-  const togglePublish = async () => {
-    const warnings: string[] = [];
-    if (!isPublished) {
-      const missing = progress.total - progress.filled;
-      if (!unit || progress.total === 0) warnings.push('這個項目還沒有登錄成績。');
-      else if (itemKind(def.item) === 'field') {
-        if (!unit.rows.some((r) => r.place !== null)) warnings.push('還沒有填任何名次。');
-      } else if (missing > 0) warnings.push(`還有 ${missing} 位沒有成績。`);
-      if (unit && def.round === 'heat') {
-        const q = qualifiers(def.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N);
-        if (q.tieAtCutoff.length) warnings.push(`最後一個晉級名額有 ${q.tieAtCutoff.length} 人同分，還沒決定誰晉級。`);
-      }
-      if (progress.photos === 0) warnings.push('還沒有上傳蓋章成績單照片。');
-    }
-    const ok = await confirmDialog({
-      title: isPublished ? `取消公布：${def.label}` : `公布：${def.label}`,
-      message: isPublished ? (
-        '取消後大家就看不到這個項目的成績，紀錄組可以再修改。'
-      ) : (
-        <>
-          公布後大家都看得到成績，紀錄組就不能再修改（管理者仍可以改）。
-          {warnings.length > 0 && (
-            <ul className="mt-2 list-disc space-y-0.5 pl-5 font-semibold text-amber-800">
-              {warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          )}
-        </>
-      ),
-      confirmText: isPublished ? '取消公布' : '公布',
-      danger: isPublished,
-    });
-    if (!ok) return;
-    setBusy(true);
-    try {
-      await useResults.getState().publish(def.id, !isPublished);
-      toast(isPublished ? `已取消公布 ${def.label}` : `已公布 ${def.label}`, 'success');
-    } catch (err) {
-      toast(err instanceof Error ? err.message : '操作失敗', 'error');
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
-    <li className="rounded-xl border border-slate-200 bg-white px-3 py-2" data-testid="admin-unit" data-unit-id={def.id}>
+    <li
+      className={cn('rounded-xl border bg-white px-3 py-2', opened ? 'border-blue-400 ring-1 ring-blue-200' : 'border-slate-200')}
+      data-testid="admin-unit"
+      data-unit-id={def.id}
+    >
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
         <span className="min-w-0 flex-1 basis-40">
           <span className="block truncate font-bold text-slate-900">{def.label}</span>
@@ -302,22 +304,11 @@ function AdminUnitRow({ def, auth, award }: { def: UnitDef; auth: Auth; award: {
           >
             照片 {progress.photos}
           </Button>
-          <Link
-            to={adminPath('record', { unit: def.id })}
-            className="inline-flex min-h-8 items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            <PenLine className="size-3.5" aria-hidden />
-            打開
-          </Link>
-          <Button
-            size="sm"
-            variant={isPublished ? 'secondary' : 'success'}
-            icon={isPublished ? <Undo2 className="size-3.5" /> : <Megaphone className="size-3.5" />}
-            onClick={togglePublish}
-            disabled={busy}
-          >
-            {isPublished ? '取消公布' : '公布'}
+          <Button size="sm" icon={<Eye className="size-3.5" />} onClick={onOpen} aria-pressed={opened} data-testid="unit-open-panel">
+            看成績
           </Button>
+          <PublishButton def={def} />
+          <AnnounceButton def={def} />
         </span>
       </div>
       {award && <AwardSlotSelect def={def} ceremonies={award.ceremonies} slot={award.slot} />}

@@ -10,6 +10,7 @@ import { useMemo, useState } from 'react';
 import { awardPlacesOf, scoringRulesOf, type AwardPlacesConfig } from '@shared/competition';
 import { boardTable, groupByDay, newestUnitId, publishedOfGrade, type BoardRow, type BoardUnit } from '@shared/resultBoard';
 import { BIG_RELAY } from '@shared/draw';
+import { meetRecordKey, meetRecordsOf, RECORD_LABELS } from '@shared/meetRecords';
 import { peopleOf, type RowPeople } from '@shared/sheets';
 import { useProject } from '../../stores/project';
 import { useResults } from '../../stores/results';
@@ -126,7 +127,9 @@ function UnitCard({
 }) {
   const entries = useRoster((s) => s.entries);
   const people = useMemo(() => peopleOf(def, entries), [def, entries]);
-  const table = useMemo(() => boardTable(def, unit, rules, awardPlaces, publicPlaces), [def, unit, rules, awardPlaces, publicPlaces]);
+  const settings = useProject((s) => s.settings);
+  const record = useMemo(() => meetRecordsOf(settings)[meetRecordKey(def)] ?? null, [settings, def]);
+  const table = useMemo(() => boardTable(def, unit, rules, awardPlaces, publicPlaces, record), [def, unit, rules, awardPlaces, publicPlaces, record]);
   const heat = def.round === 'heat';
   // 只看本班：導師畫面用「全部選手」那一段（成績記錄表順序，不會重複）
   const mine = (r: { classCode: string }) => r.classCode === classCode;
@@ -203,7 +206,8 @@ const PLACE_STYLES: Record<number, string> = {
   3: 'bg-orange-300 text-orange-950',
 };
 
-function BoardTable({
+/** 一個單位的成績表（名次、班級、姓名、成績）；後台成績公布的浮動面板也用這個 */
+export function BoardTable({
   rows,
   people,
   showName,
@@ -273,6 +277,14 @@ function BoardTable({
                   </span>
                 )}
                 {!showName && <span className="text-xs text-slate-500">全班</span>}
+                {r.record && (
+                  <span
+                    className={cn('ml-1 inline-block rounded px-1 text-[11px] font-bold', r.record === 'break' ? 'bg-rose-600 text-white' : 'bg-rose-100 text-rose-800')}
+                    data-testid="record-badge"
+                  >
+                    {RECORD_LABELS[r.record]}
+                  </span>
+                )}
                 {heat && r.qualified && (
                   <span className="ml-1 inline-block rounded bg-emerald-100 px-1 text-[11px] font-bold text-emerald-800" data-testid="qualified-badge">
                     晉級決賽

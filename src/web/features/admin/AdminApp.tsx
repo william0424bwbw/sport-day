@@ -8,6 +8,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  Mic,
   Printer,
   School,
   Settings2,
@@ -35,9 +36,11 @@ import { RecordPasswordCard } from '../competition/RecordPasswordCard';
 import { FieldRuleSettings, MeetNameSettings } from '../competition/RecordSheetSettings';
 import { ResultsAdmin } from '../competition/ResultsAdmin';
 import { RosterImport } from '../competition/RosterImport';
+import { MeetRecordSettings } from '../competition/MeetRecordSettings';
 import { ScoringSettings } from '../competition/ScoringSettings';
 import { AwardPlacesSettings } from '../competition/AwardPlacesSettings';
 import { RecordWorkspace } from '../results/RecordWorkspace';
+import { CeremonyPage } from '../ceremony/CeremonyPage';
 import { AdminChecking, AdminLogin } from './AdminLogin';
 import { ClearResultsCard } from './ClearResultsCard';
 import { CompetitionTables } from './CompetitionTables';
@@ -57,6 +60,7 @@ const ICONS: Record<AdminSectionId, LucideIcon> = {
   draw: Shuffle,
   record: ClipboardPen,
   awards: Trophy,
+  ceremony: Mic,
   tables: Printer,
   settings: Settings2,
 };
@@ -301,6 +305,8 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
       return <RecordWorkspace key={sessionKey} isAdmin={isAdmin} />;
     case 'awards':
       return <ResultsAdmin />;
+    case 'ceremony':
+      return <CeremonyPage />;
     case 'tables':
       return <CompetitionTables />;
     case 'settings':
@@ -333,6 +339,10 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
           >
             <h3 className="text-base font-bold text-slate-900">田賽記錄表規則</h3>
             <FieldRuleSettings />
+          </section>
+          <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4" aria-label="大會紀錄">
+            <h3 className="text-base font-bold text-slate-900">大會紀錄</h3>
+            <MeetRecordSettings />
           </section>
           {token && <RecordPasswordCard token={token} />}
           {token && <PracticeCard token={token} />}
