@@ -1,4 +1,4 @@
-// 後台「表格列印・匯出」→「當天操作卡」：選一張（或全部三張）→ A4 預覽 → 列印／PDF、存成圖片。
+// 後台「表格列印・匯出」→「當天操作卡」：選一張（或全部）→ A4 預覽 → 列印／PDF、存成圖片。
 // 內容讀 docs/guide/card-*.md（cards.ts）；網址換成目前網站，後台網址帶 ?project=；不印任何密碼。
 // 每張剛好一頁 A4 直式：先在畫面外用紙張實際寬度量高度，放不下時整張字級等比例縮小（最小 MIN_SCALE）。
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -23,7 +23,7 @@ const PAGE_W_MM = 210 - 24;
 
 const OPTIONS: { id: DutyCardChoice; label: string }[] = [
   ...DUTY_CARDS.map((c) => ({ id: c.id, label: c.label })),
-  { id: 'all', label: '全部三張' },
+  { id: 'all', label: '全部' },
 ];
 
 export function DutyCards() {
@@ -85,7 +85,7 @@ export function DutyCards() {
     );
   };
   const pages = ids.map((id) => <div key={id}>{sheetOf(id)}</div>);
-  const label = choice === 'all' ? '全部三張' : DUTY_CARDS.find((c) => c.id === choice)!.label;
+  const label = choice === 'all' ? '全部' : DUTY_CARDS.find((c) => c.id === choice)!.label;
 
   return (
     <div className="space-y-4" data-testid="duty-cards">

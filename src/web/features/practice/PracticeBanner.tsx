@@ -4,6 +4,7 @@ import { FlaskConical, Undo2 } from 'lucide-react';
 import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
 import { leavePractice } from './practiceNav';
+import { PracticeGuideButton } from './PracticeGuide';
 
 /** 斜紋背景（青綠色），一眼就跟正式版不一樣 */
 const STRIPES = {
@@ -26,6 +27,7 @@ export function PracticeBanner({ className }: { className?: string }) {
         <span className="hidden font-semibold sm:inline">：這裡的修改不會影響正式資料</span>
         <span className="font-semibold sm:hidden">：不影響正式資料</span>
       </p>
+      <PracticeGuideButton className="min-h-8 shrink-0 rounded-lg bg-teal-900/40 px-2.5 text-sm font-bold text-white hover:bg-teal-900/60" />
       <button
         type="button"
         onClick={() => leavePractice(projectId)}

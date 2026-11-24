@@ -36,14 +36,16 @@ export default defineConfig({
       url: `http://127.0.0.1:${API_PORT}/api/health`,
       env: { E2E_API_PORT: String(API_PORT), WRANGLER_SEND_METRICS: 'false' },
       reuseExistingServer: false,
-      timeout: 120_000,
+      // 電腦忙的時候準備測試資料庫要好幾分鐘
+      timeout: 300_000,
     },
     {
       command: `npx --no-install vite --host 127.0.0.1 --port ${WEB_PORT} --strictPort`,
       url: `http://127.0.0.1:${WEB_PORT}`,
       env: { API_PORT: String(API_PORT) },
       reuseExistingServer: false,
-      timeout: 120_000,
+      // 電腦忙的時候準備測試資料庫要好幾分鐘
+      timeout: 300_000,
     },
   ],
 });

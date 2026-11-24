@@ -70,6 +70,9 @@ export function PrepPage() {
 
   return (
     <div className="max-w-4xl space-y-4" data-testid="prep-page" data-viewer={viewer}>
+      {/* 管理者先設好組別、密碼和分工（2026-11-24 使用者要求放最上面） */}
+      {admin && <PrepGroupEditor />}
+      {admin && <StaffJobsSection />}
       <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="整體進度" data-testid="prep-overview">
         <div className="flex flex-wrap items-center gap-2">
           <ClipboardCheck className="size-5 shrink-0 text-violet-600" aria-hidden />
@@ -99,7 +102,7 @@ export function PrepPage() {
         </div>
         <p className="mt-2 text-sm text-slate-500" data-testid="prep-who">
           {admin
-            ? '你是管理者：可以勾所有組別的待辦，也可以在最下面管理組別和各組密碼。自動檢查的項目點一下可以直接到處理的地方。'
+            ? '你是管理者：可以勾所有組別的待辦，也可以在最上面管理組別和各組密碼。自動檢查的項目點一下可以直接到處理的地方。'
             : who
               ? `你是「${myName}」：可以勾、加自己這一組的待辦；別組的只能看。`
               : '你只能看，不能勾。'}
@@ -185,8 +188,6 @@ export function PrepPage() {
         ))}
       </div>
 
-      {admin && <StaffJobsSection />}
-      {admin && <PrepGroupEditor />}
       {admin && <PrepCheckGroupEditor />}
     </div>
   );

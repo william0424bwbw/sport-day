@@ -1,6 +1,7 @@
-// 三張當天操作卡：內容直接讀 docs/guide/card-*.md（單一來源，改 md 就會改列印）。
+// 當天操作卡（紀錄組、司令台、競賽組）＋練習場演練指引（P13）：內容直接讀 docs/guide/card-*.md（單一來源，改 md 就會改列印）。
 import commandMd from '../../../../docs/guide/card-command.md?raw';
 import competitionMd from '../../../../docs/guide/card-competition.md?raw';
+import practiceMd from '../../../../docs/guide/card-practice.md?raw';
 import recorderMd from '../../../../docs/guide/card-recorder.md?raw';
 import { parseCardMarkdown, type Block } from './cardMarkdown';
 
@@ -9,6 +10,7 @@ export const DUTY_CARDS = [
   { id: 'recorder', label: '紀錄組', path: '/admin/record', md: recorderMd },
   { id: 'command', label: '司令台', path: '/', md: commandMd },
   { id: 'competition', label: '競賽組', path: '/admin', md: competitionMd },
+  { id: 'practice', label: '練習場演練', path: '/admin/settings', md: practiceMd },
 ] as const;
 
 export type DutyCardId = (typeof DUTY_CARDS)[number]['id'];

@@ -9,6 +9,7 @@ import { Button } from '../../ui/Button';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
 import { enterPractice, leavePractice, practiceUrl } from './practiceNav';
+import { PracticeGuideButton } from './PracticeGuide';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const formatTime = (ms: number) => {
@@ -100,7 +101,10 @@ export function PracticeCard({ token }: { token: string }) {
         </span>
       </div>
       <div className="space-y-1 text-sm text-slate-600">
-        <p>練習場是正式資料的副本，給競賽組、紀錄組先演練：抽籤、列印、登錄成績、公布、看成績看板都能試。</p>
+        <p>
+          練習場是正式資料的副本，給各組先演練：抽籤、列印、登錄成績、公布、頒獎點名都能試。{' '}
+          <PracticeGuideButton className="font-bold text-teal-700 underline" label="看演練指引（各組步驟）" />
+        </p>
         <ul className="list-disc space-y-0.5 pl-5">
           <li>會複製：賽程、場地、班級、選手名單、抽籤結果、地圖、設定、紀錄組密碼。</li>
           <li>不會複製：成績和成績照片。</li>

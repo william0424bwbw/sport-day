@@ -48,11 +48,13 @@ export function PrepGroupEditor() {
     }
   }, [token, projectId]);
 
+  // 一打開頁面就讀（收起時標題也要顯示還有幾組沒設密碼）；點開時再讀一次最新的
   useEffect(() => {
-    if (open) void Promise.resolve().then(loadPasswords);
+    void Promise.resolve().then(loadPasswords);
   }, [open, loadPasswords]);
 
   if (!token) return null;
+  const missing = saved.filter((g) => !passwords[g.id]?.set).length;
 
   const change = (id: string, patch: Partial<PrepGroup>) => setDraft(list.map((g) => (g.id === id ? { ...g, ...patch } : g)));
 
@@ -111,9 +113,18 @@ export function PrepGroupEditor() {
       >
         <Users className="size-5 shrink-0 text-violet-600" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block font-bold text-slate-900">管理組別（只有管理者看得到）</span>
-          <span className="block text-sm text-slate-500">各組的名稱、組長、權責和登入密碼</span>
+          <span className="block font-bold text-slate-900">管理組別與各組密碼（只有管理者看得到）</span>
+          <span className="block text-sm text-slate-500">各組的名稱、組長、權責；在這裡設定各組登入用的密碼</span>
         </span>
+        {missing > 0 ? (
+          <span className="shrink-0 rounded-full bg-amber-100 px-2.5 py-0.5 text-sm font-bold text-amber-800" data-testid="prep-password-missing">
+            還有 {missing} 組沒設密碼
+          </span>
+        ) : (
+          <span className="shrink-0 rounded-full bg-emerald-100 px-2.5 py-0.5 text-sm font-bold text-emerald-800" data-testid="prep-password-missing">
+            密碼都設好了
+          </span>
+        )}
         {open ? <ChevronDown className="size-5 shrink-0 text-slate-400" aria-hidden /> : <ChevronRight className="size-5 shrink-0 text-slate-400" aria-hidden />}
       </button>
       {open && (
