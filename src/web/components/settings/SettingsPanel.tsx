@@ -9,11 +9,13 @@ import { useNowMin } from '../../hooks/useNowMin';
 import { PROJECT_ID_RE } from '../../services/api';
 import { useProject } from '../../stores/project';
 import { canSimulateClock, useSession } from '../../stores/session';
+import { changeSimClock } from '../../stores/simClockSync';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { TextField, Toggle } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
+import { SimDateSelect } from '../common/SimDateSelect';
 import { CONNECTION_DOT, CONNECTION_LABEL, ROLE_OPTIONS, formatVersion } from '../common/labels';
 import { BlocksManager } from './BlocksManager';
 import { ChangeLog } from './ChangeLog';
@@ -145,7 +147,9 @@ function SyncDetails() {
 
 function ClockControls() {
   const clock = useSession((s) => s.clock);
-  const setClock = useSession((s) => s.setClock);
+  // 管理者調整：存到雲端，所有裝置同一個時間；其他人只能看
+  const canSave = useCanEdit();
+  const setClock = (patch: Partial<typeof clock>) => changeSimClock(patch, canSave);
   const nowMin = useNowMin();
   const sim = clock.mode === 'sim';
 
@@ -159,13 +163,16 @@ function ClockControls() {
           { id: 'sim', label: '模擬時間' },
         ]}
         onChange={(mode) => setClock({ mode })}
+        disabled={!canSave}
       />
       <p className="text-sm text-slate-600">
         目前時間：<span className="font-mono text-base font-bold tabular-nums text-slate-900">{minToTime(Math.floor(nowMin))}</span>
-        {sim && <span className="ml-1 text-amber-700">（模擬，只影響這台裝置）</span>}
+        {sim && <span className="ml-1 text-amber-700">（模擬，所有裝置同一個時間）</span>}
       </p>
-      {sim && (
+      {!canSave && <p className="text-xs text-slate-500">模擬時間由管理者控制，管理者調整後這台會跟著變。</p>}
+      {sim && canSave && (
         <>
+          <SimDateSelect canSave={canSave} />
           <div className="flex flex-wrap gap-2">
             <Button icon={<Minus className="size-4" />} aria-label="模擬時間倒退 10 分鐘"
               disabled={clock.simMin <= DAY_START_MIN} onClick={() => setClock({ simMin: clock.simMin - 10 })}>

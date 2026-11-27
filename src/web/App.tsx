@@ -13,6 +13,7 @@ import { MobileApp } from './layouts/MobileApp';
 import { withPracticePrefix } from './features/practice/practiceNav';
 import { startSync } from './services/sync';
 import { useSession } from './stores/session';
+import { startSimClockSync } from './stores/simClockSync';
 import { ToastViewport } from './ui/Toast';
 
 const under = (pathname: string, base: string) => pathname === base || pathname.startsWith(`${base}/`);
@@ -26,6 +27,8 @@ export function App() {
   const isDesktop = useIsDesktop();
   const { pathname, search } = useLocation();
   useEffect(() => startSync(), []);
+  // 練習場的模擬時間：所有裝置跟著雲端同一個時間
+  useEffect(() => startSimClockSync(), []);
   useAutoAudiences();
   // 場地地圖清單（點場地名稱、檢錄地點看地圖）
   useVenueImagesLoader();

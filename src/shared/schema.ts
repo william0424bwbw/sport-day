@@ -4,6 +4,7 @@ import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
 import { staffJobsSchema } from './staffJobs';
 import { meetRecordsSchema } from './meetRecords';
+import { simClockSchema } from './simClock';
 import { awardBatchOrderSchema, awardNotesSchema, awardOrderSchema, awardPresentersSchema, awardScriptsSchema } from './awardProgress';
 import { ATTACHMENT_KEY_RE } from './attachments';
 import { laneOrderError, MAX_RULE_LANES } from './laneRule';
@@ -316,6 +317,8 @@ export const projectSettingsSchema = z.looseObject({
   awardNotes: awardNotesSchema.optional(),
   /** 司儀稿：比賽日 id → 文字（P11） */
   awardScripts: awardScriptsSchema.optional(),
+  /** 練習場的模擬時間（所有裝置同一個時間；見 shared/simClock.ts） */
+  simClock: simClockSchema.optional(),
 }).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 
 export const projectDataSchema = z

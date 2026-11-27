@@ -26,10 +26,12 @@ import {
   type AwardOp,
   type AwardProgress,
 } from '@shared/awardProgress';
+import { defaultDayId } from '@shared/meetDate';
 import { RECORD_LABELS } from '@shared/meetRecords';
 import { AWARD_OTHER, awardSlotsOf } from '@shared/competition';
 import { awardBatches, awardCeremonies, type AwardBatch, type AwardRow, type AwardUnit } from '@shared/sheets';
 import { SortableList } from '../../components/event/SortableList';
+import { useNowDate } from '../../hooks/useNowDate';
 import { useAwardProgress } from '../../stores/awardProgress';
 import { useProject } from '../../stores/project';
 import { saveSettings, useCanDoJob } from '../../stores/staff';
@@ -81,7 +83,12 @@ export function CeremonyPage() {
   }, [input, settings]);
   const days = useMemo(() => [...new Set(batches.map((b) => b.event?.day || '其他'))], [batches]);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
-  const day = pickedDay && days.includes(pickedDay) ? pickedDay : (days[0] ?? null);
+  // 還沒自己選：先顯示今天（練習場有模擬日期就用模擬日期）的頒獎
+  const dates = useProject((s) => s.dates);
+  const now = useNowDate();
+  const todayId = defaultDayId(dates, now);
+  const todayLabel = batches.find((b) => b.event?.dateId === todayId)?.event?.day || null;
+  const day = pickedDay && days.includes(pickedDay) ? pickedDay : todayLabel && days.includes(todayLabel) ? todayLabel : (days[0] ?? null);
   const shown = batches.filter((b) => (b.event?.day || '其他') === day);
   const ordered = shown.flatMap((b) => b.units);
   const all = batches.flatMap((b) => b.units);

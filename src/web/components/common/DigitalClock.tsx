@@ -1,6 +1,7 @@
 // 數位時鐘（HH:MM:SS）：手機「今日」頂部的大時鐘、電腦版頂部列的小時鐘。
 // 用裝置時間，每秒更新（共用 useSecondTicker；只有這個元件每秒重畫）。
 // 練習場開了模擬時間時，改顯示模擬時間（到分鐘，秒數固定 00），旁邊標「模擬」。
+import { simDateTime } from '@shared/simClock';
 import { formatClock, formatDateWeekday, minToTime } from '@shared/time';
 import { useSecondTicker } from '../../hooks/useSecondTicker';
 import { isSimClock, useSession } from '../../stores/session';
@@ -25,8 +26,9 @@ function RealClock({ size, className }: Required<Pick<DigitalClockProps, 'size'>
 
 function SimClock({ size, className }: Required<Pick<DigitalClockProps, 'size'>> & { className?: string }) {
   const simMin = useSession((s) => s.clock.simMin);
-  // 日期沿用今天（模擬只改時間）
-  return <ClockFace size={size} className={className} time={`${minToTime(simMin)}:00`} date={formatDateWeekday(new Date())} sim />;
+  const simDate = useSession((s) => s.clock.simDate);
+  // 有模擬日期就顯示模擬日期，沒有沿用今天
+  return <ClockFace size={size} className={className} time={`${minToTime(simMin)}:00`} date={formatDateWeekday(simDateTime(simDate, simMin, new Date()))} sim />;
 }
 
 function ClockFace({ size, className, time, date, sim }: { size: 'large' | 'compact'; className?: string; time: string; date: string; sim?: boolean }) {

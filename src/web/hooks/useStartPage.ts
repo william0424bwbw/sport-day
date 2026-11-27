@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { homeViewOf, startOnGrade } from '@shared/meetDate';
 import { useProject } from '../stores/project';
-import { useSession } from '../stores/session';
+import { currentNow, useSession } from '../stores/session';
 
 /**
  * 打開網站時先顯示哪一頁（設定 → 顯示設定 →「打開網站先顯示」）：
@@ -20,6 +20,6 @@ export function useStartPage(decide: (grade: boolean) => void, enabled = true): 
     done.current = true;
     if (!enabled || useSession.getState().role === 'admin') return;
     const { settings, dates } = useProject.getState();
-    decideRef.current(startOnGrade(homeViewOf(settings), dates, new Date()));
+    decideRef.current(startOnGrade(homeViewOf(settings), dates, currentNow()));
   }, [loaded, enabled]);
 }

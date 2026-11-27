@@ -1,16 +1,17 @@
 import { dayRelation, nowMinForDay, type DayRelation } from '@shared/meetDate';
 import { useProject } from '../stores/project';
 import { isSimClock, useSession } from '../stores/session';
-import { useNow } from './useNow';
+import { useNowDate } from './useNowDate';
 import { useNowMin } from './useNowMin';
 
-/** 這個比賽日和今天的關係（練習場的模擬時間一律當作今天） */
+/** 這個比賽日和今天的關係（練習場的模擬時間：有模擬日期就和模擬日期比，沒有就一律當作今天） */
 export function useDayRelation(dayId: string | null | undefined): DayRelation {
   const day = useProject((s) => s.dates.find((d) => d.id === dayId));
   const sim = useSession(isSimClock);
-  const now = useNow(60_000);
-  if (sim || !day) return 'unknown';
-  return dayRelation(day, new Date(now));
+  const simDate = useSession((s) => s.clock.simDate);
+  const now = useNowDate();
+  if ((sim && !simDate) || !day) return 'unknown';
+  return dayRelation(day, now);
 }
 
 /**

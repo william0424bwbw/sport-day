@@ -80,6 +80,11 @@ export interface ClockState {
   /** 模擬時間（分鐘） */
   simMin: number;
   autoplay: boolean;
+  /** 模擬日期 YYYY-MM-DD；null = 每一個比賽日都當作今天 */
+  simDate: string | null;
+  /** 快轉開始的時間（毫秒）和那時的分鐘；各裝置照這個算現在到幾分 */
+  playAt: number | null;
+  playFrom: number;
 }
 
 export interface SessionStore {

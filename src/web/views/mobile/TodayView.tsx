@@ -9,6 +9,7 @@ import { CommandDeck } from '../../components/manage/CommandDeck';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useCurrentDay } from '../../hooks/useCurrentDay';
 import { useDayNowMin, useDayRelation } from '../../hooks/useDayNowMin';
+import { useNowDate } from '../../hooks/useNowDate';
 import { daysUntil, isMeetDay } from '@shared/meetDate';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
@@ -49,6 +50,7 @@ export function TodayView() {
   const dates = useProject((s) => s.dates);
   const nowMin = useDayNowMin(day?.id);
   const relation = useDayRelation(day?.id);
+  const nowDate = useNowDate();
   const canEdit = useCanEdit();
   const selectEvent = useSession((s) => s.selectEvent);
   const { search } = useLocation();
@@ -56,8 +58,8 @@ export function TodayView() {
   if (!day) return null;
   const { live, next } = liveAndNext(events, day.id, nowMin);
   const hasEvents = events.some((e) => e.dateId === day.id);
-  const until = daysUntil(day, new Date());
-  const todayIsMeet = isMeetDay(dates, new Date());
+  const until = daysUntil(day, nowDate);
+  const todayIsMeet = isMeetDay(dates, nowDate);
   // 選的這一天不是今天時，標出是哪一天（避免把 12/14 的賽程當成今天的）
   const notToday =
     relation === 'future' ? `這是 ${day.label} 的賽程（還有 ${until} 天）` : relation === 'past' ? `這是 ${day.label} 的賽程（已經過了）` : null;
