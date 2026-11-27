@@ -1,6 +1,6 @@
 # sport-day 專案說明（給 Claude Code）
 
-小學運動會視覺化賽程排程系統，部署在 Cloudflare Workers + D1（https://sport-day.teacherbear.workers.dev）。進度與待辦見 `TODO.md`。目前是測試階段，系統仍在大幅改動。
+小學運動會視覺化賽程排程系統，部署在 Cloudflare Workers + D1（https://sport-day.teacherbear.workers.dev）。進度與待辦見 `TODO.md`（找資料的入口）；過去紀錄在 `docs/history.md`。目前是測試階段，系統仍在大幅改動。
 
 ## 專案規範（必須遵守）
 - **腳本一律寫成 `.sh`，用 Git Bash 執行**
