@@ -20,7 +20,7 @@
 ---
 
 ## 進行中（Claude）
-- [ ] （使用者 11/27：先不做）練習場模擬時間：所有裝置同一個時間＋模擬日期（settings.simClock，`src/shared/simClock.ts`、`src/web/stores/simClockSync.ts`）。型別錯誤已修（11/27），還要補測試、截圖給使用者確認、部署。
+- [ ] （使用者 11/27：先不做）練習場模擬時間：所有裝置同一個時間＋模擬日期（settings.simClock，`src/shared/simClock.ts`、`src/web/stores/simClockSync.ts`）。程式放在分支 `wip-sim-clock`（主分支沒有）；型別錯誤已修（11/27），還要補測試、截圖給使用者確認、部署。
 - [ ] （使用者 11/27：運動會後再做）停用舊 Firebase（`sportday-8d61c`，目前任何人都能讀寫）：規則改成 `{".read": false, ".write": false}`。使用者 11/27 同意；資料已備份到 `backups/firebase-sportday-8d61c-20261127.json`；要使用者登入 Google 才能改規則。
 - [ ] P12 一鍵抽籤（全部或一個項目）＋全螢幕動畫。先問使用者：依年級還是依項目揭曉、要不要自動播放、要不要音效。
 
