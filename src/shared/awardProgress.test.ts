@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardOrderOf, callingUnit, mergeBatchOrder, nextUnit, orderBatches, orderUnits, planFromList, type AwardProgress } from './awardProgress';
+import { awardOrderOf, callingUnit, mergeBatchOrder, nextUnit, orderBatches, orderUnits, planFromList, readyQueue, type AwardProgress } from './awardProgress';
 
 const u = (unitId: string, published = true) => ({ unitId, published });
 const p = (entries: Record<string, '' | 'calling' | 'done'>): AwardProgress =>
@@ -21,6 +21,20 @@ describe('頒獎順序與進度（P11）', () => {
     expect(nextUnit(list, p({ a: 'done', c: 'calling' }))).toBe('d');
     expect(nextUnit(list, p({ d: 'calling' }))).toBe('a');
     expect(nextUnit(list, p({ a: 'done', c: 'done', d: 'calling' }))).toBeNull();
+  });
+
+  it('三區：待頒有項目時，下一項 = 待頒排第一的（檢錄組排的順序）；別天的待頒不算', () => {
+    const list = [u('a'), u('b'), u('c'), u('d')];
+    const prog: AwardProgress = {
+      a: { status: 'calling', arrived: [], updatedAt: 0, updatedBy: null },
+      c: { status: 'ready', arrived: [], queuePos: 2, updatedAt: 0, updatedBy: null },
+      d: { status: 'ready', arrived: [], queuePos: 1, updatedAt: 0, updatedBy: null },
+      x: { status: 'ready', arrived: [], queuePos: 0, updatedAt: 0, updatedBy: null },
+    };
+    expect(readyQueue(prog)).toEqual(['x', 'd', 'c']);
+    expect(nextUnit(list, prog)).toBe('d');
+    // 待頒清空：照原本的順序
+    expect(nextUnit(list, { a: prog.a })).toBe('b');
   });
 
   it('設定讀取：看不懂的略過', () => {

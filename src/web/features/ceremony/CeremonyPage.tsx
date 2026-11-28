@@ -1,8 +1,17 @@
 // P11 後台「頒獎・司令台」：唱名（司令台）、叫人、檢錄清點三方看同一份順序。
 //   最上面：現在頒獎中的項目（得獎名單大字、誰沒到）→「頒完，下一項」；下一項（請先叫這些人到司令台旁）。
-//   下面：依比賽日、頒獎梯次列出每一項（點開看得獎名單），可以拖曳或上下移調整同一梯次裡先頒哪一項。
+//   下面三區（2026-11-29）：已頒・頒獎中 → 待頒（檢錄組點名確定後放進來、拖曳排順序；第一項 = 下一項）→ 還沒頒（依梯次，可以拖曳排順序）。
+//   所有「取消、改回、退回」都先跳確認視窗，避免誤按。
 // 進度存在雲端（award_progress），三台以上同時開也會即時同步；順序存在設定 awardOrder。
-import { Check, ChevronDown, Megaphone, RotateCcw, SkipForward } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  Check,
+  ChevronDown,
+  ClipboardCheck,
+  Megaphone,
+  RotateCcw,
+  SkipForward,
+} from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import {
   arrivedOf,
@@ -22,13 +31,20 @@ import {
   callingUnit,
   nextUnit,
   orderUnits,
+  readyQueue,
   statusOf,
   type AwardOp,
   type AwardProgress,
 } from '@shared/awardProgress';
-import { RECORD_LABELS } from '@shared/meetRecords';
+import { MarkBadges, RecordFooter } from '../resultBoard/MarkBadges';
 import { AWARD_OTHER, awardSlotsOf } from '@shared/competition';
-import { awardBatches, awardCeremonies, type AwardBatch, type AwardRow, type AwardUnit } from '@shared/sheets';
+import {
+  awardBatches,
+  awardCeremonies,
+  type AwardBatch,
+  type AwardRow,
+  type AwardUnit,
+} from '@shared/sheets';
 import { SortableList } from '../../components/event/SortableList';
 import { useAwardProgress } from '../../stores/awardProgress';
 import { useProject } from '../../stores/project';
@@ -37,6 +53,7 @@ import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
+import { BigRelayCallCard } from './BigRelayCallCard';
 import { ScriptBox } from './ScriptBox';
 import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from '../results/sheetData';
 
@@ -52,6 +69,18 @@ async function run(op: AwardOp) {
   }
 }
 
+/** 取消、改回、退回：先問一次（使用者 11/29：太容易誤按） */
+async function runUndo(op: AwardOp, title: string, message: string, confirmText: string) {
+  const ok = await confirmDialog({
+    title,
+    message: `${message}真的要改嗎？`,
+    confirmText,
+    cancelText: '不要改',
+    danger: true,
+  });
+  if (ok) await run(op);
+}
+
 export function CeremonyPage() {
   useLoadCompetitionData(true);
   const loading = useCompetitionLoading();
@@ -62,6 +91,8 @@ export function CeremonyPage() {
   // 開始頒、頒完打勾：司儀（頒獎・司令台）、成績公布的組別；頒獎點名的組別只點名
   const canAwards = useCanDoJob('awards');
   const canRun = canOrder || canAwards;
+  // 點名、確定放進待頒、排待頒順序：檢錄（頒獎點名）的組別也可以
+  const canCheckin = useCanDoJob('awardCall') || canRun;
   useEffect(() => {
     void useAwardProgress.getState().load();
   }, []);
@@ -74,10 +105,19 @@ export function CeremonyPage() {
     });
     // 還沒有項目的頒獎梯次也列出來（前一天排的時候才拖得進去）；依時間排，其他放最後
     const all: Batch[] = awardCeremonies(input).map(
-      (ev) => withUnits.find((b) => b.key === ev.eventId) ?? { event: ev, title: ev.title, key: ev.eventId, units: [] },
+      (ev) =>
+        withUnits.find((b) => b.key === ev.eventId) ?? {
+          event: ev,
+          title: ev.title,
+          key: ev.eventId,
+          units: [],
+        },
     );
     // 臨時調整過梯次先後的照調整的（awardBatchOrder），其他照賽程時間
-    return orderBatches([...all, ...withUnits.filter((b) => !all.some((x) => x.key === b.key))], awardBatchOrderOf(settings));
+    return orderBatches(
+      [...all, ...withUnits.filter((b) => !all.some((x) => x.key === b.key))],
+      awardBatchOrderOf(settings),
+    );
   }, [input, settings]);
   const days = useMemo(() => [...new Set(batches.map((b) => b.event?.day || '其他'))], [batches]);
   const [pickedDay, setPickedDay] = useState<string | null>(null);
@@ -89,22 +129,39 @@ export function CeremonyPage() {
   const current = all.find((u) => u.unitId === currentId) ?? null;
   const nextId = nextUnit(ordered, progress);
   const next = ordered.find((u) => u.unitId === nextId) ?? null;
+  // 三區：已頒・頒獎中、待頒（照檢錄組排的順序）、還沒頒
+  const finished = ordered.filter((u) => ['calling', 'done'].includes(statusOf(progress, u.unitId)));
+  const queue = readyQueue(progress)
+    .map((id) => ordered.find((u) => u.unitId === id))
+    .filter((u): u is AwardUnit => Boolean(u));
+  const reorderQueue = (list: AwardUnit[]) => void run({ op: 'queue', unitIds: list.map((u) => u.unitId) });
 
-  // 整天的安排：梯次標題列＋項目放在同一個清單，拖到別的梯次 = 換頒獎梯次（awardSlots）
+  // 還沒頒：梯次標題列＋項目放在同一個清單，拖到別的梯次 = 換頒獎梯次（awardSlots）
   const plan: DayPlanItem[] = shown.flatMap((b) => [
     { kind: 'batch' as const, key: b.key },
-    ...b.units.map((u) => ({ kind: 'unit' as const, unitId: u.unitId, batchKey: b.key })),
+    ...b.units
+      .filter((u) => statusOf(progress, u.unitId) === '')
+      .map((u) => ({ kind: 'unit' as const, unitId: u.unitId, batchKey: b.key })),
   ]);
   const replan = (next: DayPlanItem[]) => {
     const res = planFromList(plan, next);
     if (!res) return;
     if (res.batchOrder) {
-      void saveSettings({ awardBatchOrder: mergeBatchOrder(awardBatchOrderOf(settings), shown.map((b) => b.key), res.batchOrder) });
+      void saveSettings({
+        awardBatchOrder: mergeBatchOrder(
+          awardBatchOrderOf(settings),
+          shown.map((b) => b.key),
+          res.batchOrder,
+        ),
+      });
       return;
     }
     const slots = { ...awardSlotsOf(settings) };
     for (const m of res.moved) slots[m.unitId] = m.batchKey === AWARD_ORDER_OTHER ? AWARD_OTHER : m.batchKey;
-    void saveSettings({ awardOrder: { ...awardOrderOf(settings), ...res.order }, ...(res.moved.length ? { awardSlots: slots } : {}) });
+    void saveSettings({
+      awardOrder: { ...awardOrderOf(settings), ...res.order },
+      ...(res.moved.length ? { awardSlots: slots } : {}),
+    });
   };
   const presenters = awardPresentersOf(settings);
   const setPresenter = (key: string, value: string) => {
@@ -128,23 +185,35 @@ export function CeremonyPage() {
     if (ok) await run({ op: 'reset' });
   };
 
-  if (loading && batches.length === 0) return <p className="py-10 text-center text-sm text-slate-500">讀取成績中…</p>;
+  if (loading && batches.length === 0)
+    return <p className="py-10 text-center text-sm text-slate-500">讀取成績中…</p>;
   if (batches.length === 0) {
     return (
-      <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-        還沒有決賽項目：先到「選手名單」匯入名單；賽程裡標題有「頒獎」的賽程會變成頒獎梯次。
-      </p>
+      <div className="space-y-4" data-testid="ceremony-page">
+        <BigRelayCallCard />
+        <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+          還沒有決賽項目：先到「選手名單」匯入名單；賽程裡標題有「頒獎」的賽程會變成頒獎梯次。
+        </p>
+      </div>
     );
   }
 
   return (
     <div className="space-y-4" data-testid="ceremony-page">
-      <p className="text-sm text-slate-600">唱名、叫人、檢錄清點打開這一頁，看到的是同一份順序和進度，按了馬上同步。</p>
+      <p className="text-sm text-slate-600">
+        唱名、叫人、檢錄清點打開這一頁，看到的是同一份順序和進度，按了馬上同步。
+      </p>
+
+      <BigRelayCallCard />
 
       {day && <ScriptBox dayKey={shown[0]?.event?.dateId || 'other'} dayLabel={day} editable={canOrder} />}
 
       <div className="grid gap-3 lg:grid-cols-2">
-        <section className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4" aria-label="現在頒獎" data-testid="ceremony-current">
+        <section
+          className="rounded-2xl border-2 border-violet-300 bg-violet-50 p-4"
+          aria-label="現在頒獎"
+          data-testid="ceremony-current"
+        >
           <p className="text-sm font-bold text-violet-700">現在頒獎</p>
           {current ? (
             <>
@@ -154,27 +223,60 @@ export function CeremonyPage() {
               {(() => {
                 const b = batches.find((x) => x.units.some((u) => u.unitId === current.unitId));
                 const who = b ? awardPresentersOf(settings)[b.key] : undefined;
-                return who ? <p className="text-sm font-semibold text-violet-800" data-testid="ceremony-current-presenter">頒獎人：{who}</p> : null;
+                return who ? (
+                  <p
+                    className="text-sm font-semibold text-violet-800"
+                    data-testid="ceremony-current-presenter"
+                  >
+                    頒獎人：{who}
+                  </p>
+                ) : null;
               })()}
               <WinnerList unit={current} progress={progress} big />
               <MissingLine unit={current} progress={progress} />
               <NoteBox unitId={current.unitId} editable={canOrder} />
               {canRun && (
-              <div className="mt-3 flex flex-wrap gap-2">
-                <Button variant="primary" icon={<SkipForward className="size-4" />} onClick={() => (next ? run({ op: 'call', unitId: next.unitId }) : run({ op: 'status', unitId: current.unitId, status: 'done' }))} data-testid="ceremony-next">
-                  {next ? '頒完，下一項' : '頒完（最後一項）'}
-                </Button>
-                <Button variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => run({ op: 'status', unitId: current.unitId, status: '' })}>
-                  改回待頒
-                </Button>
-              </div>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Button
+                    variant="primary"
+                    icon={<SkipForward className="size-4" />}
+                    onClick={() =>
+                      next
+                        ? run({ op: 'call', unitId: next.unitId })
+                        : run({ op: 'status', unitId: current.unitId, status: 'done' })
+                    }
+                    data-testid="ceremony-next"
+                  >
+                    {next ? '頒完，下一項' : '頒完（最後一項）'}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    icon={<RotateCcw className="size-4" />}
+                    onClick={() =>
+                      runUndo(
+                        { op: 'status', unitId: current.unitId, status: '' },
+                        '取消頒獎中',
+                        `「${current.label}」會改回「還沒頒」，主持人畫面會變成還沒開始。`,
+                        '改回還沒頒',
+                      )
+                    }
+                    data-testid="ceremony-current-undo"
+                  >
+                    取消頒獎中
+                  </Button>
+                </div>
               )}
             </>
           ) : (
             <div className="mt-2 space-y-2">
               <p className="text-sm text-slate-600">還沒開始。</p>
               {next && canRun && (
-                <Button variant="primary" icon={<Megaphone className="size-4" />} onClick={() => run({ op: 'call', unitId: next.unitId })} data-testid="ceremony-start">
+                <Button
+                  variant="primary"
+                  icon={<Megaphone className="size-4" />}
+                  onClick={() => run({ op: 'call', unitId: next.unitId })}
+                  data-testid="ceremony-start"
+                >
                   開始頒：{next.label}
                 </Button>
               )}
@@ -182,8 +284,14 @@ export function CeremonyPage() {
           )}
         </section>
 
-        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4" aria-label="下一項" data-testid="ceremony-next-card">
-          <p className="text-sm font-bold text-amber-800">下一項（請先叫這些人到司令台旁，到了的按「點名」）</p>
+        <section
+          className="rounded-2xl border border-amber-300 bg-amber-50 p-4"
+          aria-label="下一項"
+          data-testid="ceremony-next-card"
+        >
+          <p className="text-sm font-bold text-amber-800">
+            下一項（待頒的第一項；請先叫這些人到司令台旁，到了的按「點名」）
+          </p>
           {next ? (
             <>
               <h3 className="mt-1 text-xl font-black text-slate-900" data-testid="ceremony-next-title">
@@ -194,7 +302,9 @@ export function CeremonyPage() {
               <NoteBox unitId={next.unitId} editable={canOrder} />
             </>
           ) : (
-            <p className="mt-2 text-sm text-slate-600">{ordered.some((u) => !u.published) ? '其他項目的成績還沒公布。' : '這一天都頒完了。'}</p>
+            <p className="mt-2 text-sm text-slate-600">
+              {ordered.some((u) => !u.published) ? '其他項目的成績還沒公布。' : '這一天都頒完了。'}
+            </p>
           )}
         </section>
       </div>
@@ -208,19 +318,107 @@ export function CeremonyPage() {
             aria-pressed={d === day}
             className={cn(
               'min-h-10 rounded-xl border px-3 text-sm font-bold',
-              d === day ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
+              d === day
+                ? 'border-blue-600 bg-blue-600 text-white'
+                : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50',
             )}
           >
             {d}
           </button>
         ))}
-        <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} onClick={resetAll} className="ml-auto">
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={<RotateCcw className="size-3.5" />}
+          onClick={resetAll}
+          className="ml-auto"
+        >
           進度全部重來
         </Button>
       </div>
 
-      <section className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3" aria-label="這一天的頒獎安排" data-testid="ceremony-plan">
-        <h3 className="font-bold text-slate-900">這一天的頒獎安排</h3>
+      <section
+        className="space-y-2 rounded-2xl border border-emerald-200 bg-emerald-50/50 p-3"
+        aria-label="已頒・頒獎中"
+        data-testid="ceremony-zone-done"
+      >
+        <h3 className="font-bold text-emerald-900">
+          ① 已頒・頒獎中{' '}
+          <span className="text-sm font-semibold text-emerald-700">（{finished.length} 項）</span>
+        </h3>
+        {finished.length ? (
+          <ul className="space-y-1.5">
+            {finished.map((u) => (
+              <li key={u.unitId}>
+                <UnitLine
+                  unit={u}
+                  progress={progress}
+                  editable={canOrder}
+                  canRun={canRun}
+                  canCheckin={canCheckin}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-sm text-emerald-800/80">還沒有頒完的項目。</p>
+        )}
+      </section>
+
+      <section
+        className="space-y-2 rounded-2xl border-2 border-amber-300 bg-amber-50 p-3"
+        aria-label="待頒"
+        data-testid="ceremony-zone-ready"
+      >
+        <h3 className="font-bold text-amber-900">
+          ② 待頒{' '}
+          <span className="text-sm font-semibold text-amber-800">
+            （{queue.length} 項；第一項就是主持人的「下一項」，可以拖曳換順序）
+          </span>
+        </h3>
+        {queue.length === 0 ? (
+          <p className="text-sm text-amber-900/80">
+            檢錄組在下面「還沒頒」點名，人到齊後按「確定」，那一項就會排到這裡。
+          </p>
+        ) : canCheckin ? (
+          <SortableList
+            items={queue}
+            idPrefix="award-queue"
+            onReorder={reorderQueue}
+            itemLabel={(u) => u.label}
+            renderItem={(u) => (
+              <UnitLine
+                unit={u}
+                progress={progress}
+                editable={canOrder}
+                canRun={canRun}
+                canCheckin={canCheckin}
+              />
+            )}
+          />
+        ) : (
+          <ol className="space-y-1.5">
+            {queue.map((u) => (
+              <li key={u.unitId}>
+                <UnitLine
+                  unit={u}
+                  progress={progress}
+                  editable={canOrder}
+                  canRun={canRun}
+                  canCheckin={canCheckin}
+                />
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section
+        className="space-y-2 rounded-2xl border border-slate-200 bg-white p-3"
+        aria-label="還沒頒"
+        data-testid="ceremony-plan"
+      >
+        <h3 className="font-bold text-slate-900">③ 還沒頒</h3>
         {canOrder ? (
           <SortableList
             items={plan}
@@ -229,9 +427,20 @@ export function CeremonyPage() {
             itemLabel={(x) => (x.kind === 'batch' ? batchOf(x.key).title : unitOf(x.unitId).label)}
             renderItem={(x) =>
               x.kind === 'batch' ? (
-                <BatchHead batch={batchOf(x.key)} progress={progress} presenter={presenters[x.key] ?? ''} onPresenter={(v) => setPresenter(x.key, v)} />
+                <BatchHead
+                  batch={batchOf(x.key)}
+                  progress={progress}
+                  presenter={presenters[x.key] ?? ''}
+                  onPresenter={(v) => setPresenter(x.key, v)}
+                />
               ) : (
-                <UnitLine unit={unitOf(x.unitId)} progress={progress} editable={canOrder} canRun={canRun} />
+                <UnitLine
+                  unit={unitOf(x.unitId)}
+                  progress={progress}
+                  editable={canOrder}
+                  canRun={canRun}
+                  canCheckin={canCheckin}
+                />
               )
             }
           />
@@ -239,7 +448,17 @@ export function CeremonyPage() {
           <ul className="space-y-1.5">
             {plan.map((x) => (
               <li key={x.kind === 'batch' ? `b-${x.key}` : x.unitId}>
-                {x.kind === 'batch' ? <BatchHead batch={batchOf(x.key)} progress={progress} presenter={presenters[x.key] ?? ''} /> : <UnitLine unit={unitOf(x.unitId)} progress={progress} editable={canOrder} canRun={canRun} />}
+                {x.kind === 'batch' ? (
+                  <BatchHead batch={batchOf(x.key)} progress={progress} presenter={presenters[x.key] ?? ''} />
+                ) : (
+                  <UnitLine
+                    unit={unitOf(x.unitId)}
+                    progress={progress}
+                    editable={canOrder}
+                    canRun={canRun}
+                    canCheckin={canCheckin}
+                  />
+                )}
               </li>
             ))}
           </ul>
@@ -248,7 +467,9 @@ export function CeremonyPage() {
       {current && <CurrentNoteBar unitId={current.unitId} label={current.label} />}
       {canOrder && (
         <p className="text-xs text-slate-500">
-          前一天就可以排好：拖曳左邊的把手或按上下箭頭，調整先頒哪一項，也可以拖到別的梯次；拖梯次標題 = 整個梯次（連同底下的項目）往前或往後。當天臨時要插隊（例如先頒第 8 項）就把它拖到前面；頒完按右邊的勾。點開一項看得獎名單，可以直接照著念。
+          前一天就可以在「還沒頒」排好：拖曳左邊的把手或按上下箭頭，調整先頒哪一項，也可以拖到別的梯次；拖梯次標題
+          =
+          整個梯次往前或往後。當天由檢錄組點名、按「確定」放進「待頒」，再拖曳決定主持人先頒哪一項。點開一項看得獎名單，可以直接照著念。
         </p>
       )}
     </div>
@@ -272,7 +493,10 @@ function NoteBox({ unitId, editable }: { unitId: string; editable: boolean }) {
     void saveSettings({ awardNotes: Object.keys(next).length ? next : undefined });
   };
   return (
-    <label className="mt-2 block rounded-xl border border-yellow-300 bg-yellow-50 px-2 py-1.5" data-testid="ceremony-note">
+    <label
+      className="mt-2 block rounded-xl border border-yellow-300 bg-yellow-50 px-2 py-1.5"
+      data-testid="ceremony-note"
+    >
       <span className="block text-xs font-bold text-yellow-800">備忘（念完要做的事）</span>
       {editable ? (
         <textarea
@@ -311,7 +535,17 @@ function CurrentNoteBar({ unitId, label }: { unitId: string; label: string }) {
 }
 
 /** 梯次標題列：名稱、時間、已頒幾項、頒獎人 */
-function BatchHead({ batch, progress, presenter, onPresenter }: { batch: Batch; progress: AwardProgress; presenter: string; onPresenter?: (v: string) => void }) {
+function BatchHead({
+  batch,
+  progress,
+  presenter,
+  onPresenter,
+}: {
+  batch: Batch;
+  progress: AwardProgress;
+  presenter: string;
+  onPresenter?: (v: string) => void;
+}) {
   const done = batch.units.filter((u) => statusOf(progress, u.unitId) === 'done').length;
   return (
     <div className="rounded-xl bg-slate-100 px-3 py-2" data-testid="ceremony-batch" data-batch={batch.key}>
@@ -343,7 +577,10 @@ function BatchHead({ batch, progress, presenter, onPresenter }: { batch: Batch; 
 }
 
 /** 點名：到了幾人、還缺誰（沒公布、沒有名次 = null） */
-function arrivalOf(unit: AwardUnit, progress: AwardProgress): { arrived: number; total: number; missing: AwardRow[] } | null {
+function arrivalOf(
+  unit: AwardUnit,
+  progress: AwardProgress,
+): { arrived: number; total: number; missing: AwardRow[] } | null {
   if (!unit.published || unit.rows.length === 0) return null;
   const set = new Set(arrivedOf(progress, unit.unitId));
   const missing = unit.rows.filter((r) => !set.has(rowKeyOf(r)));
@@ -359,7 +596,14 @@ function ArrivalChip({ unit, progress }: { unit: AwardUnit; progress: AwardProgr
   const all = a.arrived === a.total;
   return (
     <span
-      className={cn('shrink-0 rounded-full px-2 py-0.5 text-xs font-bold', all ? 'bg-emerald-600 text-white' : a.arrived ? 'bg-amber-100 text-amber-900' : 'bg-slate-100 text-slate-600')}
+      className={cn(
+        'shrink-0 rounded-full px-2 py-0.5 text-xs font-bold',
+        all
+          ? 'bg-emerald-600 text-white'
+          : a.arrived
+            ? 'bg-amber-100 text-amber-900'
+            : 'bg-slate-100 text-slate-600',
+      )}
       data-testid="ceremony-arrival"
       data-all={all || undefined}
     >
@@ -374,60 +618,130 @@ function MissingLine({ unit, progress }: { unit: AwardUnit; progress: AwardProgr
   if (!a) return null;
   if (a.missing.length === 0) {
     return (
-      <p className="mt-2 rounded-lg bg-emerald-100 px-2 py-1 text-sm font-bold text-emerald-900" data-testid="ceremony-missing">
+      <p
+        className="mt-2 rounded-lg bg-emerald-100 px-2 py-1 text-sm font-bold text-emerald-900"
+        data-testid="ceremony-missing"
+      >
         得獎者都到了
       </p>
     );
   }
   return (
-    <p className="mt-2 rounded-lg bg-rose-100 px-2 py-1 text-sm font-bold text-rose-900" data-testid="ceremony-missing">
-      還缺 {a.missing.length} 人：{a.missing.map((r) => `第${r.place}名 ${r.classCode}${r.name ? ` ${r.name}` : ''}`).join('、')}
+    <p
+      className="mt-2 rounded-lg bg-rose-100 px-2 py-1 text-sm font-bold text-rose-900"
+      data-testid="ceremony-missing"
+    >
+      還缺 {a.missing.length} 人：
+      {a.missing.map((r) => `第${r.place}名 ${r.classCode}${r.name ? ` ${r.name}` : ''}`).join('、')}
     </p>
   );
 }
 
 /** 清單裡的一項：狀態、點名（到了幾人）、頒完打勾；點開看得獎名單（點開只在這台，別台不會跟著開） */
-function UnitLine({ unit, progress, editable = false, canRun = false }: { unit: AwardUnit; progress: AwardProgress; editable?: boolean; canRun?: boolean }) {
+function UnitLine({
+  unit,
+  progress,
+  editable = false,
+  canRun = false,
+  canCheckin = false,
+}: {
+  unit: AwardUnit;
+  progress: AwardProgress;
+  editable?: boolean;
+  canRun?: boolean;
+  canCheckin?: boolean;
+}) {
   const note = useProject((s) => awardNotesOf(s.settings)[unit.unitId] ?? '');
   const status = statusOf(progress, unit.unitId);
   return (
-    <details className="group min-w-0 flex-1 rounded-xl border border-slate-200" data-testid="ceremony-unit" data-unit-id={unit.unitId} data-status={status || 'pending'}>
-      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 px-2 [&::-webkit-details-marker]:hidden">
-        <ChevronDown className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180" aria-hidden />
-        <span className={cn('min-w-0 flex-1 truncate font-semibold', status === 'done' ? 'text-slate-400 line-through' : 'text-slate-900')}>{unit.label}</span>
+    <details
+      className="group min-w-0 flex-1 rounded-xl border border-slate-200"
+      data-testid="ceremony-unit"
+      data-unit-id={unit.unitId}
+      data-status={status || 'pending'}
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-1 px-2 py-1 [&::-webkit-details-marker]:hidden">
+        <ChevronDown
+          className="size-4 shrink-0 text-slate-400 transition-transform group-open:rotate-180"
+          aria-hidden
+        />
+        <span
+          className={cn(
+            'min-w-[7rem] flex-1 truncate font-semibold',
+            status === 'done' ? 'text-slate-400 line-through' : 'text-slate-900',
+          )}
+        >
+          {unit.label}
+        </span>
         {note && (
-          <span className="hidden max-w-[35%] shrink truncate rounded-md bg-yellow-100 px-1.5 py-0.5 text-xs font-semibold text-yellow-900 sm:inline" title={note} data-testid="ceremony-note-chip">
+          <span
+            className="hidden max-w-[35%] shrink truncate rounded-md bg-yellow-100 px-1.5 py-0.5 text-xs font-semibold text-yellow-900 sm:inline"
+            title={note}
+            data-testid="ceremony-note-chip"
+          >
             備忘：{note}
           </span>
         )}
         <ArrivalChip unit={unit} progress={progress} />
         {!unit.published ? (
-          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">成績未公布</span>
+          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-bold text-slate-500">
+            成績未公布
+          </span>
         ) : (
           <span
             className={cn(
               'shrink-0 rounded-full px-2 py-0.5 text-xs font-bold',
-              status === 'calling' ? 'bg-violet-600 text-white' : status === 'done' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800',
+              status === 'calling'
+                ? 'bg-violet-600 text-white'
+                : status === 'done'
+                  ? 'bg-emerald-100 text-emerald-800'
+                  : status === 'ready'
+                    ? 'bg-amber-400 text-amber-950'
+                    : 'bg-slate-100 text-slate-600',
             )}
             data-testid="ceremony-unit-status"
           >
             {AWARD_STATUS_LABELS[status]}
           </span>
         )}
+        {unit.published && canCheckin && status === '' && (
+          <button
+            type="button"
+            onClick={(e) => {
+              // 在標題列裡：只放進待頒，不要展開／收起
+              e.preventDefault();
+              void run({ op: 'ready', unitId: unit.unitId, ready: true });
+            }}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1 rounded-xl border-2 border-amber-500 bg-amber-400 px-2.5 text-sm font-bold text-amber-950 hover:bg-amber-300"
+            data-testid="ceremony-ready"
+          >
+            <ClipboardCheck className="size-4" aria-hidden />
+            確定
+          </button>
+        )}
         {unit.published && canRun && (
           <button
             type="button"
             onClick={(e) => {
-              // 在標題列裡：只打勾，不要展開／收起
+              // 在標題列裡：只打勾，不要展開／收起；取消打勾要確認
               e.preventDefault();
-              void run({ op: 'status', unitId: unit.unitId, status: status === 'done' ? '' : 'done' });
+              if (status === 'done')
+                void runUndo(
+                  { op: 'status', unitId: unit.unitId, status: '' },
+                  '取消「已頒」',
+                  `「${unit.label}」會改回「還沒頒」。`,
+                  '改回還沒頒',
+                );
+              else void run({ op: 'status', unitId: unit.unitId, status: 'done' });
             }}
             aria-pressed={status === 'done'}
-            aria-label={status === 'done' ? `${unit.label} 改回待頒` : `${unit.label} 頒完了`}
-            title={status === 'done' ? '改回待頒' : '頒完打勾'}
+            aria-label={status === 'done' ? `${unit.label} 改回還沒頒` : `${unit.label} 頒完了`}
+            title={status === 'done' ? '改回還沒頒' : '頒完打勾'}
             className={cn(
               'flex size-10 shrink-0 items-center justify-center rounded-xl border-2',
-              status === 'done' ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-300 hover:border-emerald-500 hover:text-emerald-600',
+              status === 'done'
+                ? 'border-emerald-600 bg-emerald-600 text-white'
+                : 'border-slate-300 bg-white text-slate-300 hover:border-emerald-500 hover:text-emerald-600',
             )}
             data-testid="ceremony-done"
           >
@@ -443,15 +757,52 @@ function UnitLine({ unit, progress, editable = false, canRun = false }: { unit: 
             {canRun && (
               <div className="mt-2 flex flex-wrap gap-2">
                 {status !== 'calling' && (
-                  <Button size="sm" variant="secondary" icon={<Megaphone className="size-3.5" />} onClick={() => run({ op: 'call', unitId: unit.unitId })}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    icon={<Megaphone className="size-3.5" />}
+                    onClick={() => run({ op: 'call', unitId: unit.unitId })}
+                  >
                     從這項開始頒
                   </Button>
                 )}
                 {status === 'done' && (
-                  <Button size="sm" variant="ghost" icon={<RotateCcw className="size-3.5" />} onClick={() => run({ op: 'status', unitId: unit.unitId, status: '' })}>
-                    改回待頒
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={<RotateCcw className="size-3.5" />}
+                    onClick={() =>
+                      runUndo(
+                        { op: 'status', unitId: unit.unitId, status: '' },
+                        '取消「已頒」',
+                        `「${unit.label}」會改回「還沒頒」。`,
+                        '改回還沒頒',
+                      )
+                    }
+                  >
+                    改回還沒頒
                   </Button>
                 )}
+              </div>
+            )}
+            {canCheckin && status === 'ready' && (
+              <div className="mt-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon={<ArrowDownToLine className="size-3.5" />}
+                  onClick={() =>
+                    runUndo(
+                      { op: 'ready', unitId: unit.unitId, ready: false },
+                      '退回「還沒頒」',
+                      `「${unit.label}」會從待頒拿掉，回到「還沒頒」（例如人又不見了）。`,
+                      '退回還沒頒',
+                    )
+                  }
+                  data-testid="ceremony-unready"
+                >
+                  退回還沒頒
+                </Button>
               </div>
             )}
           </>
@@ -464,7 +815,17 @@ function UnitLine({ unit, progress, editable = false, canRun = false }: { unit: 
 }
 
 /** 得獎名單：名次、班級、姓名；每人一個點名按鈕（到了 = 綠色打勾） */
-function WinnerList({ unit, progress, big, medium }: { unit: AwardUnit; progress: AwardProgress; big?: boolean; medium?: boolean }) {
+function WinnerList({
+  unit,
+  progress,
+  big,
+  medium,
+}: {
+  unit: AwardUnit;
+  progress: AwardProgress;
+  big?: boolean;
+  medium?: boolean;
+}) {
   const arrived = new Set(arrivedOf(progress, unit.unitId));
   if (!unit.published) return <p className="mt-2 text-sm text-slate-500">成績還沒公布。</p>;
   if (unit.rows.length === 0) return <p className="mt-2 text-sm text-slate-500">沒有名次。</p>;
@@ -474,21 +835,60 @@ function WinnerList({ unit, progress, big, medium }: { unit: AwardUnit; progress
         const key = rowKeyOf(r);
         const here = arrived.has(key);
         return (
-          <li key={key} className={cn('flex items-center gap-2 rounded-lg px-2 py-1', here ? 'bg-emerald-50' : 'bg-white/80')} data-testid="ceremony-winner" data-arrived={here || undefined}>
-            <span className={cn('w-12 shrink-0 font-black tabular-nums', big ? 'text-lg' : 'text-sm')}>第{r.place}名</span>
-            <span className={cn('shrink-0 font-mono font-bold tabular-nums', big ? 'text-lg' : 'text-sm')}>{r.classCode}</span>
-            <span className={cn('min-w-0 flex-1 break-words', big ? 'text-xl font-black' : medium ? 'text-lg font-bold' : 'text-sm font-semibold')}>
-              {r.name ?? (r.members.length ? r.members.join('、') : '全班')}
-              {r.record && <span className="ml-1 rounded bg-rose-600 px-1 text-[11px] font-bold text-white">{RECORD_LABELS[r.record]}</span>}
+          <li
+            key={key}
+            className={cn(
+              'flex items-center gap-2 rounded-lg px-2 py-1',
+              here ? 'bg-emerald-50' : 'bg-white/80',
+            )}
+            data-testid="ceremony-winner"
+            data-arrived={here || undefined}
+          >
+            <span className={cn('w-12 shrink-0 font-black tabular-nums', big ? 'text-lg' : 'text-sm')}>
+              第{r.place}名
             </span>
+            <span className={cn('shrink-0 font-mono font-bold tabular-nums', big ? 'text-lg' : 'text-sm')}>
+              {r.classCode}
+            </span>
+            <span
+              className={cn(
+                'min-w-0 flex-1 break-words',
+                big ? 'text-xl font-black' : medium ? 'text-lg font-bold' : 'text-sm font-semibold',
+              )}
+            >
+              {r.name ?? (r.members.length ? r.members.join('、') : '全班')}
+              <MarkBadges record={r.record} near={r.near} close={r.close} />
+            </span>
+            {r.mark && (
+              <span
+                className={cn(
+                  'shrink-0 font-mono font-black tabular-nums text-slate-900',
+                  big ? 'text-xl' : 'text-sm',
+                )}
+                data-testid="ceremony-mark"
+              >
+                {r.mark}
+              </span>
+            )}
             <button
               type="button"
-              onClick={() => run({ op: 'arrived', unitId: unit.unitId, rowKey: key, arrived: !here })}
+              onClick={() =>
+                here
+                  ? runUndo(
+                      { op: 'arrived', unitId: unit.unitId, rowKey: key, arrived: false },
+                      '取消點名',
+                      `第${r.place}名 ${r.classCode}${r.name ? ` ${r.name}` : ''} 會改回「還沒到」。`,
+                      '取消點名',
+                    )
+                  : run({ op: 'arrived', unitId: unit.unitId, rowKey: key, arrived: true })
+              }
               aria-pressed={here}
               aria-label={`第${r.place}名 ${r.classCode} ${here ? '取消到了' : '到了'}`}
               className={cn(
                 'inline-flex min-h-10 shrink-0 items-center gap-1 rounded-lg border-2 px-2.5 text-sm font-bold',
-                here ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-slate-300 bg-white text-slate-600 hover:border-emerald-500',
+                here
+                  ? 'border-emerald-600 bg-emerald-600 text-white'
+                  : 'border-slate-300 bg-white text-slate-600 hover:border-emerald-500',
               )}
               data-testid="ceremony-arrived"
             >
@@ -498,7 +898,11 @@ function WinnerList({ unit, progress, big, medium }: { unit: AwardUnit; progress
           </li>
         );
       })}
+      {unit.recordLine && (
+        <li className="list-none overflow-hidden rounded-lg">
+          <RecordFooter line={unit.recordLine} />
+        </li>
+      )}
     </ol>
   );
 }
-

@@ -6,13 +6,14 @@ interface Row {
   unit_id: string;
   status: AwardStatus;
   arrived: string;
+  queue_pos: number | null;
   updated_at: number;
   updated_by: string | null;
 }
 
 export async function readAwardProgress(db: D1Database, projectId: string): Promise<AwardProgress> {
   const rows = await db
-    .prepare('SELECT unit_id, status, arrived, updated_at, updated_by FROM award_progress WHERE project_id = ?1')
+    .prepare('SELECT unit_id, status, arrived, queue_pos, updated_at, updated_by FROM award_progress WHERE project_id = ?1')
     .bind(projectId)
     .all<Row>();
   const out: AwardProgress = {};
@@ -24,7 +25,7 @@ export async function readAwardProgress(db: D1Database, projectId: string): Prom
     } catch {
       arrived = [];
     }
-    out[r.unit_id] = { status: r.status, arrived, updatedAt: r.updated_at, updatedBy: r.updated_by };
+    out[r.unit_id] = { status: r.status, arrived, queuePos: r.queue_pos, updatedAt: r.updated_at, updatedBy: r.updated_by };
   }
   return out;
 }
@@ -50,7 +51,7 @@ export async function applyAwardOp(db: D1Database, projectId: string, op: AwardO
         .bind(projectId, op.unitId, now, who),
       ensureRow(db, projectId, op.unitId, now, who),
       db
-        .prepare("UPDATE award_progress SET status = 'calling', updated_at = ?3, updated_by = ?4 WHERE project_id = ?1 AND unit_id = ?2")
+        .prepare("UPDATE award_progress SET status = 'calling', queue_pos = NULL, updated_at = ?3, updated_by = ?4 WHERE project_id = ?1 AND unit_id = ?2")
         .bind(projectId, op.unitId, now, who),
     ]);
     return;
@@ -59,9 +60,39 @@ export async function applyAwardOp(db: D1Database, projectId: string, op: AwardO
     await db.batch([
       ensureRow(db, projectId, op.unitId, now, who),
       db
-        .prepare('UPDATE award_progress SET status = ?3, updated_at = ?4, updated_by = ?5 WHERE project_id = ?1 AND unit_id = ?2')
+        .prepare('UPDATE award_progress SET status = ?3, queue_pos = NULL, updated_at = ?4, updated_by = ?5 WHERE project_id = ?1 AND unit_id = ?2')
         .bind(projectId, op.unitId, op.status, now, who),
     ]);
+    return;
+  }
+  if (op.op === 'ready') {
+    // 確定：還沒頒的才放進待頒，排在最後；退回：待頒的才改回還沒頒
+    await db.batch([
+      ensureRow(db, projectId, op.unitId, now, who),
+      op.ready
+        ? db
+            .prepare(
+              `UPDATE award_progress SET status = 'ready',
+                 queue_pos = (SELECT COALESCE(MAX(queue_pos), 0) + 1 FROM award_progress WHERE project_id = ?1 AND status = 'ready'),
+                 updated_at = ?3, updated_by = ?4
+               WHERE project_id = ?1 AND unit_id = ?2 AND status = ''`,
+            )
+            .bind(projectId, op.unitId, now, who)
+        : db
+            .prepare("UPDATE award_progress SET status = '', queue_pos = NULL, updated_at = ?3, updated_by = ?4 WHERE project_id = ?1 AND unit_id = ?2 AND status = 'ready'")
+            .bind(projectId, op.unitId, now, who),
+    ]);
+    return;
+  }
+  if (op.op === 'queue') {
+    // 待頒的新順序：只改待頒的（同時被開始頒的不會被改回來）
+    await db.batch(
+      op.unitIds.map((id, i) =>
+        db
+          .prepare("UPDATE award_progress SET queue_pos = ?3, updated_at = ?4, updated_by = ?5 WHERE project_id = ?1 AND unit_id = ?2 AND status = 'ready'")
+          .bind(projectId, id, i + 1, now, who),
+      ),
+    );
     return;
   }
   // 點名：加入（沒有才加）或拿掉

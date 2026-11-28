@@ -1290,6 +1290,24 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const prog = await (await api(`/api/projects/${P}/award-progress`, { headers: comp })).json();
     t.check('頒獎進度：讀回頒獎中、點名與誰改的', prog.units?.['6-60M-男-final']?.status === 'calling' &&
       prog.units['6-60M-男-final'].arrived.join() === 'k1' && prog.units['6-60M-男-final'].updatedBy === 'results', JSON.stringify(prog));
+    // 三區：點名確定 → 待頒（排在最後）；排順序；開始頒後離開待頒；退回只對待頒有用
+    t.check('頒獎進度：點名確定放進待頒', (await award(results, { op: 'ready', unitId: '5-60M-男-final', ready: true })).ok);
+    await award(results, { op: 'ready', unitId: '4-60M-男-final', ready: true });
+    t.check('頒獎進度：沒帶密碼不能排待頒 → 401', (await award({ 'Content-Type': 'application/json' }, { op: 'queue', unitIds: ['4-60M-男-final'] })).status === 401);
+    t.check('頒獎進度：競賽組（預設負責頒獎點名）可以放進待頒', (await award(comp, { op: 'ready', unitId: '3-60M-男-final', ready: false })).ok);
+    const q1 = (await (await api(`/api/projects/${P}/award-progress`, { headers: comp })).json()).units;
+    t.check('頒獎進度：待頒依確定的先後排', q1['5-60M-男-final']?.status === 'ready' && q1['5-60M-男-final'].queuePos === 1 && q1['4-60M-男-final']?.queuePos === 2, JSON.stringify(q1));
+    await award(results, { op: 'queue', unitIds: ['4-60M-男-final', '5-60M-男-final'] });
+    await award(announce, { op: 'call', unitId: '4-60M-男-final' });
+    await award(results, { op: 'ready', unitId: '6-60M-男-final', ready: true });
+    const q2 = (await (await api(`/api/projects/${P}/award-progress`, { headers: comp })).json()).units;
+    t.check('頒獎進度：排順序、開始頒後離開待頒；已頒的不能再放進待頒',
+      q2['4-60M-男-final']?.status === 'calling' && q2['4-60M-男-final'].queuePos === null && q2['5-60M-男-final']?.queuePos === 2
+      && q2['6-60M-男-final']?.status === 'done', JSON.stringify(q2));
+    await award(results, { op: 'ready', unitId: '5-60M-男-final', ready: false });
+    await award(results, { op: 'ready', unitId: '4-60M-男-final', ready: false });
+    const q3 = (await (await api(`/api/projects/${P}/award-progress`, { headers: comp })).json()).units;
+    t.check('頒獎進度：退回還沒頒（頒獎中的不受影響）', q3['5-60M-男-final']?.status === '' && q3['5-60M-男-final'].queuePos === null && q3['4-60M-男-final']?.status === 'calling', JSON.stringify(q3));
     t.check('頒獎進度：公告組可以改頒獎順序', (await patch(announce, { awardOrder: { other: ['6-60M-男-final'] } })).ok);
     t.check('頒獎進度：公告組可以填頒獎人、換梯次', (await patch(announce, { awardPresenters: { other: '校長' }, awardSlots: { '6-60M-男-final': 'other' } })).ok);
     t.check('大會紀錄：成績組可以改', (await patch(results, { meetRecords: { '6-60M-男': { mark: '8.2' } } })).ok);

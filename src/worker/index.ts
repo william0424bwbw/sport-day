@@ -403,8 +403,9 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
     const parsed = await parseJsonBody(request, awardOpSchema, BODY_LIMITS.small);
     if (parsed instanceof Response) return parsed;
-    // 點名（到了）：頒獎點名的組別也可以；開始頒、頒完、重來：司儀（頒獎・司令台）、成績公布的組別
-    const allowed: StaffJobId[] = parsed.data.op === 'arrived' ? ['ceremony', 'awards', 'awardCall'] : ['ceremony', 'awards'];
+    // 點名（到了）、點名確定放進待頒、排待頒順序：頒獎點名（檢錄）的組別也可以；開始頒、頒完、重來：司儀（頒獎・司令台）、成績公布的組別
+    const checkin = parsed.data.op === 'arrived' || parsed.data.op === 'ready' || parsed.data.op === 'queue';
+    const allowed: StaffJobId[] = checkin ? ['ceremony', 'awards', 'awardCall'] : ['ceremony', 'awards'];
     if (!(await hasAnyJob(request, env, id, allowed))) return json({ error: 'unauthorized' }, 401);
     const who = isAdmin(request, env) ? ADMIN_ACTOR : ((await staffGroupOf(request, env, id)) ?? 'unknown');
     await applyAwardOp(env.DB, id, parsed.data, who, Date.now());

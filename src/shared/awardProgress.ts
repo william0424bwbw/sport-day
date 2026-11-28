@@ -3,14 +3,18 @@
 //   進度：每個決賽單位一列（D1 award_progress）：待頒（''）、頒獎中（calling，全場最多一項）、已頒（done），以及點名到了的選手（列的 key）。
 //   點名（頒獎點名的組別）和司儀（頒獎・司令台的組別）用同一頁：點名的人按「到了」，司儀在清單上就看得到「都到了／還缺幾人」。
 //   唱名（司令台）、叫人、檢錄清點看同一份順序與進度；一次一個動作（PUT /api/projects/:id/award-progress），即時推送 kind = awards。
+//   三區（2026-11-29 使用者要求）：還沒頒（''）→ 檢錄組點名後按「確定」→ 待頒（ready，有排隊順序 queuePos，檢錄組可以拖曳）
+//   → 主持人從待頒的第一項開始頒（calling）→ 已頒（done）。待頒的第一項 = 主持人畫面的「下一項」。
 import { z } from 'zod';
 
-export type AwardStatus = '' | 'calling' | 'done';
+export type AwardStatus = '' | 'ready' | 'calling' | 'done';
 
 export interface AwardProgressUnit {
   status: AwardStatus;
   /** 點名到了的選手（成績列的 key） */
   arrived: string[];
+  /** 待頒的排隊順序（小的先；不是待頒 = null） */
+  queuePos?: number | null;
   updatedAt: number;
   /** 誰改的：admin 或組別 id */
   updatedBy: string | null;
@@ -29,6 +33,10 @@ export const awardOpSchema = z.discriminatedUnion('op', [
   z.object({ op: z.literal('status'), unitId, status: z.enum(['', 'done']) }),
   /** 點名：到了／取消 */
   z.object({ op: z.literal('arrived'), unitId, rowKey, arrived: z.boolean() }),
+  /** 檢錄組：點名確定 → 放進待頒（排在最後）；ready = false 退回還沒頒 */
+  z.object({ op: z.literal('ready'), unitId, ready: z.boolean() }),
+  /** 檢錄組：待頒的新順序（只排待頒的項目） */
+  z.object({ op: z.literal('queue'), unitIds: z.array(unitId).min(1).max(300) }),
   /** 全部重來（演練完清掉） */
   z.object({ op: z.literal('reset') }),
 ]);
@@ -76,17 +84,28 @@ export function callingUnit(p: AwardProgress): string | null {
   return Object.entries(p).find(([, u]) => u.status === 'calling')?.[0] ?? null;
 }
 
+/** 待頒的項目，照排隊順序 */
+export function readyQueue(p: AwardProgress): string[] {
+  return Object.entries(p)
+    .filter(([, u]) => u.status === 'ready')
+    .sort(([a, x], [b, y]) => (x.queuePos ?? 0) - (y.queuePos ?? 0) || x.updatedAt - y.updatedAt || a.localeCompare(b))
+    .map(([id]) => id);
+}
+
 /**
- * 下一項：順序裡，在「頒獎中」之後（沒有頒獎中 = 從頭）第一個還沒頒、可以頒（成績已公布）的；都頒完 = null
+ * 下一項：待頒有項目 = 待頒的第一項（檢錄組排的）；
+ * 沒有待頒 = 順序裡，在「頒獎中」之後（沒有頒獎中 = 從頭）第一個還沒頒、可以頒（成績已公布）的；都頒完 = null
  */
 export function nextUnit(ordered: readonly { unitId: string; published: boolean }[], p: AwardProgress): string | null {
+  const queued = readyQueue(p).find((id) => ordered.some((u) => u.unitId === id));
+  if (queued) return queued;
   const cur = callingUnit(p);
   const start = cur ? ordered.findIndex((u) => u.unitId === cur) + 1 : 0;
   const pending = (u: { unitId: string; published: boolean }) => u.published && statusOf(p, u.unitId) === '' && u.unitId !== cur;
   return ordered.slice(start).find(pending)?.unitId ?? ordered.slice(0, Math.max(0, start)).find(pending)?.unitId ?? null;
 }
 
-export const AWARD_STATUS_LABELS: Record<AwardStatus, string> = { '': '待頒', calling: '頒獎中', done: '已頒' };
+export const AWARD_STATUS_LABELS: Record<AwardStatus, string> = { '': '還沒頒', ready: '待頒', calling: '頒獎中', done: '已頒' };
 
 // ---- 前一天排好整天的頒獎（P11，2026-11-24 使用者要求：一天的梯次放在同一個清單，可以拖到別的梯次） ----
 

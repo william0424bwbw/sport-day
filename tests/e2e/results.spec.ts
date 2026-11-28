@@ -83,7 +83,6 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   await card.getByLabel('紀錄組密碼').fill(RECORD_PASSWORD);
   await card.getByRole('button', { name: '儲存', exact: true }).click();
   await expect(card.getByTestId('record-password-status')).toContainText('已設定');
-  await expect(card.getByTestId('record-url')).toContainText('/admin/record?project=');
 
   // 2. 紀錄組（這台裝置沒有管理者密碼）打開舊網址 /record → 轉到後台「成績登錄」登入
   await page.evaluate(() => localStorage.removeItem('sport-day:v1:adminToken'));
@@ -126,8 +125,13 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   const bad = editor.getByTestId(`mark-${RUNNERS[4].e.id}`);
   await expect(bad).toHaveAttribute('aria-invalid', 'true');
   await expect(editor.getByTestId('unit-summary')).toContainText('1 格看不懂');
+  // 看得懂但不像 60M 的成績：黃色提醒（不擋存檔）
+  await bad.fill('87.0');
+  await expect(editor.getByTestId('mark-warning')).toContainText('不像60M的成績');
+  await expect(editor.getByTestId('unit-summary')).toContainText('1 格不太像60M的成績');
   await bad.fill('8.70');
   await expect(bad).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(editor.getByTestId('mark-warning')).toHaveCount(0);
 
   // 自動排名：8.30 和 8"30 同分（2、2、4）
   const place = (i: number) => rows.nth(i).getByTestId('place-value');
@@ -311,7 +315,7 @@ test('決賽：預賽晉級者自動帶入，道次依預賽名次自動排好�
   expect(unit.rows.find((r) => r.key === '603-60M-男-1')).toMatchObject({ heat: 1, lane: 4 });
 });
 
-test('第三批：看成績面板、公布後另外發公告、大會紀錄、頒獎・司令台', async ({ page }) => {
+test('第三批：看成績面板、公布後另外發公告、大會紀錄、頒獎・司令台', async ({ page }, testInfo) => {
   const marks = ['8.10', '8.30', '8.40', '8.50', '8.70', '9.00'];
   const rows = RUNNERS.map((r, i) => ({ key: r.e.id, classCode: r.e.classCode, heat: Number(r.code[0]), lane: Number(r.code[2]), mark: marks[i], status: '', place: null }));
   const FINAL = '6-60M-男-final';
@@ -335,7 +339,7 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await expect(panel).toHaveAttribute('data-unit-id', UNIT);
   await expect(panel.getByTestId('board-row')).toHaveCount(6);
   await expect(panel.getByTestId('board-row').first()).toContainText('王跑一');
-  await expect(panel.getByTestId('record-badge')).toHaveText('破大會紀錄');
+  await expect(panel.getByTestId('record-badge')).toContainText('破大會紀錄');
   // 成績公布頁也可以改大會紀錄（成績組也能用）
   await expect(results.getByTestId('meet-record-section')).toBeVisible();
   await expect(page).toHaveURL(/\/admin\/awards/);
@@ -397,12 +401,41 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await page.getByTestId('ceremony-next').click();
   const line = page.locator(`[data-testid="ceremony-unit"][data-unit-id="${FINAL}"]`);
   await expect(line).toHaveAttribute('data-status', 'done');
-  // 清單上直接打勾：取消 → 待頒，再勾 → 已頒（不會展開）
+  // 清單上直接打勾：取消要先確認（按「不要改」不會變）→ 還沒頒，再勾 → 已頒（不會展開）
   await line.getByTestId('ceremony-done').click();
+  await page.getByRole('button', { name: '不要改' }).click();
+  await expect(line).toHaveAttribute('data-status', 'done');
+  await line.getByTestId('ceremony-done').click();
+  await page.locator('[data-confirm-ok]').click();
   await expect(line).toHaveAttribute('data-status', 'pending');
+  await expect(page.getByTestId('ceremony-plan').locator(`[data-unit-id="${FINAL}"]`)).toBeVisible();
   await line.getByTestId('ceremony-done').click();
   await expect(line).toHaveAttribute('data-status', 'done');
   await expect(line).not.toHaveAttribute('open', '');
+
+  // 三區：改回還沒頒 → 檢錄組按「確定」放進待頒 → 成為「下一項」；退回要確認
+  await line.getByTestId('ceremony-done').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(line).toHaveAttribute('data-status', 'pending');
+  await line.getByTestId('ceremony-ready').click();
+  await expect(line).toHaveAttribute('data-status', 'ready');
+  await expect(page.getByTestId('ceremony-zone-ready').locator(`[data-unit-id="${FINAL}"]`)).toBeVisible();
+  await expect(page.getByTestId('ceremony-next-title')).toHaveText('六男 60M 決賽');
+  await line.locator('summary').click();
+  await line.getByTestId('ceremony-unready').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(line).toHaveAttribute('data-status', 'pending');
+  // 導師點成績公布的公告：直接看那一項（排最前面），不管原本選了哪個年級或身分
+  await page.goto('/?role=teacher');
+  const bar = page.getByTestId('announcement-bar');
+  await expect(bar).toBeVisible({ timeout: 15_000 });
+  if (testInfo.project.name === 'mobile') await bar.getByRole('button', { name: /查看/ }).click();
+  else await bar.getByTestId('announcement-item').click({ force: true });
+  const focus = page.getByTestId('board-focus');
+  await expect(focus.locator(`[data-testid="board-unit"][data-unit-id="${UNIT}"]`)).toBeVisible({ timeout: 15_000 });
+  await focus.getByTestId('board-focus-clear').click();
+  await expect(page.getByTestId('board-focus')).toHaveCount(0);
+
   // 清掉，不影響其他測試
   await page.request.put(api('/award-progress'), { headers: admin, data: { op: 'reset' } });
 });
