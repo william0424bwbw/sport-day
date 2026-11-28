@@ -24,6 +24,7 @@ import { LiveControls } from './LiveControls';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
 import { useCheckIn } from '../../hooks/useCheckIn';
+import { EventResultsLink } from '../../features/resultBoard/EventResultsLink';
 
 export interface EventDetailProps {
   eventId: string;
@@ -118,6 +119,8 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
           </h2>
         </div>
       )}
+
+      <EventResultsLink eventId={ev.id} onDone={onClose} />
 
       {canEdit && (
         <div className="flex flex-wrap gap-2">

@@ -436,6 +436,13 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await focus.getByTestId('board-focus-clear').click();
   await expect(page.getByTestId('board-focus')).toHaveCount(0);
 
+  // 從賽程點：細節裡有「看成績」，點了一樣直接看那一項
+  const grade = page.getByTestId('grade-schedule');
+  await grade.getByTestId('grade-modes').getByRole('radio', { name: '賽程', exact: true }).click();
+  await grade.getByTestId('grade-row').filter({ hasText: '六年級 60M 決賽' }).first().click();
+  await page.getByTestId('event-results-link').filter({ hasText: '六男 60M 決賽' }).click();
+  await expect(page.getByTestId('board-focus').locator(`[data-testid="board-unit"][data-unit-id="${FINAL}"]`)).toBeVisible({ timeout: 15_000 });
+
   // 清掉，不影響其他測試
   await page.request.put(api('/award-progress'), { headers: admin, data: { op: 'reset' } });
 });
