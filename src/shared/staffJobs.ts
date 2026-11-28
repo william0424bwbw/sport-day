@@ -149,7 +149,7 @@ export const JOB_SETTINGS: Readonly<Record<StaffJobId, readonly string[]>> = {
   record: ['finalLaneRule'],
   // 成績公布組按「發公告」（P9）會改公告
   // 大會紀錄也可以改（P10，2026-11-24 使用者決定）
-  awards: ['awardSlots', 'resultsPublicPlaces', 'finalLaneRule', 'announcements', 'meetRecords'],
+  awards: ['awardSlots', 'resultsPublicPlaces', 'finalLaneRule', 'announcements', 'meetRecords', 'recordNear'],
   // 頒獎順序、換梯次、頒獎人（P11）
   ceremony: ['awardOrder', 'awardSlots', 'awardPresenters', 'awardBatchOrder', 'awardNotes', 'awardScripts'],
   awardCall: [],

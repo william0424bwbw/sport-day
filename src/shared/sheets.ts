@@ -26,7 +26,18 @@ import {
   ruleFor,
   type UnitDef,
 } from './results';
-import { meetRecordKey, meetRecordLine, RECORD_LABELS, recordResults, type MeetRecords, type RecordResult } from './meetRecords';
+import {
+  closeRaceKeys,
+  meetRecordKey,
+  meetRecordLine,
+  nearRecord,
+  RECORD_LABELS,
+  recordResults,
+  type MeetRecords,
+  type NearLevel,
+  type RecordNearConfig,
+  type RecordResult,
+} from './meetRecords';
 import { STATUS_LABELS, type ResultGender, type ResultRow, type ResultUnit, type Round } from './resultTypes';
 import { compareEntries, RELAY_ITEM, type RosterEntry } from './roster';
 import { checkInStart } from './schedule';
@@ -59,6 +70,8 @@ export interface SheetInput {
   lanes?: number;
   /** 大會紀錄（settings.meetRecords，見 meetRecordsOf；P10）：記錄表最下面印一行、頒獎名單標破紀錄 */
   meetRecords?: MeetRecords;
+  /** 接近大會紀錄的標準（settings.recordNear，見 recordNearOf）；沒有 = 預設 1%、3% */
+  recordNear?: RecordNearConfig;
 }
 
 /** Excel（.csv）用的平面表格 */
@@ -792,6 +805,10 @@ export interface AwardRow {
   points: number;
   /** 破大會紀錄、平大會紀錄（P10） */
   record?: RecordResult;
+  /** 逼近、接近大會紀錄（11/29） */
+  near?: NearLevel;
+  /** 激戰：和前後名次差距很小（11/29） */
+  close?: boolean;
 }
 
 export interface AwardUnit {
@@ -799,6 +816,8 @@ export interface AwardUnit {
   label: string;
   published: boolean;
   rows: AwardRow[];
+  /** 「大會紀錄：9.8 秒（保持人）」；沒有紀錄 = null */
+  recordLine?: string | null;
 }
 
 export interface AwardBatch {
@@ -888,18 +907,32 @@ export function awardBatches(input: SheetInput, opts: { grade?: number | null } 
     const unit = input.units[def.id];
     const published = unit?.status === 'published';
     const people = peopleOf(def, input.entries);
-    const records = published ? recordResults(def.item, unit.rows, input.meetRecords?.[meetRecordKey(def)]) : {};
+    const meetRecord = input.meetRecords?.[meetRecordKey(def)];
+    const records = published ? recordResults(def.item, unit.rows, meetRecord) : {};
+    const list = published ? awards(def, unit, input.rules, awardPlacesOfUnit(def, unit, input.rules, input.awardPlaces)) : [];
+    const close = closeRaceKeys(def.item, list.map((a) => ({ key: a.rowKey, mark: a.mark, place: a.place })));
     return {
       unitId: def.id,
       label: def.label,
       published,
-      rows: published
-        ? awards(def, unit, input.rules, awardPlacesOfUnit(def, unit, input.rules, input.awardPlaces)).map((a) => {
-            const p = people({ key: a.rowKey, classCode: a.classCode });
-            const record = records[a.rowKey];
-            return { key: a.rowKey, place: a.place, classCode: a.classCode, name: p.name, members: p.members, mark: a.mark, points: a.points, ...(record ? { record } : {}) };
-          })
-        : [],
+      recordLine: meetRecordLine(def.item, meetRecord),
+      rows: list.map((a) => {
+        const p = people({ key: a.rowKey, classCode: a.classCode });
+        const record = records[a.rowKey];
+        const near = record ? null : nearRecord(def.item, a.mark, meetRecord, input.recordNear);
+        return {
+          key: a.rowKey,
+          place: a.place,
+          classCode: a.classCode,
+          name: p.name,
+          members: p.members,
+          mark: a.mark,
+          points: a.points,
+          ...(record ? { record } : {}),
+          ...(near ? { near } : {}),
+          ...(close.has(a.rowKey) ? { close: true } : {}),
+        };
+      }),
     };
   };
 

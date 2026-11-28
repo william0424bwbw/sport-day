@@ -9,6 +9,10 @@ import {
   meetRecordKey,
   meetRecordMarkError,
   meetRecordsOf,
+  CLOSE_RACE,
+  DEFAULT_RECORD_NEAR,
+  recordNearOf,
+  recordNearSchema,
   type MeetRecords,
 } from '@shared/meetRecords';
 import { displayMark, itemKind } from '@shared/results';
@@ -70,6 +74,7 @@ export function MeetRecordSettings() {
       <p className="text-sm text-slate-600">
         每個項目一筆。登錄成績時比紀錄好就標「破大會紀錄」、一樣標「平大會紀錄」，成績公告、頒獎名單也會標出來；成績記錄表最下面印「大會紀錄：○○」。沒有紀錄的項目空白就好。
       </p>
+      <RecordNearSettings />
       {items.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-4 text-center text-sm text-slate-500">還沒有比賽項目：先到「選手名單」匯入名單。</p>
       ) : (
@@ -122,6 +127,49 @@ export function MeetRecordSettings() {
           </ul>
         </>
       )}
+    </div>
+  );
+}
+
+/** 接近紀錄的標準：逼近（差幾 % 以內）、接近（差幾 % 以內）；激戰的標準固定 */
+function RecordNearSettings() {
+  const settings = useProject((s) => s.settings);
+  const cur = recordNearOf(settings);
+  const save = (patch: Partial<typeof cur>) => {
+    const next = { ...cur, ...patch };
+    const ok = recordNearSchema.safeParse(next);
+    if (!ok.success) return toast(ok.error.issues[0]?.message ?? '數字不對（0.1～30）', 'error');
+    const same = next.tight === DEFAULT_RECORD_NEAR.tight && next.near === DEFAULT_RECORD_NEAR.near;
+    void saveSettings({ recordNear: same ? undefined : next });
+  };
+  const field = (key: 'tight' | 'near', label: string) => (
+    <label className="flex items-center gap-1.5 text-sm">
+      <span className="font-semibold text-slate-700">{label}：差</span>
+      <input
+        key={cur[key]}
+        type="text"
+        inputMode="decimal"
+        defaultValue={String(cur[key])}
+        onBlur={(e) => {
+          const v = Number(e.target.value);
+          if (v !== cur[key]) save({ [key]: v });
+        }}
+        className="h-9 w-16 rounded-lg border border-slate-300 bg-white px-2 text-center text-base sm:text-sm"
+        data-testid={`record-near-${key}`}
+      />
+      <span className="text-slate-600">% 以內</span>
+    </label>
+  );
+  return (
+    <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3" data-testid="record-near-settings">
+      <p className="text-sm font-bold text-amber-900">接近紀錄的標示（成績公告、頒獎・司令台自動標出來）</p>
+      <div className="flex flex-wrap gap-x-4 gap-y-2">
+        {field('tight', '⭐ 逼近紀錄')}
+        {field('near', '✨ 接近紀錄')}
+      </div>
+      <p className="text-xs text-amber-900/80">
+        例：60M 紀錄 8.50 秒，差 1% 以內 = 8.58 秒以內；跳遠紀錄 4.00 公尺，差 3% 以內 = 3.88 公尺以上。⚡ 激戰：相鄰名次差 {CLOSE_RACE.track} 秒（田賽 {CLOSE_RACE.field * 100} 公分）以內。
+      </p>
     </div>
   );
 }

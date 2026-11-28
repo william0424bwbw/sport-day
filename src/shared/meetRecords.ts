@@ -86,3 +86,63 @@ export function meetRecordLine(item: string, record: MeetRecord | null | undefin
 }
 
 export const RECORD_LABELS: Record<RecordResult, string> = { break: '破大會紀錄', equal: '平大會紀錄' };
+
+// ---- 接近紀錄、激戰（2026-11-29 使用者要求：主持人炒熱氣氛用；系統自動判斷） ----
+
+/** 逼近（差 tight% 以內）、接近（差 near% 以內）；比紀錄差，但很近 */
+export type NearLevel = 'tight' | 'near';
+
+/** 接近紀錄的標準（百分比；settings.recordNear，可以在大會紀錄設定改） */
+export interface RecordNearConfig {
+  tight: number;
+  near: number;
+}
+
+export const DEFAULT_RECORD_NEAR: RecordNearConfig = { tight: 1, near: 3 };
+
+export const recordNearSchema = z
+  .object({ tight: z.number().min(0.1).max(20), near: z.number().min(0.1).max(30) })
+  .refine((v) => v.tight <= v.near, { message: '「逼近」要比「接近」小' });
+
+export function recordNearOf(settings: ProjectSettings | undefined): RecordNearConfig {
+  const parsed = recordNearSchema.safeParse(settings?.recordNear);
+  return parsed.success ? parsed.data : DEFAULT_RECORD_NEAR;
+}
+
+/** 激戰：相鄰名次的差距在這以內（徑賽：秒；田賽：公尺） */
+export const CLOSE_RACE = { track: 0.1, field: 0.05 } as const;
+
+/** 比紀錄差、但在 tight%／near% 以內；破、平紀錄或看不懂 = null */
+export function nearRecord(item: string, mark: string, record: MeetRecord | null | undefined, cfg: RecordNearConfig = DEFAULT_RECORD_NEAR): NearLevel | null {
+  if (!record) return null;
+  const v = parseMark(item, mark);
+  const r = parseMark(item, record.mark);
+  if (typeof v !== 'number' || typeof r !== 'number' || r <= 0) return null;
+  const gap = itemKind(item) === 'track' ? (v - r) / r : (r - v) / r;
+  if (gap <= 0) return null;
+  // 浮點數誤差：8.585 對 8.5 剛好 1% 也算
+  const pct = Math.round(gap * 100 * 1e6) / 1e6;
+  if (pct <= cfg.tight) return 'tight';
+  if (pct <= cfg.near) return 'near';
+  return null;
+}
+
+/** 激戰：有名次、有成績的列依名次排，和前一名或後一名差距很小的（同分也算） */
+export function closeRaceKeys(item: string, rows: readonly { key: string; mark: string; place: number | null }[]): Set<string> {
+  const limit = CLOSE_RACE[itemKind(item)];
+  const list = rows
+    .map((r) => ({ key: r.key, place: r.place, v: parseMark(item, r.mark) }))
+    .filter((r): r is { key: string; place: number; v: number } => r.place !== null && typeof r.v === 'number')
+    .sort((a, b) => a.place - b.place);
+  const out = new Set<string>();
+  for (let i = 1; i < list.length; i++) {
+    if (Math.abs(list[i].v - list[i - 1].v) <= limit + 1e-9) {
+      out.add(list[i].key);
+      out.add(list[i - 1].key);
+    }
+  }
+  return out;
+}
+
+export const NEAR_LABELS: Record<NearLevel, string> = { tight: '逼近紀錄', near: '接近紀錄' };
+export const CLOSE_LABEL = '激戰';

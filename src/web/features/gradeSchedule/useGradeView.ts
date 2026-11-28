@@ -24,6 +24,9 @@ interface GradeViewState {
   setRange(range: string): void;
   setMode(mode: GradeMode): void;
   setDesktopView(view: DesktopView): void;
+  /** 從公告點進來的成績單位：排在最前面、捲到那裡（不存；看完按「看全部」清掉） */
+  focusUnitId: string | null;
+  setFocusUnit(id: string | null): void;
 }
 
 const urlMode = (): GradeMode | null => {
@@ -59,6 +62,8 @@ export const useGradeView = create<GradeViewState>((set) => ({
     writeString(KEYS.gradeRange, range);
     set({ range });
   },
+  focusUnitId: null,
+  setFocusUnit: (focusUnitId) => set({ focusUnitId }),
   setMode: (mode) => {
     writeString(KEYS.gradeMode, mode);
     set({ mode });

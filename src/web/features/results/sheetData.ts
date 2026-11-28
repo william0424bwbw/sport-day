@@ -2,7 +2,7 @@
 import { useEffect, useMemo } from 'react';
 import { awardPlacesOf, awardSlotsOf, bigRelayOf, fieldRuleTextsOf, meetNameOf, scoringRulesOf } from '@shared/competition';
 import { lanesOf } from '@shared/draw';
-import { meetRecordsOf } from '@shared/meetRecords';
+import { meetRecordsOf, recordNearOf } from '@shared/meetRecords';
 import type { SheetInput } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
@@ -38,6 +38,7 @@ export function useSheetInput(): SheetInput {
       fieldRuleTexts: fieldRuleTextsOf(settings),
       lanes: lanesOf(settings),
       meetRecords: meetRecordsOf(settings),
+      recordNear: recordNearOf(settings),
     }),
     [defs, units, entries, drawCodes, classesByGrade, events, days, venues, settings],
   );

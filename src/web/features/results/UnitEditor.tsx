@@ -35,7 +35,8 @@ import {
   type UnitDef,
 } from '@shared/results';
 import { DEFAULT_QUALIFY_N, STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
-import { formatDrawCode, lanesOf, parseDrawCode } from '@shared/draw';
+import { BIG_RELAY, formatDrawCode, lanesOf, parseDrawCode } from '@shared/draw';
+import { markWarning } from '@shared/markCheck';
 import { drawFinalLanes, finalDrawBlocked, finalLaneIssues } from '@shared/finalDraw';
 import { finalLaneRuleOf, laneOrderText, rankFinalLanes, rankLanesBlocked, type FinalLaneMode } from '@shared/laneRule';
 import { ApiError, ResultConflictError, type Auth } from '../../services/api';
@@ -161,11 +162,13 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   const cutoffTie = useMemo(() => new Set(q?.tieAtCutoff ?? []), [q]);
   const shown = byRank ? sortByRank(rows, ranks) : rows;
   const invalid = rows.filter((r) => parseMark(def.item, r.mark) === 'invalid').length;
+  // 看得懂、但不像這個項目的成績（例：大隊接力打 4.20）：只提醒，不擋存檔
+  const odd = rows.filter((r) => markWarning(def.item, r.mark)).length;
   const ties = rows.filter((r) => ranks[r.key]?.tie).length;
   const filled = rows.filter(rowFilled).length;
   const people = useRowPeople(def);
   const team = isTeamItem(def.item);
-  const hint = itemKind(def.item) === 'track' ? '例 8.53 或 1:05.3' : '例 3.45（公尺）';
+  const hint = def.item === BIG_RELAY ? '例 4:20.35（分:秒）' : itemKind(def.item) === 'track' ? '例 8.53 或 1:05.3' : '例 3.45（公尺）';
 
   // 還沒儲存就關掉頁面：瀏覽器先問
   useEffect(() => {
@@ -238,6 +241,15 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
         title: '有成績看不懂',
         message: `有 ${invalid} 格成績看不懂（${hint}），不會排名。如果紙本就是這樣寫，可以先儲存，之後再改。`,
         confirmText: '仍要儲存',
+      });
+      if (!ok) return false;
+    }
+    if (odd) {
+      const ok = await confirmDialog({
+        title: '有成績看起來不太對',
+        message: `有 ${odd} 格成績不像${def.item}的成績（格子下面有黃色提醒）。確定照現在的樣子儲存嗎？`,
+        confirmText: '照樣儲存',
+        cancelText: '回去檢查',
       });
       if (!ok) return false;
     }
@@ -722,6 +734,12 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                   {invalid} 格看不懂
                 </span>
               )}
+              {odd > 0 && (
+                <span className="inline-flex items-center gap-1 font-bold text-amber-700" data-testid="unit-odd-marks">
+                  <AlertTriangle className="size-4" aria-hidden />
+                  {odd} 格不太像{def.item}的成績
+                </span>
+              )}
               {ties > 0 && <span className="font-semibold text-amber-700">{ties} 人同分</span>}
               {filled === rows.length && invalid === 0 && (
                 <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
@@ -798,6 +816,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                   const rank = ranks[r.key];
                   const p = people(r);
                   const bad = parseMark(def.item, r.mark) === 'invalid';
+                  const warn = bad ? null : markWarning(def.item, r.mark);
                   const isQ = qualified.has(r.key);
                   const isCut = cutoffTie.has(r.key);
                   const who = p.name ?? (p.members.length ? p.members.join('、') : null);
@@ -846,10 +865,25 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                           title={bad ? `看不懂，${hint}` : undefined}
                           className={cn(
                             'h-10 w-[5.5rem] rounded-lg border px-2 text-center font-mono text-base font-bold tabular-nums disabled:bg-slate-50 sm:w-28',
-                            bad ? 'border-red-400 bg-red-50 text-red-800' : 'border-slate-300 bg-white text-slate-900',
+                            bad ? 'border-red-400 bg-red-50 text-red-800' : warn ? 'border-amber-400 bg-amber-50 text-amber-900' : 'border-slate-300 bg-white text-slate-900',
                           )}
                         />
                         {bad && <p className="mt-0.5 text-[11px] leading-tight text-red-700">{hint}</p>}
+                        {warn && (
+                          <div className="mt-0.5 max-w-[11rem] text-[11px] leading-tight text-amber-800" data-testid="mark-warning">
+                            {warn.message}
+                            {warn.fix && !readOnly && (
+                              <button
+                                type="button"
+                                onClick={() => patchRow(r.key, { mark: warn.fix! })}
+                                className="mt-0.5 block rounded-md border border-amber-400 bg-white px-1.5 py-0.5 text-xs font-bold text-amber-900 hover:bg-amber-100"
+                                data-testid="mark-warning-fix"
+                              >
+                                改成 {warn.fix}
+                              </button>
+                            )}
+                          </div>
+                        )}
                       </td>
                       <td className="px-1 py-1.5">
                         <select

@@ -8,6 +8,8 @@ import { activeAnnouncements, announcementsOf, isInternalLink, isSafeUrl, type A
 import { useNow } from '../../hooks/useNow';
 import { useProject } from '../../stores/project';
 import { cn } from '../../ui/cn';
+import { GRADES } from '@shared/competition';
+import { useGradeView } from '../gradeSchedule/useGradeView';
 
 export interface AnnouncementBarProps {
   variant: 'ticker' | 'banner';
@@ -26,6 +28,15 @@ export function AnnouncementBar({ variant, onNavigate, previewItems, className }
 
   const open = (a: Announcement) => {
     const link = (a.link ?? '').trim();
+    // 成績公布的公告（有 unitId）：直接看那一項，不管現在是什麼身分、選了哪個年級（使用者 11/29）
+    const grade = a.unitId ? GRADES.find((g) => g.n === Number(a.unitId!.split('-')[0])) : undefined;
+    if (a.unitId && grade) {
+      const view = useGradeView.getState();
+      view.setAudience(grade.label);
+      view.setFocusUnit(a.unitId);
+      onNavigate('results');
+      return;
+    }
     if (isInternalLink(link)) onNavigate(link);
     else if (isSafeUrl(link)) window.open(link, '_blank', 'noopener,noreferrer');
   };
@@ -39,7 +50,7 @@ export function AnnouncementBar({ variant, onNavigate, previewItems, className }
 
 const hasLink = (a: Announcement) => {
   const link = (a.link ?? '').trim();
-  return isInternalLink(link) || isSafeUrl(link);
+  return Boolean(a.unitId) || isInternalLink(link) || isSafeUrl(link);
 };
 
 /** 紅色跑馬燈：內容複製兩份接起來，無縫循環；滑鼠移上去暫停；減少動態效果時不捲動 */

@@ -6,11 +6,19 @@
 // 姓名一律用公開名單（伺服器依設定遮好的名字）。
 import { BadgeCheck, CalendarDays, ChevronDown, Sparkles } from 'lucide-react';
 import { publicPlacesText } from '@shared/publicResults';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { awardPlacesOf, scoringRulesOf, type AwardPlacesConfig } from '@shared/competition';
-import { boardTable, groupByDay, newestUnitId, publishedOfGrade, type BoardRow, type BoardUnit } from '@shared/resultBoard';
+import {
+  boardTable,
+  groupByDay,
+  newestUnitId,
+  publishedOfGrade,
+  type BoardRow,
+  type BoardUnit,
+} from '@shared/resultBoard';
 import { BIG_RELAY } from '@shared/draw';
-import { meetRecordKey, meetRecordsOf, RECORD_LABELS } from '@shared/meetRecords';
+import { meetRecordKey, meetRecordLine, meetRecordsOf, recordNearOf } from '@shared/meetRecords';
+import { MarkBadges, RecordFooter } from './MarkBadges';
 import { peopleOf, type RowPeople } from '@shared/sheets';
 import { useProject } from '../../stores/project';
 import { useResults } from '../../stores/results';
@@ -18,6 +26,7 @@ import { useRoster } from '../../stores/roster';
 import { cn } from '../../ui/cn';
 import { PhotoThumb, PhotoViewer } from '../results/ResultBits';
 import { useUnitDefs } from '../results/resultData';
+import { useGradeView } from '../gradeSchedule/useGradeView';
 import { RefreshBar } from './RefreshBar';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -26,7 +35,15 @@ const formatPublished = (ms: number) => {
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
 
-export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; gradeLabel: string; classCode: string | null }) {
+export function ResultsBoard({
+  grade,
+  gradeLabel,
+  classCode,
+}: {
+  grade: number;
+  gradeLabel: string;
+  classCode: string | null;
+}) {
   const defs = useUnitDefs();
   const units = useResults((s) => s.units);
   const loaded = useResults((s) => s.loaded);
@@ -41,9 +58,33 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
 
   const list = useMemo(() => publishedOfGrade(defs, Object.values(units), grade), [defs, units, grade]);
   const mine = Boolean(classCode && onlyMine);
-  const shown = useMemo(() => (mine ? list.filter((x) => x.unit.rows.some((r) => r.classCode === classCode)) : list), [mine, list, classCode]);
-  const groups = useMemo(() => groupByDay(shown, defs, events, days), [shown, defs, events, days]);
+  const shown = useMemo(
+    () => (mine ? list.filter((x) => x.unit.rows.some((r) => r.classCode === classCode)) : list),
+    [mine, list, classCode],
+  );
+  // 從公告點進來的那一項：排在最前面、捲到最上面（使用者 11/29：不用一個一個翻）
+  const focusId = useGradeView((s) => s.focusUnitId);
+  const focus = focusId ? (shown.find((x) => x.def.id === focusId) ?? null) : null;
+  const others = useMemo(() => (focus ? shown.filter((x) => x !== focus) : shown), [focus, shown]);
+  const groups = useMemo(() => groupByDay(others, defs, events, days), [others, defs, events, days]);
   const newest = newestUnitId(list);
+  const focusRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (focus) focusRef.current?.scrollIntoView({ block: 'start' });
+  }, [focus]);
+  const card = (x: (typeof shown)[number]) => (
+    <UnitCard
+      key={x.def.id}
+      item={x}
+      newest={x.def.id === newest}
+      classCode={classCode}
+      onlyMine={mine}
+      rules={rules}
+      awardPlaces={awardPlaces}
+      publicPlaces={publicPlaces}
+      onPhoto={(url) => setPhoto({ url, title: `${x.def.label}・大會認證成績單` })}
+    />
+  );
 
   return (
     <div className="space-y-3" data-testid="results-board">
@@ -64,42 +105,69 @@ export function ResultsBoard({ grade, gradeLabel, classCode }: { grade: number; 
       <p className="text-xs text-slate-500">
         正式成績以大會蓋章的紙本為準。標「大會認證」的項目可以點照片看紙本成績單。
         {publicPlaces !== null && (
-          <span data-testid="public-places-note">每個項目只公布{publicPlacesText(publicPlaces)}（預賽晉級的選手都會列出）。</span>
+          <span data-testid="public-places-note">
+            每個項目只公布{publicPlacesText(publicPlaces)}（預賽晉級的選手都會列出）。
+          </span>
         )}
       </p>
 
       {!loaded ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">讀取成績中…</p>
+        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+          讀取成績中…
+        </p>
       ) : shown.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500" data-testid="board-empty">
+        <p
+          className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500"
+          data-testid="board-empty"
+        >
           {mine ? `${classCode} 還沒有公布的成績` : `${gradeLabel}還沒有公布的成績`}
         </p>
       ) : (
-        groups.map(({ day, units: dayUnits }) => (
-          <section key={day?.id ?? 'other'} className="min-w-0 space-y-2" data-testid="board-day" aria-label={day?.label ?? '其他'}>
-            <h3 className="sticky top-14 z-10 -mx-1 flex items-center gap-2 bg-slate-50/95 px-1 py-1.5 backdrop-blur lg:top-0">
-              <CalendarDays className="size-4 shrink-0 text-blue-600" aria-hidden />
-              <span className="text-base font-bold text-slate-900" data-testid="board-day-label">
-                {day?.label ?? '其他'}
-              </span>
-              {day?.category && <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-xs font-bold text-slate-600">{day.category}</span>}
-              <span className="ml-auto text-xs text-slate-500">{dayUnits.length} 項</span>
-            </h3>
-            {dayUnits.map((x) => (
-              <UnitCard
-                key={x.def.id}
-                item={x}
-                newest={x.def.id === newest}
-                classCode={classCode}
-                onlyMine={mine}
-                rules={rules}
-                awardPlaces={awardPlaces}
-                publicPlaces={publicPlaces}
-                onPhoto={(url) => setPhoto({ url, title: `${x.def.label}・大會認證成績單` })}
-              />
-            ))}
-          </section>
-        ))
+        <>
+          {focus && (
+            <section
+              ref={focusRef}
+              className="scroll-mt-20 space-y-2 rounded-2xl bg-blue-50 p-2 ring-2 ring-blue-300"
+              data-testid="board-focus"
+              aria-label="你點的項目"
+            >
+              <div className="flex items-center gap-2 px-1">
+                <span className="text-sm font-bold text-blue-800">你點的項目</span>
+                <button
+                  type="button"
+                  onClick={() => useGradeView.getState().setFocusUnit(null)}
+                  className="ml-auto min-h-9 rounded-lg px-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                  data-testid="board-focus-clear"
+                >
+                  看全部
+                </button>
+              </div>
+              {card(focus)}
+            </section>
+          )}
+          {groups.map(({ day, units: dayUnits }) => (
+            <section
+              key={day?.id ?? 'other'}
+              className="min-w-0 space-y-2"
+              data-testid="board-day"
+              aria-label={day?.label ?? '其他'}
+            >
+              <h3 className="sticky top-14 z-10 -mx-1 flex items-center gap-2 bg-slate-50/95 px-1 py-1.5 backdrop-blur lg:top-0">
+                <CalendarDays className="size-4 shrink-0 text-blue-600" aria-hidden />
+                <span className="text-base font-bold text-slate-900" data-testid="board-day-label">
+                  {day?.label ?? '其他'}
+                </span>
+                {day?.category && (
+                  <span className="rounded-md bg-slate-200 px-1.5 py-0.5 text-xs font-bold text-slate-600">
+                    {day.category}
+                  </span>
+                )}
+                <span className="ml-auto text-xs text-slate-500">{dayUnits.length} 項</span>
+              </h3>
+              {dayUnits.map(card)}
+            </section>
+          ))}
+        </>
       )}
       <PhotoViewer url={photo?.url ?? null} title={photo?.title ?? ''} onClose={() => setPhoto(null)} />
     </div>
@@ -129,11 +197,19 @@ function UnitCard({
   const people = useMemo(() => peopleOf(def, entries), [def, entries]);
   const settings = useProject((s) => s.settings);
   const record = useMemo(() => meetRecordsOf(settings)[meetRecordKey(def)] ?? null, [settings, def]);
-  const table = useMemo(() => boardTable(def, unit, rules, awardPlaces, publicPlaces, record), [def, unit, rules, awardPlaces, publicPlaces, record]);
+  const near = useMemo(() => recordNearOf(settings), [settings]);
+  const table = useMemo(
+    () => boardTable(def, unit, rules, awardPlaces, publicPlaces, record, near),
+    [def, unit, rules, awardPlaces, publicPlaces, record, near],
+  );
   const heat = def.round === 'heat';
   // 只看本班：導師畫面用「全部選手」那一段（成績記錄表順序，不會重複）
   const mine = (r: { classCode: string }) => r.classCode === classCode;
-  const main = onlyMine ? (table.restIsAll ? table.rest.filter(mine) : [...table.main, ...table.rest].filter(mine)) : table.main;
+  const main = onlyMine
+    ? table.restIsAll
+      ? table.rest.filter(mine)
+      : [...table.main, ...table.rest].filter(mine)
+    : table.main;
   const rest = onlyMine ? [] : table.rest;
   const showName = def.item !== BIG_RELAY;
 
@@ -141,7 +217,10 @@ function UnitCard({
     <article
       data-testid="board-unit"
       data-unit-id={def.id}
-      className={cn('overflow-hidden rounded-2xl border bg-white shadow-sm', newest ? 'border-blue-300 ring-1 ring-blue-200' : 'border-slate-200')}
+      className={cn(
+        'overflow-hidden rounded-2xl border bg-white shadow-sm',
+        newest ? 'border-blue-300 ring-1 ring-blue-200' : 'border-slate-200',
+      )}
     >
       <header className="space-y-1 px-3 pt-3 pb-2">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -149,7 +228,10 @@ function UnitCard({
             {def.label}
           </h3>
           {newest && (
-            <span className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white" data-testid="newest-badge">
+            <span
+              className="inline-flex items-center gap-0.5 rounded-full bg-blue-600 px-2 py-0.5 text-xs font-bold text-white"
+              data-testid="newest-badge"
+            >
               <Sparkles className="size-3" aria-hidden />
               最新公布
             </span>
@@ -186,7 +268,10 @@ function UnitCard({
       {rest.length > 0 && (
         <details className="group border-t border-slate-100" open={table.restIsAll} data-testid="board-rest">
           <summary className="flex min-h-10 cursor-pointer list-none items-center gap-1 px-3 text-sm font-semibold text-blue-700 hover:bg-slate-50 [&::-webkit-details-marker]:hidden">
-            <ChevronDown className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" aria-hidden />
+            <ChevronDown
+              className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+              aria-hidden
+            />
             {table.restIsAll
               ? `全部選手（依成績記錄表順序，${rest.length} 人）`
               : heat
@@ -196,6 +281,7 @@ function UnitCard({
           <BoardTable rows={rest} people={people} showName={showName} heat={heat} classCode={classCode} />
         </details>
       )}
+      <RecordFooter line={meetRecordLine(def.item, record)} />
     </article>
   );
 }
@@ -243,7 +329,13 @@ export function BoardTable({
           const p = people(r);
           const own = classCode !== null && r.classCode === classCode;
           return (
-            <tr key={r.key} data-testid="board-row" data-class={r.classCode} data-own={own || undefined} className={cn(own && 'bg-amber-50')}>
+            <tr
+              key={r.key}
+              data-testid="board-row"
+              data-class={r.classCode}
+              data-own={own || undefined}
+              className={cn(own && 'bg-amber-50')}
+            >
               <td className="px-2 py-2 text-center align-middle">
                 {r.place !== null ? (
                   <span
@@ -261,8 +353,14 @@ export function BoardTable({
                 {r.tie && <span className="block text-[11px] font-semibold text-slate-500">並列</span>}
               </td>
               <td className="px-1 py-2 align-middle">
-                <span className={cn('font-bold tabular-nums', own ? 'text-amber-900' : 'text-slate-800')}>{r.classCode}</span>
-                {own && <span className="block w-fit rounded bg-amber-200 px-1 text-[11px] font-bold whitespace-nowrap text-amber-900">本班</span>}
+                <span className={cn('font-bold tabular-nums', own ? 'text-amber-900' : 'text-slate-800')}>
+                  {r.classCode}
+                </span>
+                {own && (
+                  <span className="block w-fit rounded bg-amber-200 px-1 text-[11px] font-bold whitespace-nowrap text-amber-900">
+                    本班
+                  </span>
+                )}
               </td>
               <td className="min-w-0 px-1 py-2 align-middle break-words">
                 {p.name && <span className="font-semibold text-slate-900">{p.name}</span>}
@@ -277,21 +375,20 @@ export function BoardTable({
                   </span>
                 )}
                 {!showName && <span className="text-xs text-slate-500">全班</span>}
-                {r.record && (
-                  <span
-                    className={cn('ml-1 inline-block rounded px-1 text-[11px] font-bold', r.record === 'break' ? 'bg-rose-600 text-white' : 'bg-rose-100 text-rose-800')}
-                    data-testid="record-badge"
-                  >
-                    {RECORD_LABELS[r.record]}
-                  </span>
-                )}
+                <MarkBadges record={r.record} near={r.near} close={r.close} />
                 {heat && r.qualified && (
-                  <span className="ml-1 inline-block rounded bg-emerald-100 px-1 text-[11px] font-bold text-emerald-800" data-testid="qualified-badge">
+                  <span
+                    className="ml-1 inline-block rounded bg-emerald-100 px-1 text-[11px] font-bold text-emerald-800"
+                    data-testid="qualified-badge"
+                  >
                     晉級決賽
                   </span>
                 )}
               </td>
-              <td className="px-2 py-2 text-right align-middle font-mono font-bold tabular-nums text-slate-900" data-testid="board-mark">
+              <td
+                className="px-2 py-2 text-right align-middle font-mono font-bold tabular-nums text-slate-900"
+                data-testid="board-mark"
+              >
                 {r.mark}
               </td>
             </tr>

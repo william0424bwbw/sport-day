@@ -3,7 +3,7 @@ import { MAX_AWARD_PLACES } from './competition';
 import { CHECK_IN_PLACE_MAX, MARKER_R_MAX, MARKER_R_MIN } from './venueInfo';
 import { prepCheckGroupsSchema, prepGroupsSchema } from './prepTodos';
 import { staffJobsSchema } from './staffJobs';
-import { meetRecordsSchema } from './meetRecords';
+import { meetRecordsSchema, recordNearSchema } from './meetRecords';
 import { awardBatchOrderSchema, awardNotesSchema, awardOrderSchema, awardPresentersSchema, awardScriptsSchema } from './awardProgress';
 import { ATTACHMENT_KEY_RE } from './attachments';
 import { laneOrderError, MAX_RULE_LANES } from './laneRule';
@@ -306,6 +306,8 @@ export const projectSettingsSchema = z.looseObject({
   staffJobs: staffJobsSchema.optional(),
   /** 大會紀錄（年級-項目-性別 → 紀錄；見 shared/meetRecords.ts） */
   meetRecords: meetRecordsSchema.optional(),
+  /** 接近大會紀錄的標準（逼近、接近的百分比；見 shared/meetRecords.ts） */
+  recordNear: recordNearSchema.optional(),
   /** 頒獎順序：梯次 → 單位 id 依序（見 shared/awardProgress.ts；P11） */
   awardOrder: awardOrderSchema.optional(),
   /** 頒獎人：梯次 → 例如「校長」（P11） */
