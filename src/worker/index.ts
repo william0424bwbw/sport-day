@@ -18,7 +18,7 @@ import {
 import { BASE_VERSION_HEADER, UPDATED_AT_HEADER, type Env } from './env.ts';
 import { googleSheetCsvUrl, readNameMode, readRoster, replaceRoster, rosterPutSchema, undoLastImport } from './roster.ts';
 import { applyNameMode, nameModeOf, type RosterEntry } from '../shared/roster.ts';
-import { drawsPutSchema, readDraws, replaceDraws, undoLastDrawSave } from './draws.ts';
+import { drawsPublishSchema, drawsPutSchema, readDraws, replaceDraws, setDrawPublished, undoLastDrawSave } from './draws.ts';
 import {
   addPhoto,
   checkRecordPassword,
@@ -412,11 +412,11 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     return json({ ok: true, units: await readAwardProgress(env.DB, id) });
   }
 
-  // /api/projects/:id/draws（抽籤分組）、/api/projects/:id/draws/undo（復原上一次儲存）
-  const d = url.pathname.match(/^\/api\/projects\/([^/]+)\/draws(\/undo)?$/);
+  // /api/projects/:id/draws（抽籤分組）、/draws/undo（復原上一次儲存）、/draws/publish（依年級公布給導師）
+  const d = url.pathname.match(/^\/api\/projects\/([^/]+)\/draws(?:\/(undo|publish))?$/);
   if (d) {
     if (!ID_RE.test(d[1])) return json({ error: 'not_found' }, 404);
-    return handleDraws(request, env, ctx, d[1], Boolean(d[2]));
+    return handleDraws(request, env, ctx, d[1], (d[2] as 'undo' | 'publish' | undefined) ?? null);
   }
 
   // 場地地圖：/api/projects/:id/venue-images（清單，含賽程的圖片）、/api/projects/:id/venue-images/:venueId/(venue|checkin)
@@ -747,10 +747,31 @@ async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, i
   return json({ error: 'method_not_allowed' }, 405);
 }
 
-/** 抽籤分組：GET 所有人（只有組別道次，沒有姓名）；PUT 依年級取代、POST /undo 復原，限管理者與負責「抽籤分組」的組別 */
-async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id: string, undo: boolean): Promise<Response> {
+/**
+ * 抽籤分組：GET 所有人（只有組別道次，沒有姓名；導師只拿到已公布的年級）；
+ * PUT 依年級取代、POST /undo 復原、POST /publish 公布／取消公布，限管理者與負責「抽籤分組」的組別
+ */
+async function handleDraws(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+  id: string,
+  sub: 'undo' | 'publish' | null,
+): Promise<Response> {
   const canEdit = () => canDoJob(request, env, id, 'draw');
-  if (undo) {
+  if (sub === 'publish') {
+    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+    if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
+    const parsed = await parseJsonBody(request, drawsPublishSchema, BODY_LIMITS.small);
+    if (parsed instanceof Response) return parsed;
+    const { grade, published } = parsed.data;
+    if (await setDrawPublished(env.DB, id, grade, published)) {
+      await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'draws-publish', grade, published });
+      notifyData(env, ctx, id, 'draws');
+    }
+    return json({ ok: true });
+  }
+  if (sub === 'undo') {
     if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const result = await undoLastDrawSave(env.DB, id);
@@ -760,7 +781,7 @@ async function handleDraws(request: Request, env: Env, ctx: ExecutionContext, id
     }
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的儲存' }, 404);
   }
-  if (request.method === 'GET') return json(await readDraws(env.DB, id, await canEdit()));
+  if (request.method === 'GET') return json(await readDraws(env.DB, id, await canEdit(), await hasAnyJob(request, env, id)));
   if (request.method === 'PUT') {
     if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const parsed = await parseJsonBody(request, drawsPutSchema, BODY_LIMITS.draws);

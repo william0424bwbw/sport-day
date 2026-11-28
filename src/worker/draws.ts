@@ -15,7 +15,11 @@ export interface DrawsResponse {
   updatedAt: number | null;
   /** 最近一次儲存（管理者才有，用來復原） */
   lastSave?: DrawSaveMeta | null;
+  /** 已公布給導師的年級 → 公布時間（沒公布的年級，導師讀不到 codes） */
+  published: Record<number, number>;
 }
+
+export const drawsPublishSchema = z.object({ grade: z.number().int().min(1).max(6), published: z.boolean() });
 
 export const drawsPutSchema = z
   .object({
@@ -37,16 +41,25 @@ interface CodeRow {
   updated_at: number;
 }
 
-export async function readDraws(db: D1Database, projectId: string, admin: boolean): Promise<DrawsResponse> {
-  const [rows, last] = await db.batch([
+/**
+ * admin：抽籤的人（多回傳 lastSave）；full：看得到還沒公布的年級（管理者、有分到工作的組別）。
+ * 導師（沒登入）只拿到已公布年級的組道。
+ */
+export async function readDraws(db: D1Database, projectId: string, admin: boolean, full: boolean): Promise<DrawsResponse> {
+  const [rows, last, pub] = await db.batch([
     db.prepare('SELECT id, code, updated_at FROM draw_codes WHERE project_id = ?1').bind(projectId),
     db.prepare('SELECT id, grade, created_at FROM draw_saves WHERE project_id = ?1 ORDER BY id DESC LIMIT 1').bind(projectId),
+    db.prepare('SELECT grade, published_at FROM draw_publish WHERE project_id = ?1').bind(projectId),
   ]);
-  const list = rows.results as unknown as CodeRow[];
+  const published = Object.fromEntries(
+    (pub.results as unknown as { grade: number; published_at: number }[]).map((r) => [r.grade, r.published_at]),
+  ) as Record<number, number>;
+  const list = (rows.results as unknown as CodeRow[]).filter((r) => full || published[gradeOfDrawId(r.id)] !== undefined);
   const lastRow = (last.results as unknown as { id: number; grade: number; created_at: number }[])[0];
   return {
     codes: Object.fromEntries(list.map((r) => [r.id, r.code])),
     updatedAt: list.length ? Math.max(...list.map((r) => r.updated_at)) : null,
+    published,
     ...(admin ? { lastSave: lastRow ? { id: lastRow.id, grade: lastRow.grade, createdAt: lastRow.created_at } : null } : {}),
   };
 }
@@ -105,4 +118,15 @@ export async function undoLastDrawSave(db: D1Database, projectId: string): Promi
     db.prepare('DELETE FROM draw_saves WHERE id = ?1').bind(last.id),
   ]);
   return { grade: last.grade, restored: Object.keys(previous).length };
+}
+
+/** 公布／取消公布一個年級的組道；回傳有沒有變動 */
+export async function setDrawPublished(db: D1Database, projectId: string, grade: number, published: boolean): Promise<boolean> {
+  const res = published
+    ? await db
+        .prepare('INSERT OR IGNORE INTO draw_publish (project_id, grade, published_at) VALUES (?1, ?2, ?3)')
+        .bind(projectId, grade, Date.now())
+        .run()
+    : await db.prepare('DELETE FROM draw_publish WHERE project_id = ?1 AND grade = ?2').bind(projectId, grade).run();
+  return (res.meta.changes ?? 0) > 0;
 }

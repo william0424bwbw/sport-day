@@ -398,8 +398,22 @@ export async function runApiTests({ base, token, snapshotFile }) {
 
     await drawApi('PUT', { grade: 6, codes: { '601-60M-男-1': '1-5', '602-大隊接力-全-1': '2' } });
     await drawApi('PUT', { grade: 5, codes: { '501-4×100接力-女-1': '1-3' } });
+    const d0 = await (await drawApi('GET', null, null)).json();
+    t.check('抽籤：還沒公布，導師（沒登入）讀不到組道', Object.keys(d0.codes ?? {}).length === 0 && JSON.stringify(d0.published) === '{}', JSON.stringify(d0));
+    const pubApi = (body, auth = token) =>
+      api('/api/projects/t-draws/draws/publish', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(auth ? { Authorization: `Bearer ${auth}` } : {}) },
+        body: JSON.stringify(body),
+      });
+    t.check('抽籤：沒帶密碼公布 → 401', (await pubApi({ grade: 6, published: true }, null)).status === 401);
+    t.check('抽籤：公布年級不對 → 400', (await pubApi({ grade: 7, published: true })).status === 400);
+    await pubApi({ grade: 6, published: true });
+    const dp = await (await drawApi('GET', null, null)).json();
+    t.check('抽籤：只公布六年級，導師只讀到六年級', Object.keys(dp.codes).sort().join() === '601-60M-男-1,602-大隊接力-全-1' && dp.published?.[6] > 0, JSON.stringify(dp));
+    await pubApi({ grade: 5, published: true });
     const d1 = await (await drawApi('GET', null, null)).json();
-    t.check('抽籤：沒登入也讀得到（只有組別道次）', d1.codes?.['601-60M-男-1'] === '1-5' && d1.codes?.['501-4×100接力-女-1'] === '1-3', JSON.stringify(d1));
+    t.check('抽籤：公布後沒登入也讀得到（只有組別道次）', d1.codes?.['601-60M-男-1'] === '1-5' && d1.codes?.['501-4×100接力-女-1'] === '1-3', JSON.stringify(d1));
     t.check('抽籤：沒登入讀不到儲存紀錄', d1.lastSave === undefined);
 
     // 重新儲存六年級：只取代六年級，五年級不動
@@ -412,6 +426,9 @@ export async function runApiTests({ base, token, snapshotFile }) {
     await drawApi('POST', null);
     const d3 = await (await drawApi('GET', null, null)).json();
     t.check('抽籤：復原後六年級回到上一次', d3.codes['601-60M-男-1'] === '1-5' && d3.codes['602-大隊接力-全-1'] === '2', JSON.stringify(d3.codes));
+    await pubApi({ grade: 5, published: false });
+    const d4 = await (await drawApi('GET', null, null)).json();
+    t.check('抽籤：取消公布五年級，導師讀不到五年級', !('501-4×100接力-女-1' in d4.codes) && d4.codes['601-60M-男-1'] === '1-5', JSON.stringify(d4.codes));
   }
 
   // 成績登錄：紀錄組密碼、寫入、公布、照片、權限（姓名都是假的）
@@ -910,7 +927,7 @@ export async function runApiTests({ base, token, snapshotFile }) {
       && s1.lastClear.photoCount === 1 && s1.lastClear.restoredAt === null && s1.lastClear.kind === 'clear', JSON.stringify(s1));
     t.check('清除成績：名單不動',
       (await (await api(`/api/projects/${P}/roster`, { headers: auth })).json()).entries?.[0]?.name === '林清除');
-    t.check('清除成績：抽籤不動', (await (await api(`/api/projects/${P}/draws`)).json()).codes?.['601-60M-男-1'] === '1-5');
+    t.check('清除成績：抽籤不動', (await (await api(`/api/projects/${P}/draws`, { headers: auth })).json()).codes?.['601-60M-男-1'] === '1-5');
     t.check('清除成績：賽程不動', (await get(P)).events.length === fixture.events.length);
     const c0 = await (await clear()).json();
     t.check('清除成績：沒有東西可以清 → 0 筆、不新增封存', c0.clearId === null && c0.units === 0 && c0.photos === 0

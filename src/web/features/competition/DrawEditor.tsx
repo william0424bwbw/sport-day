@@ -4,8 +4,9 @@
 // 個人徑賽一班兩位都列在同一塊，旁邊寫姓名（管理者看到全名）。
 // 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）；整塊填好後，同班兩位同一組、人少的組用了平常不用的道（黃）。
 // 「人少的組用哪幾道」存在專案設定 settings.drawLaneUsage（見 shared/draw.ts 的 lanesForSize），電腦抽籤也照這個排道。
-import { AlertTriangle, CheckCircle2, Dices, RotateCcw, Save } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Dices, EyeOff, Megaphone, RotateCcw, Save, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
+import { useNavigate } from 'react-router';
 import {
   BIG_RELAY_COLOR_MAX,
   BIG_RELAY_COUNT_MAX,
@@ -141,6 +142,32 @@ export function DrawEditor() {
   const dirty = codesDirty || relayDirty;
   const check = useMemo(() => checkDraws(blocks, draft, lanes, entries, usage), [blocks, draft, lanes, entries, usage]);
 
+  const publishedAt = draws.published[grade];
+  /** 公布／取消公布這個年級的組道（導師看不看得到） */
+  const togglePublish = async () => {
+    const on = !publishedAt;
+    if (on && dirty) {
+      toast('還有沒儲存的內容，請先儲存再公布', 'error');
+      return;
+    }
+    const label = GRADES[grade - 1].label;
+    const ok = await confirmDialog({
+      title: on ? '公布給導師' : '取消公布',
+      message: on
+        ? `${label}的預賽組道公布後，導師的年級賽程就看得到；之後再改、再抽，導師會立刻看到新的。`
+        : `${label}的預賽組道會先收起來，導師看不到，直到再按公布。`,
+      confirmText: on ? '公布' : '取消公布',
+      danger: !on,
+    });
+    if (!ok) return;
+    try {
+      await draws.setPublished(grade, on);
+      toast(on ? `已公布${label}的組道` : `已取消公布${label}的組道`, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '操作失敗', 'error');
+    }
+  };
+
   const pickGrade = async (n: number) => {
     if (n === grade) return;
     if (dirty) {
@@ -224,6 +251,16 @@ export function DrawEditor() {
     });
   };
 
+  const navigate = useNavigate();
+  /** 一鍵抽籤＋展示（全螢幕投影頁）；還沒儲存的輸入要先決定要不要放棄 */
+  const openShow = async () => {
+    if (dirty) {
+      const ok = await confirmDialog({ title: '還沒儲存', message: '這個年級輸入的內容還沒儲存，打開一鍵抽籤會放棄。', confirmText: '放棄並打開', danger: true });
+      if (!ok) return;
+    }
+    void navigate(`/admin/heat-draw-show?grade=${grade}`);
+  };
+
   const setLanes = (n: number) => void saveSettings({ drawLanes: Math.max(1, Math.min(MAX_LANES, n)) });
 
   return (
@@ -287,8 +324,25 @@ export function DrawEditor() {
                 復原上一次儲存
               </Button>
             )}
+            <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => void openShow()} data-testid="draw-open-show">
+              一鍵抽籤（動畫）
+            </Button>
+            <Button
+              size="sm"
+              variant={publishedAt ? undefined : 'primary'}
+              icon={publishedAt ? <EyeOff className="size-3.5" /> : <Megaphone className="size-3.5" />}
+              onClick={() => void togglePublish()}
+              data-testid="draw-publish"
+            >
+              {publishedAt ? '取消公布' : '公布給導師'}
+            </Button>
             <DrawStatus errors={check.errors} missing={check.missing} dirty={dirty} />
           </div>
+          <p className={cn('text-sm font-semibold', publishedAt ? 'text-emerald-700' : 'text-amber-700')} data-testid="draw-publish-status">
+            {publishedAt
+              ? `已公布（${formatTime(publishedAt)}）：導師的年級賽程看得到${GRADES[grade - 1].label}的組道。`
+              : `還沒公布：導師看不到${GRADES[grade - 1].label}的組道（管理者、各組看得到）。`}
+          </p>
           <p className="text-xs text-slate-500">
             照紙本一格一格打「組-道」，例如 1-5（也可以只打 15），按 Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。
             {entries.length === 0 && ' 名單還沒匯入：項目先依預設列出，匯入後會自動照名單調整。'}

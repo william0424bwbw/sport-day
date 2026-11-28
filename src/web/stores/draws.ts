@@ -1,7 +1,7 @@
-// 抽籤分組結果（和賽程、名單分開讀）：只有組別道次，所有人都能讀；管理者、負責抽籤的組別依年級儲存、可復原。
+// 抽籤分組結果（和賽程、名單分開讀）：只有組別道次，所有人都能讀（導師只讀得到已公布的年級）；管理者、負責抽籤的組別依年級儲存、可復原。
 // 其他裝置儲存、復原時由 WebSocket 推送（kind: draws），讀過的裝置會自動重新讀取（N5）。
 import { create } from 'zustand';
-import { fetchDraws, putDraws, undoDrawSave, type DrawSaveMeta } from '../services/api';
+import { fetchDraws, publishDraws, putDraws, undoDrawSave, type DrawSaveMeta } from '../services/api';
 import { jittered, onDataChanged } from '../services/dataEvents';
 import { staffAuth } from './results';
 import { useSession } from './session';
@@ -9,6 +9,8 @@ import { useSession } from './session';
 interface DrawsStore {
   codes: Record<string, string>;
   lastSave: DrawSaveMeta | null;
+  /** 已公布給導師的年級 → 公布時間 */
+  published: Record<number, number>;
   /** 每讀一次加 1（編輯畫面用來知道要換成雲端的內容） */
   version: number;
   loaded: boolean;
@@ -21,6 +23,8 @@ interface DrawsStore {
   save: (grade: number, codes: Record<string, string>) => Promise<{ saved: number; replaced: number }>;
   /** 復原最近一次儲存 */
   undo: () => Promise<{ grade: number; restored: number }>;
+  /** 公布／取消公布一個年級（導師看不看得到組道） */
+  setPublished: (grade: number, published: boolean) => Promise<void>;
 }
 
 /** 管理者、各組的身分（伺服器依分工決定能不能存；沒登入 = 一般人） */
@@ -32,6 +36,7 @@ const editAuth = () => {
 export const useDraws = create<DrawsStore>()((set, get) => ({
   codes: {},
   lastSave: null,
+  published: {},
   version: 0,
   loaded: false,
   loading: false,
@@ -42,7 +47,7 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     set({ loading: true, error: null });
     try {
       const res = await fetchDraws(useSession.getState().projectId, editAuth());
-      set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, version: get().version + 1, loaded: true, loading: false });
+      set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, published: res.published ?? {}, version: get().version + 1, loaded: true, loading: false });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : '讀取抽籤結果失敗' });
     }
@@ -53,7 +58,7 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     set({ loading: true });
     try {
       const res = await fetchDraws(useSession.getState().projectId, editAuth());
-      set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, loading: false });
+      set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, published: res.published ?? {}, loading: false });
     } catch {
       // 背景更新失敗不顯示錯誤，畫面保留上次讀到的內容
       set({ loading: false });
@@ -74,6 +79,13 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     const res = await undoDrawSave(useSession.getState().projectId, auth);
     await get().load();
     return res;
+  },
+
+  setPublished: async (grade, published) => {
+    const auth = editAuth();
+    if (!auth) throw new Error('需要管理者或負責抽籤的組別密碼');
+    await publishDraws(useSession.getState().projectId, auth, { grade, published });
+    await get().refresh();
   },
 }));
 

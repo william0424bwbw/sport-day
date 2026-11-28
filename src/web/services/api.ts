@@ -306,6 +306,17 @@ export interface DrawsResponse {
   updatedAt: number | null;
   /** 管理者才有 */
   lastSave?: DrawSaveMeta | null;
+  /** 已公布給導師的年級 → 公布時間（導師只拿得到這些年級的組道） */
+  published?: Record<number, number>;
+}
+
+/** 公布／取消公布一個年級的預賽組道 */
+export async function publishDraws(id: string, auth: string | Auth, body: { grade: number; published: boolean }): Promise<{ ok: true }> {
+  return request(`${projectPath(id)}/draws/publish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeaders(asAuth(auth)) },
+    body: JSON.stringify(body),
+  });
 }
 
 export async function fetchDraws(id: string, auth?: string | Auth): Promise<DrawsResponse> {

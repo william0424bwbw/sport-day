@@ -1,7 +1,7 @@
 // 練習場：把正式專案複製到 <正式代碼>-practice（取代練習場原本的所有資料）
 // 只會「讀」正式專案；所有寫入、刪除都限定在練習場的 project_id。沒有反方向（練習場 → 正式）的功能。
 //
-// 複製：賽程（場地、日期、賽程、司令台、設定）、選手名單、抽籤結果、校園地圖、場地／賽程地圖、紀錄組密碼
+// 複製：賽程（場地、日期、賽程、司令台、設定）、選手名單、抽籤結果（含公布狀態）、校園地圖、場地／賽程地圖、紀錄組密碼
 // 不複製：成績、成績照片、成績修改紀錄、清除成績的封存、名單匯入紀錄、抽籤儲存紀錄、版本紀錄、異動紀錄、賽前準備的待辦（組別密碼跟著 project_secrets 複製）、頒獎進度、
 // 獎狀名單連結（練習場要用的話另外產生；代碼的雜湊含專案代碼，複製過去也不能用）
 // 異動紀錄（change_log）重設時也不清：練習場自己的紀錄留著（清掉要多寫最多 500 列），重設後的存檔照常往後記。
@@ -15,6 +15,7 @@ const CLEAR_TABLES = [
   'roster_imports',
   'draw_codes',
   'draw_saves',
+  'draw_publish',
   'result_units',
   'result_log',
   'result_photos',
@@ -37,6 +38,7 @@ const CLEAR_TABLES = [
 const COPY_TABLES = {
   rosterEntries: ['roster_entries', 'id, class_code, grade, item, gender, slot, reserve, seat, name, imported_at'],
   drawCodes: ['draw_codes', 'id, grade, code, updated_at'],
+  drawPublish: ['draw_publish', 'grade, published_at'],
   baseMaps: ['base_maps', 'id, name, mime, data, size, updated_at'],
   venueImages: ['venue_images', 'venue_id, kind, mime, data, size, updated_at'],
   eventImages: ['event_images', 'event_id, kind, mime, data, size, updated_at'],

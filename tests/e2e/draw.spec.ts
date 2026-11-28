@@ -31,6 +31,8 @@ test.beforeEach(async ({ page }) => {
   });
   expect(res.ok()).toBe(true);
   expect((await page.request.put(`/api/projects/${PROJECT_ID}/draws`, { headers: auth, data: { grade: 6, codes: {} } })).ok()).toBe(true);
+  // 每次從「還沒公布」開始（桌機、手機共用同一個專案）
+  expect((await page.request.post(`/api/projects/${PROJECT_ID}/draws/publish`, { headers: auth, data: { grade: 6, published: false } })).ok()).toBe(true);
 });
 
 async function openDraw(page: Page) {
@@ -73,6 +75,13 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   await editor.getByTestId('draw-601-大隊接力-全-1').fill('3');
   await editor.getByRole('button', { name: '儲存', exact: true }).click();
   await expect(editor.getByTestId('draw-status')).not.toContainText('還沒儲存');
+
+  // 公布給導師（沒公布，導師看不到組道）
+  await expect(editor.getByTestId('draw-publish-status')).toContainText('還沒公布');
+  await editor.getByTestId('draw-publish').click();
+  await page.getByRole('button', { name: '公布', exact: true }).last().click();
+  await expect(editor.getByTestId('draw-publish-status')).toContainText('已公布');
+  await expect(editor.getByTestId('draw-publish')).toHaveText('取消公布');
 
   // 列印：空白表與填入結果
   await editor.getByRole('radio', { name: '列印抽籤表' }).click();
@@ -163,7 +172,8 @@ test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數�
   await expect(big.locator('[data-class="602"]').getByTestId('checkin-baton')).toHaveText('藍');
   await expect(big.getByTestId('checkin-line')).toHaveCount(0);
 
-  // 老師：年級賽程「本班 第1組第3道・紅棒・黃衣」
+  // 老師：年級賽程「本班 第1組第3道・紅棒・黃衣」（先公布）
+  expect((await page.request.post(`/api/projects/${PROJECT_ID}/draws/publish`, { headers: auth, data: { grade: 6, published: true } })).ok()).toBe(true);
   if (mobile) await page.goto('/grade?role=teacher');
   else {
     await page.goto('/?role=teacher');

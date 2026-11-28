@@ -85,6 +85,7 @@ export type ChangeSummary =
   | { type: 'roster-undo'; classes: string[]; count: number }
   | { type: 'draws-save'; grade: number; count: number }
   | { type: 'draws-undo'; grade: number; count: number }
+  | { type: 'draws-publish'; grade: number; published: boolean }
   | { type: 'results-clear'; units: number; photos: number }
   | { type: 'results-clear-undo'; units: number; photos: number }
   /** 各組改自己頁面上的設定（P6；keys = 改了哪些設定） */
@@ -254,6 +255,8 @@ export function describeHeadline(summary: ChangeSummary): string {
       return `儲存抽籤分組：${gradeName(summary.grade)}（${summary.count} 筆）`;
     case 'draws-undo':
       return `復原上一次抽籤儲存：${gradeName(summary.grade)}`;
+    case 'draws-publish':
+      return `${summary.published ? '公布' : '取消公布'}預賽組道：${gradeName(summary.grade)}`;
     case 'results-clear':
       return `清除全部成績（${summary.units} 個項目、${summary.photos} 張照片）`;
     case 'results-clear-undo':

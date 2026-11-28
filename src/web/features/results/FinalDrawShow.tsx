@@ -23,24 +23,14 @@ import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
 import { peopleOf } from '@shared/sheets';
+import { Notice, ShowButton, Stage } from '../show/ShowParts';
+import { reducedMotion, toggleFullscreen, useRollingNumber } from '../show/showUtils';
 import { baseRowsOf, finalHasHeat, heatIdOf, useClassesByGrade, useUnitDefs } from './resultData';
 
 /** 一位的數字滾動時間（毫秒） */
 const ROLL_MS = 1200;
 /** 自動播放：揭曉後停多久再抽下一位 */
 const AUTO_PAUSE_MS = 700;
-
-const reducedMotion = () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-
-/** 全螢幕（失敗或不支援就忽略） */
-function toggleFullscreen() {
-  try {
-    if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
-    else void document.documentElement.requestFullscreen?.().catch(() => {});
-  } catch {
-    // 不支援全螢幕：忽略
-  }
-}
 
 export function FinalDrawShowPage() {
   const [params] = useSearchParams();
@@ -385,58 +375,6 @@ function DrawShow({ def, defs, back }: { def: UnitDef; defs: UnitDef[]; back: Re
   );
 }
 
-/** 舞台底色（深色、活潑；投影在禮堂後面也看得清楚） */
-function Stage({ children }: { children: ReactNode }) {
-  return (
-    <div
-      className="min-h-dvh bg-gradient-to-br from-indigo-950 via-violet-900 to-fuchsia-900 px-4 py-6 text-2xl text-white sm:px-10 sm:py-10"
-      data-testid="draw-show"
-    >
-      <div className="mx-auto max-w-6xl">{children}</div>
-    </div>
-  );
-}
-
-function Notice({ children, testId }: { children: ReactNode; testId?: string }) {
-  return (
-    <p className="pt-24 text-center text-3xl font-bold" data-testid={testId}>
-      {children}
-    </p>
-  );
-}
-
-function ShowButton({
-  children,
-  icon,
-  onClick,
-  disabled,
-  primary,
-  testId,
-}: {
-  children: ReactNode;
-  icon: ReactNode;
-  onClick: () => void;
-  disabled?: boolean;
-  primary?: boolean;
-  testId: string;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      data-testid={testId}
-      className={cn(
-        'inline-flex min-h-16 items-center gap-2 rounded-2xl px-6 text-2xl font-black shadow-lg disabled:opacity-40',
-        primary ? 'bg-yellow-400 text-violet-950 hover:bg-yellow-300' : 'bg-white/15 text-white hover:bg-white/25',
-      )}
-    >
-      {icon}
-      {children}
-    </button>
-  );
-}
-
 /** 正在抽的那一位：班級、名字大字；道次數字滾動後停下 */
 function CurrentCard({
   step,
@@ -483,17 +421,6 @@ function CurrentCard({
       </div>
     </div>
   );
-}
-
-/** 滾動中每 80 毫秒換一個隨機數字（1～max） */
-function useRollingNumber(active: boolean, max: number): number {
-  const [n, setN] = useState(1);
-  useEffect(() => {
-    if (!active) return;
-    const t = window.setInterval(() => setN(1 + Math.floor(Math.random() * Math.max(1, max))), 80);
-    return () => window.clearInterval(t);
-  }, [active, max]);
-  return n;
 }
 
 /** 跑道格：一組的每一道，抽到的人亮起來 */
