@@ -253,7 +253,7 @@ test('正式版沒有模擬時間：只有頂部列的時鐘（HH:MM:SS 每秒�
   const first = await time.textContent();
   await expect(time).not.toHaveText(first ?? '', { timeout: 3_000 });
   // 設定裡也沒有模擬時間
-  await page.getByRole('button', { name: '雲端同步' }).click();
+  await page.getByRole('button', { name: '設定', exact: true }).click();
   await expect(page.getByRole('dialog')).toContainText('同步狀態');
   await expect(page.getByRole('dialog').getByText('模擬時間')).toHaveCount(0);
 });

@@ -1,9 +1,11 @@
 // 後台登入（P6）：先選身分（管理者或某一組），再輸入那個身分的密碼。
+// 選身分是五格：中間管理者，四個角是各組（多的組別排在下面）；網址 ?as=<組別 id 或 admin> 直接選好（各組的分享連結）。
 // 各組：組別密碼（管理者在「賽前準備 → 管理組別」設定；紀錄組的密碼就是紀錄組密碼），
 //   登入後看得到「賽前準備」和分工分給這一組的頁面（見 StaffJobs.tsx、shared/staffJobs.ts）。
 // 管理者密碼和前台「設定」是同一個：存在這台裝置，由同步服務確認對不對。
 import { ArrowLeft, KeyRound, LayoutDashboard, Users } from 'lucide-react';
 import { useState, type FormEvent, type ReactNode } from 'react';
+import { useSearchParams } from 'react-router';
 import { useMeetName } from '../../hooks/useMeetName';
 import { prepGroupsOf, type PrepGroup } from '@shared/prepTodos';
 import { jobOwners } from '@shared/staffJobs';
@@ -18,9 +20,27 @@ import { ADMIN_SECTIONS, sectionsForJobs } from './sections';
 const inputCls =
   'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base focus:border-blue-500 focus:ring-2 focus:ring-blue-500 focus:outline-none';
 
-function Panel({ icon, title, hint, children, testId, onSubmit }: { icon: ReactNode; title: string; hint: string; children: ReactNode; testId: string; onSubmit: (e: FormEvent) => void }) {
+function Panel({
+  icon,
+  title,
+  hint,
+  children,
+  testId,
+  onSubmit,
+}: {
+  icon: ReactNode;
+  title: string;
+  hint: string;
+  children: ReactNode;
+  testId: string;
+  onSubmit: (e: FormEvent) => void;
+}) {
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm" data-testid={testId}>
+    <form
+      onSubmit={onSubmit}
+      className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+      data-testid={testId}
+    >
       <div className="space-y-1">
         <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           {icon}
@@ -89,7 +109,14 @@ function AdminForm({ onSubmit }: { onSubmit: () => void }) {
     >
       <label className="block">
         <span className="mb-1 block text-sm font-semibold text-slate-700">管理者密碼</span>
-        <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" autoFocus className={inputCls} />
+        <input
+          type="password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          autoComplete="current-password"
+          autoFocus
+          className={inputCls}
+        />
       </label>
       {error && <ErrorText>{error}</ErrorText>}
       <Button type="submit" variant="primary" block disabled={busy || !password.trim()}>
@@ -154,8 +181,59 @@ export function AdminChecking() {
   return <p className="py-16 text-center text-sm text-slate-500">確認密碼中…</p>;
 }
 
+/** 五格的位置：手機兩欄（兩組 → 管理者 → 兩組），平板以上三欄（四個角是組別、中間是管理者） */
+const SLOT_CLS = [
+  'order-1 sm:order-none sm:col-start-1 sm:row-start-1',
+  'order-2 sm:order-none sm:col-start-3 sm:row-start-1',
+  'order-4 sm:order-none sm:col-start-1 sm:row-start-2',
+  'order-5 sm:order-none sm:col-start-3 sm:row-start-2',
+];
+const ADMIN_SLOT_CLS =
+  'order-3 col-span-2 sm:order-none sm:col-span-1 sm:col-start-2 sm:row-start-1 sm:row-span-2';
+
 /** 選身分的卡片 */
-function IdentityCard({ badge, title, sub, pages, onClick, admin, id }: { badge: ReactNode; title: string; sub?: string; pages: string; onClick: () => void; admin?: boolean; id: string }) {
+function IdentityCard({
+  badge,
+  title,
+  sub,
+  pages,
+  onClick,
+  admin,
+  id,
+  className,
+}: {
+  badge: ReactNode;
+  title: string;
+  sub?: string;
+  pages: string;
+  onClick: () => void;
+  admin?: boolean;
+  id: string;
+  className?: string;
+}) {
+  if (admin) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        data-testid="login-identity"
+        data-id={id}
+        className={cn(
+          'flex w-full flex-col items-center justify-center gap-2 rounded-3xl border-2 border-violet-300 bg-violet-50 p-4 text-center shadow-sm transition-colors hover:border-violet-600 hover:bg-violet-100',
+          className,
+        )}
+      >
+        <span
+          className="flex size-16 items-center justify-center rounded-full bg-violet-600 text-white shadow"
+          aria-hidden
+        >
+          {badge}
+        </span>
+        <span className="text-lg font-black text-violet-900">{title}</span>
+        <span className="text-xs leading-snug text-violet-800/80">{pages}</span>
+      </button>
+    );
+  }
   return (
     <button
       type="button"
@@ -163,15 +241,12 @@ function IdentityCard({ badge, title, sub, pages, onClick, admin, id }: { badge:
       data-testid="login-identity"
       data-id={id}
       className={cn(
-        'flex min-h-20 w-full items-start gap-3 rounded-2xl border-2 bg-white p-4 text-left shadow-sm transition-colors',
-        admin ? 'border-violet-200 hover:border-violet-500' : 'border-slate-200 hover:border-blue-500',
+        'flex min-h-20 w-full items-start gap-3 rounded-2xl border-2 border-slate-200 bg-white p-4 text-left shadow-sm transition-colors hover:border-blue-500',
+        className,
       )}
     >
       <span
-        className={cn(
-          'flex size-10 shrink-0 items-center justify-center rounded-xl text-lg font-black',
-          admin ? 'bg-violet-600 text-white' : 'bg-blue-50 text-blue-700',
-        )}
+        className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-lg font-black text-blue-700"
         aria-hidden
       >
         {badge}
@@ -205,14 +280,18 @@ export function AdminLogin({
   allowedLabels?: readonly string[];
 }) {
   const [tried, setTried] = useState(false);
-  const [chosen, setChosen] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  // 分享連結 ?as=：直接選好身分（不存在的組別就不選）
+  const [chosen, setChosen] = useState<string | null>(() => params.get('as'));
   const onSubmit = () => setTried(true);
   const meetName = useMeetName();
   const settings = useProject((s) => s.settings);
   const groups = prepGroupsOf(settings);
   const owners = jobOwners(settings);
   const pagesOf = (groupId: string) =>
-    sectionsForJobs((Object.keys(owners) as (keyof typeof owners)[]).filter((j) => owners[j] === groupId)).map((s) => s.label);
+    sectionsForJobs(
+      (Object.keys(owners) as (keyof typeof owners)[]).filter((j) => owners[j] === groupId),
+    ).map((s) => s.label);
 
   if (checking && !tried) return <AdminChecking />;
   if (needAdmin) {
@@ -231,6 +310,7 @@ export function AdminLogin({
   }
 
   const group = groups.find((g) => g.id === chosen);
+  const picked = chosen === 'admin' || group ? chosen : null;
   return (
     <div className="mx-auto mt-4 max-w-3xl space-y-3" data-testid="admin-login-card">
       {meetName && (
@@ -238,10 +318,12 @@ export function AdminLogin({
           {meetName}
         </h2>
       )}
-      {chosen === null ? (
+      {picked === null ? (
         <>
-          <p className="text-base font-bold text-slate-800">後台給大會工作人員使用。你是哪一組？</p>
-          <div className="grid gap-3 sm:grid-cols-2" data-testid="login-identities">
+          <p className="text-base font-bold text-slate-800">
+            後台給大會工作人員使用。你是哪一組？點自己的組別，輸入密碼才進得去。
+          </p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3" data-testid="login-identities">
             {groups.map((g, i) => (
               <IdentityCard
                 key={g.id}
@@ -251,15 +333,17 @@ export function AdminLogin({
                 sub={g.leader ? `組長 ${g.leader}` : undefined}
                 pages={pagesOf(g.id).join('、')}
                 onClick={() => setChosen(g.id)}
+                className={SLOT_CLS[i] ?? 'order-6 col-span-2 sm:order-none sm:col-span-1'}
               />
             ))}
             <IdentityCard
               id="admin"
               admin
-              badge={<LayoutDashboard className="size-5" />}
+              badge={<LayoutDashboard className="size-8" />}
               title="管理者"
               pages={`全部：${ADMIN_SECTIONS.map((s) => s.label).join('、')}`}
               onClick={() => setChosen('admin')}
+              className={ADMIN_SLOT_CLS}
             />
           </div>
         </>
@@ -274,7 +358,11 @@ export function AdminLogin({
             <ArrowLeft className="size-4" aria-hidden />
             換身分
           </button>
-          {group ? <GroupForm key={group.id} group={group} pages={pagesOf(group.id)} onSubmit={onSubmit} /> : <AdminForm onSubmit={onSubmit} />}
+          {group ? (
+            <GroupForm key={group.id} group={group} pages={pagesOf(group.id)} onSubmit={onSubmit} />
+          ) : (
+            <AdminForm onSubmit={onSubmit} />
+          )}
         </div>
       )}
     </div>

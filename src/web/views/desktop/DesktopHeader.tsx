@@ -1,8 +1,9 @@
 // 電腦版頂部列：標題、同步狀態、角色切換、雲端同步／場地管理／細流表／JSON 匯出匯入
-import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Cloud, Download, Eye, FileSpreadsheet, MapPin, Megaphone, SlidersHorizontal, Table, Upload, LayoutDashboard } from 'lucide-react';
+import { CalendarRange, ClipboardList, GraduationCap, LayoutGrid, Settings, Download, Eye, FileSpreadsheet, MapPin, Megaphone, SlidersHorizontal, Table, Upload } from 'lucide-react';
 import { useRef, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import type { Role } from '@shared/types';
+import { AdminEntry } from '../../components/common/AdminEntry';
 import { DigitalClock } from '../../components/common/DigitalClock';
 import { SyncBadge } from '../../components/common/SyncBadge';
 import { VenueManager } from '../../components/manage/VenueManager';
@@ -38,6 +39,9 @@ export function DesktopHeader() {
   const setRole = useSession((s) => s.setRole);
   const clearFilter = useSession((s) => s.clearFilter);
   const canEdit = useCanEdit();
+  const navigate = useNavigate();
+  // 管理者視角要先登入：還沒登入（也沒有正在確認的密碼）就到後台登入頁
+  const adminReady = useSession((s) => s.sync.adminVerified || s.sync.adminChecking);
   const [dialog, setDialog] = useState<'settings' | 'venues' | 'rundown' | 'export' | 'announce' | null>(null);
   const importRef = useRef<HTMLInputElement>(null);
   const view = useGradeView((s) => s.desktopView);
@@ -105,6 +109,10 @@ export function DesktopHeader() {
             aria-pressed={role === r.id}
             onClick={() => {
               if (role === r.id) return;
+              if (r.id === 'admin' && !adminReady) {
+                navigate('/admin?as=admin');
+                return;
+              }
               setRole(r.id);
               clearFilter(); // 與舊版相同：切換視角時清除篩選
             }}
@@ -123,15 +131,16 @@ export function DesktopHeader() {
       </div>
 
       <div className="flex items-center gap-1.5 shrink-0">
+        <AdminEntry />
         <button
           type="button"
           onClick={() => setDialog('settings')}
-          title="查看雲端同步狀態、輸入管理者密碼"
-          aria-label="雲端同步"
+          title="設定：雲端同步狀態、顯示設定、版本紀錄"
+          aria-label="設定"
           className={cn(toolBtn, 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200')}
         >
-          <Cloud className="size-3.5" />
-          <span className="hidden 2xl:inline">雲端同步</span>
+          <Settings className="size-3.5" />
+          <span>設定</span>
         </button>
         {canEdit && (
           <button
@@ -144,18 +153,6 @@ export function DesktopHeader() {
             <Megaphone className="size-3.5" />
             <span className="hidden xl:inline">公告</span>
           </button>
-        )}
-        {canEdit && (
-          <Link
-            to="/admin"
-            title="後台：班級、選手名單、抽籤分組、成績登錄與公布、表格列印"
-            aria-label="後台"
-            data-testid="open-admin"
-            className={cn(toolBtn, 'bg-violet-50 hover:bg-violet-100 text-violet-700 border-violet-200')}
-          >
-            <LayoutDashboard className="size-3.5" />
-            <span className="hidden xl:inline">後台</span>
-          </Link>
         )}
         {canEdit && (
           <button
@@ -220,7 +217,7 @@ export function DesktopHeader() {
         )}
       </div>
 
-      <Modal open={dialog === 'settings'} onClose={() => setDialog(null)} title="雲端同步與設定" width="lg">
+      <Modal open={dialog === 'settings'} onClose={() => setDialog(null)} title="設定（雲端同步）" width="lg">
         <SettingsPanel />
       </Modal>
       <Modal open={dialog === 'rundown' && show.rundown} onClose={() => setDialog(null)} title="賽務工作細流表" width="2xl">

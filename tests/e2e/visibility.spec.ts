@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 /** 以管理者開啟設定（手機：設定分頁；電腦：頂部「雲端同步」對話框），回傳顯示設定卡片 */
 async function openVisibilitySettings(page: Page, isMobile: boolean) {
   await openAsAdmin(page, isMobile ? '/settings' : '/');
-  if (!isMobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!isMobile) await page.getByRole('button', { name: '設定', exact: true }).click();
   const card = page.getByTestId('visibility-settings');
   await expect(card).toBeVisible({ timeout: 15_000 });
   return card;
@@ -66,7 +66,7 @@ test('用導師身分預覽：切換成導師視角，密碼仍保留', async ({
   } else {
     // 電腦版：在設定對話框中確認角色已切為導師
     const dialogRadio = page.getByRole('radio', { name: '導師' });
-    if ((await dialogRadio.count()) === 0) await page.getByRole('button', { name: '雲端同步' }).click();
+    if ((await dialogRadio.count()) === 0) await page.getByRole('button', { name: '設定', exact: true }).click();
     await expect(page.getByRole('radio', { name: '導師' })).toHaveAttribute('aria-checked', 'true');
   }
   expect(await page.evaluate(() => localStorage.getItem('sport-day:v1:adminToken'))).toBe('e2e-admin-token');

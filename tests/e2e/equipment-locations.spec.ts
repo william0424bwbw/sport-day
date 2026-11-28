@@ -101,7 +101,7 @@ test('積木管理：器材位置改名，已填好的器材一起改；名稱�
   const mobile = testInfo.project.name === 'mobile';
   await seed(page, ['發令：發令槍', '終點：碼錶']);
   await openAsAdmin(page, mobile ? '/settings' : '/');
-  if (!mobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!mobile) await page.getByRole('button', { name: '設定', exact: true }).click();
   const card = page.getByTestId('blocks-manager');
   await expect(card).toBeVisible({ timeout: 15_000 });
   await card.getByRole('radio', { name: '器材位置' }).click();

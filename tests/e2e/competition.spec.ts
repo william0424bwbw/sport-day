@@ -76,11 +76,35 @@ test('頒獎名單取前幾名：全部、依積分規則、依項目，改回�
     .toBeNull();
 });
 
-test('導師、工作人員沒有後台入口', async ({ page }, testInfo) => {
+test('導師、工作人員也看得到「後台」按鈕，但要先登入（選身分、輸入密碼）', async ({ page }, testInfo) => {
   await seedProject(page);
   for (const role of ['teacher', 'staff']) {
     await page.goto(testInfo.project.name === 'mobile' ? `/settings?role=${role}` : `/?role=${role}`);
-    await expect(page.getByRole('button', { name: /雲端同步|一般/ }).first().or(page.getByText('一般').first())).toBeVisible();
-    await expect(page.getByTestId('open-admin')).toHaveCount(0);
+    await expect(page.getByTestId('open-admin')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByTestId('open-admin-identity')).toHaveText('登入');
   }
+  await page.getByTestId('open-admin').click();
+  const card = page.getByTestId('admin-login-card');
+  await expect(card).toBeVisible({ timeout: 15_000 });
+  await expect(card.getByTestId('login-identity')).toHaveCount(5);
+  await expect(page.getByTestId('admin-nav')).toHaveCount(0);
+});
+
+test('沒登入點「管理者」視角：到後台登入頁、已經選好管理者', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', '手機的角色切換在設定頁，流程相同');
+  await seedProject(page);
+  await page.goto('/?role=teacher');
+  await page.getByTestId('role-admin').click();
+  await expect(page).toHaveURL(/\/admin\/.*as=admin/, { timeout: 15_000 });
+  await expect(page.getByTestId('admin-login-card').getByTestId('admin-login')).toBeVisible();
+});
+
+test('各組的分享連結 ?as=：打開就選好那一組', async ({ page }) => {
+  await seedProject(page);
+  await page.goto('/admin?as=record');
+  const card = page.getByTestId('admin-login-card');
+  await expect(card.getByTestId('group-login')).toContainText('紀錄組登入', { timeout: 15_000 });
+  // 換身分回到五格
+  await card.getByTestId('login-change-identity').click();
+  await expect(card.getByTestId('login-identity')).toHaveCount(5);
 });

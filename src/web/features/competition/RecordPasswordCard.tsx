@@ -1,5 +1,5 @@
-// 後台「設定」→ 紀錄組密碼：管理者設定／更換／停用，並把成績登錄的網址給紀錄組老師。
-import { ArrowRight, Copy, KeyRound } from 'lucide-react';
+// 後台「設定」→ 紀錄組密碼：管理者設定／更換／停用。給紀錄組的連結統一在「賽前準備 → 管理組別與各組密碼」（不在這裡重複）。
+import { ArrowRight, KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { getRecordPasswordMeta, setRecordPassword } from '../../services/api';
@@ -21,7 +21,6 @@ export function RecordPasswordCard({ token }: { token: string }) {
   const [meta, setMeta] = useState<{ set: boolean; updatedAt: number | null } | null>(null);
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
-  const url = `${location.origin}${adminPath('record', { project: projectId })}`;
 
   useEffect(() => {
     let alive = true;
@@ -55,15 +54,6 @@ export function RecordPasswordCard({ token }: { token: string }) {
       danger: true,
     });
     if (ok) await save(null);
-  };
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(url);
-      toast('已複製網址', 'success');
-    } catch {
-      toast('無法複製，請手動選取網址', 'error');
-    }
   };
 
   const valid = password.trim().length >= 6 && password.trim().length <= 64;
@@ -106,22 +96,14 @@ export function RecordPasswordCard({ token }: { token: string }) {
         )}
       </form>
       <div className="space-y-2 rounded-lg bg-slate-50 p-2.5 text-sm text-slate-600">
-        <p>把「紀錄組密碼」和下面的網址給紀錄組老師，用手機或電腦打開就能登錄成績、拍照上傳蓋章成績單。這個密碼也就是「賽前準備 → 管理組別」裡紀錄組的密碼，改哪一邊都一樣；紀錄組登入後台時，看得到「分工」分給紀錄組的頁面（預設是「成績登錄」）。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <code className="min-w-0 flex-1 basis-56 truncate rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700" data-testid="record-url">
-            {url}
-          </code>
-          <Button size="sm" icon={<Copy className="size-3.5" />} onClick={copy}>
-            複製
-          </Button>
-          <Link
-            to={adminPath('record')}
-            className="inline-flex min-h-8 items-center gap-1 rounded-xl bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
-          >
-            <ArrowRight className="size-3.5" aria-hidden />
-            到成績登錄
-          </Link>
-        </div>
+        <p>這個密碼也就是「賽前準備 → 管理組別」裡紀錄組的密碼，改哪一邊都一樣；紀錄組登入後台時，看得到「分工」分給紀錄組的頁面（預設是「成績登錄」）。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
+        <Link
+          to={adminPath('prep')}
+          className="inline-flex min-h-8 items-center gap-1 rounded-xl bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
+        >
+          <ArrowRight className="size-3.5" aria-hidden />
+          給紀錄組的連結：到「賽前準備 → 管理組別與各組密碼」複製
+        </Link>
       </div>
     </section>
   );

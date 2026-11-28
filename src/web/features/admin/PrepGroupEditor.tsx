@@ -2,7 +2,8 @@
 // 名稱、組長、權責存在專案設定 settings.prepGroups（按「儲存組別」才存）；
 // 密碼存在雲端的機密資料（不放在大家都讀得到的設定裡），按「設定密碼」立刻生效。
 // 紀錄組（預設的那一組）也可以直接用紀錄組密碼登入。
-import { ChevronDown, ChevronRight, KeyRound, Plus, Trash2, Users } from 'lucide-react';
+// 每一組有「複製連結」（正式版、練習場各一條）：打開就是後台登入、已經選好這一組，只要輸入密碼。
+import { ChevronDown, ChevronRight, Copy, KeyRound, Link2, Plus, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import {
   PREP_GROUP_DUTY_MAX,
@@ -16,6 +17,7 @@ import {
   RECORD_GROUP_ID,
   type PrepGroup,
 } from '@shared/prepTodos';
+import { officialIdOf, practiceIdOf } from '@shared/practice';
 import { newId } from '@shared/schedule';
 import { fetchPrepPasswords, putPrepPassword } from '../../services/api';
 import { useProject } from '../../stores/project';
@@ -25,6 +27,41 @@ import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
 
 const inputCls = 'min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base sm:text-sm';
+
+/** 給某一組的後台登入連結（打開就選好這一組） */
+const groupLoginUrl = (origin: string, projectId: string, groupId: string) =>
+  `${origin}/admin?project=${encodeURIComponent(projectId)}&as=${encodeURIComponent(groupId)}`;
+
+async function copyText(text: string, what: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast(`已複製${what}`, 'success');
+  } catch {
+    window.prompt('無法自動複製，請手動複製這個連結：', text);
+  }
+}
+
+/** 某一組的分享連結：正式版、練習場 */
+function GroupLinks({ group, projectId }: { group: PrepGroup; projectId: string }) {
+  const official = officialIdOf(projectId);
+  const practice = practiceIdOf(official);
+  const url = groupLoginUrl(location.origin, official, group.id);
+  return (
+    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-slate-50 px-2 py-1.5" data-testid="prep-group-links">
+      <Link2 className="size-4 shrink-0 text-slate-400" aria-hidden />
+      <span className="text-sm font-semibold text-slate-700">給{group.name}的連結</span>
+      <Button size="sm" icon={<Copy className="size-3.5" />} onClick={() => void copyText(url, `${group.name}的連結（正式版）`)} data-testid="prep-group-copy-link">
+        複製連結（正式版）
+      </Button>
+      {practice && (
+        <Button size="sm" variant="ghost" icon={<Copy className="size-3.5" />} onClick={() => void copyText(groupLoginUrl(location.origin, practice, group.id), `${group.name}的連結（練習場）`)}>
+          練習場連結
+        </Button>
+      )}
+      <span className="basis-full text-xs text-slate-500">打開就是後台登入、已經選好{group.name}，只要輸入這一組的密碼。</span>
+    </div>
+  );
+}
 
 export function PrepGroupEditor() {
   const token = useSession((s) => (s.sync.adminVerified ? s.adminToken : ''));
@@ -130,7 +167,7 @@ export function PrepGroupEditor() {
       {open && (
         <div className="space-y-3 px-4 pb-4">
           <p className="text-sm text-slate-600">
-            每一組設一個密碼交給組長；組員在「賽前準備」選自己的組別、輸入密碼，就能勾自己這一組的待辦（不能勾別組的）。紀錄組也可以直接用紀錄組密碼。
+每一組設一個密碼，再按「複製連結」，把連結和密碼一起傳給組長。組員打開連結、輸入密碼，就會進到自己這一組的後台。紀錄組也可以用紀錄組密碼。
           </p>
           <ul className="space-y-3">
             {list.map((g) => (
@@ -217,6 +254,7 @@ export function PrepGroupEditor() {
                     <Trash2 className="size-4" aria-hidden />
                   </button>
                 </div>
+                {saved.some((x) => x.id === g.id) && <GroupLinks group={g} projectId={projectId} />}
               </li>
             ))}
           </ul>

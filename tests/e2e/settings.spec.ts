@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 async function openSettings(page: Page, isMobile: boolean, asAdmin: boolean, role = 'teacher') {
   if (asAdmin) await openAsAdmin(page, isMobile ? '/settings' : '/');
   else await page.goto(isMobile ? `/settings?role=${role}` : `/?role=${role}`);
-  if (!isMobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!isMobile) await page.getByRole('button', { name: '設定', exact: true }).click();
 }
 
 test('管理者設定聯絡窗口，寫回雲端；導師看得到但不能修改', async ({ page }, testInfo) => {

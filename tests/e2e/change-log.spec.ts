@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 /** 以管理者開啟設定（手機：設定分頁；電腦：頂部「雲端同步」對話框） */
 async function openSettings(page: Page, isMobile: boolean) {
   await openAsAdmin(page, isMobile ? '/settings' : '/');
-  if (!isMobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!isMobile) await page.getByRole('button', { name: '設定', exact: true }).click();
 }
 
 test('替裝置取名、修改聯絡窗口後，異動紀錄列出修改內容與裝置名稱', async ({ page }, testInfo) => {

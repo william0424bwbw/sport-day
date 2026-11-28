@@ -64,7 +64,7 @@ test('器材清單只列有器材的項目；自己選欄位；匯出 CSV', asyn
 test('導師、工作人員看不到自訂匯出', async ({ page }, testInfo) => {
   for (const role of ['teacher', 'staff']) {
     await page.goto(testInfo.project.name === 'mobile' ? `/settings?role=${role}` : `/?role=${role}`);
-    await expect(page.getByRole('button', { name: /雲端同步|一般/ }).first().or(page.getByText('一般').first())).toBeVisible();
+    await expect(page.getByRole('button', { name: /^設定$|一般/ }).first().or(page.getByText('一般').first())).toBeVisible();
     await expect(page.getByRole('button', { name: /自訂匯出/ })).toHaveCount(0);
   }
 });

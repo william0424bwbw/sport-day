@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 /** 以管理者開啟設定，回傳積木管理卡片（手機：設定分頁；電腦：頂部「雲端同步」對話框） */
 async function openBlocks(page: Page, isMobile: boolean) {
   await openAsAdmin(page, isMobile ? '/settings' : '/');
-  if (!isMobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!isMobile) await page.getByRole('button', { name: '設定', exact: true }).click();
   const card = page.getByTestId('blocks-manager');
   await expect(card).toBeVisible({ timeout: 15_000 });
   return card;

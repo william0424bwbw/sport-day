@@ -143,8 +143,10 @@ test('沒指定區塊打開 /admin：紀錄組登入後留在「成績登錄」'
   await expect(page).toHaveURL(/\/admin\/record$/);
 });
 
-test('後台「設定」的紀錄組網址指向成績登錄', async ({ page }) => {
+test('後台「設定」的紀錄組卡片不重複放連結，指到「賽前準備」的各組連結', async ({ page }) => {
   const app = await openAdmin(page, 'settings');
   await expect(app.getByTestId('scoring-rule').first()).toBeVisible();
-  await expect(app.getByTestId('record-url')).toContainText(`/admin/record?project=${PROJECT_ID}`);
+  const card = app.getByTestId('record-password-card');
+  await expect(card.getByTestId('record-url')).toHaveCount(0);
+  await expect(card.getByRole('link', { name: /給紀錄組的連結/ })).toHaveAttribute('href', '/admin/prep');
 });

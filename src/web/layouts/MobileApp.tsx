@@ -5,6 +5,7 @@ import { Navigate, NavLink, Route, Routes, useLocation, useNavigate } from 'reac
 import { DayPicker } from '../components/common/DayPicker';
 import { OfflineBanner } from '../components/common/OfflineBanner';
 import { SyncBadge } from '../components/common/SyncBadge';
+import { AdminEntry } from '../components/common/AdminEntry';
 import { AnnouncementBar } from '../features/announcements/AnnouncementBar';
 import { useGradeView } from '../features/gradeSchedule/useGradeView';
 import { useCanEdit } from '../hooks/useCanEdit';
@@ -61,8 +62,9 @@ export function MobileApp() {
           <div className="min-w-0 flex-1">
             {onGrade ? <span className="px-1 text-sm font-semibold text-slate-700">依年級查詢所有比賽日</span> : <DayPicker layout="chips" />}
           </div>
-          <div className="shrink-0">
+          <div className="flex shrink-0 items-center gap-1.5">
             <SyncBadge mini onClick={() => navigate({ pathname: '/settings', search })} />
+            <AdminEntry compact />
           </div>
         </div>
         <AnnouncementBar

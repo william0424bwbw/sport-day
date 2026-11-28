@@ -218,6 +218,10 @@ test('管理者在「管理組別」設定組長、權責和組別密碼', async
   await expect(groupOf(app, 'competition').getByTestId('prep-group-leader')).toHaveText('組長：王老師');
   await expect.poll(async () => (await readProject(page)).settings?.prepGroups?.[0]?.leader, { timeout: 15_000 }).toBe('王老師');
 
+  // 每一組有分享連結（正式版、練習場）
+  await expect(comp.getByTestId('prep-group-links')).toContainText('給競賽組的連結');
+  await expect(comp.getByTestId('prep-group-copy-link')).toBeVisible();
+
   await comp.getByTestId('prep-group-password-input').fill(COMPETITION_PASSWORD);
   await comp.getByTestId('prep-group-password-set').click();
   await expect(comp.getByTestId('prep-group-password-state')).toHaveText('已設定密碼', { timeout: 15_000 });

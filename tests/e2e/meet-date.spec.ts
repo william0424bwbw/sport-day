@@ -41,7 +41,7 @@ test('設定「一律今日」：比賽日還沒到也先到今日；管理者�
   await page.clock.setFixedTime(new Date('2026-11-20T15:00:00+08:00'));
   await seedProject(page, { ...fixture(), settings: {} });
   await openAsAdmin(page, isMobile ? '/settings' : '/');
-  if (!isMobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!isMobile) await page.getByRole('button', { name: '設定', exact: true }).click();
   const select = page.getByTestId('home-view-setting');
   await expect(select).toBeVisible({ timeout: 15_000 });
   await select.selectOption('today');
@@ -62,7 +62,7 @@ test('命名版本：存成正式版本並取名，出現在「命名版本」�
   const isMobile = testInfo.project.name === 'mobile';
   await seedProject(page);
   await openAsAdmin(page, isMobile ? '/settings' : '/');
-  if (!isMobile) await page.getByRole('button', { name: '雲端同步' }).click();
+  if (!isMobile) await page.getByRole('button', { name: '設定', exact: true }).click();
   const card = page.getByTestId('version-history');
   await card.getByTestId('version-name-current').click();
   const editor = card.getByTestId('version-name-editor');

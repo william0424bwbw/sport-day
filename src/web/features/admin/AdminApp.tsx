@@ -177,6 +177,11 @@ export function AdminApp() {
               {isAdmin ? '管理者' : groupName}
             </span>
           )}
+          {!isPracticeId(projectId) && (
+            <span className="shrink-0 rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-bold text-emerald-700" data-testid="admin-official" title="正式運動會的資料（練習場會有黃色提示條）">
+              正式版
+            </span>
+          )}
           <span className="hidden sm:block">
             <SyncBadge compact />
           </span>

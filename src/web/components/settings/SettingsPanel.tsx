@@ -1,6 +1,7 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
 import { Blocks, Clock, Eye, History, KeyRound, ListChecks, Megaphone, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useNavigate } from 'react-router';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
 import type { Role } from '@shared/types';
@@ -255,8 +256,16 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
   const canSimulate = useSession(canSimulateClock);
   const canEdit = useCanEdit();
 
+  const navigate = useNavigate();
+  // 管理者視角要先登入：還沒登入（也沒有正在確認的密碼）就到後台登入頁
+  const adminReady = useSession((s) => s.sync.adminVerified || s.sync.adminChecking);
+
   const changeRole = (r: Role) => {
     if (r === role) return;
+    if (r === 'admin' && !adminReady) {
+      navigate('/admin?as=admin');
+      return;
+    }
     useSession.getState().setRole(r);
     toast(`已切換為「${ROLE_OPTIONS.find((o) => o.id === r)?.label}」視角`);
   };
