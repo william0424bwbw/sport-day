@@ -3,6 +3,7 @@
 import { isPracticeId, officialIdOf, practiceIdOf } from '@shared/practice';
 import { Copy, FlaskConical, LogIn, RotateCcw, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router';
 import { fetchPracticeInfo, resetPractice, type PracticeInfo } from '../../services/api';
 import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
@@ -134,7 +135,10 @@ export function PracticeCard({ token }: { token: string }) {
         <div className="space-y-2 rounded-lg bg-slate-50 p-2.5">
           <p className="text-sm text-slate-600">把網址給要練習的老師，打開就會進到練習場（畫面上方有「練習場」提示條）：</p>
           <UrlRow label="練習場（賽程）網址" url={practiceUrl(officialId)} testId="practice-url" />
-          <UrlRow label="練習場成績登錄網址（紀錄組）" url={practiceUrl(officialId, '/admin/record')} testId="practice-record-url" />
+          {/* 各組的練習場連結統一在「賽前準備 → 管理組別與各組密碼」（使用者 11/29：入口不要重複） */}
+          <Link to="/admin/prep" className="inline-block text-sm font-semibold text-blue-700 underline" data-testid="practice-group-links">
+            各組的練習場連結：到「賽前準備 → 管理組別與各組密碼」按「練習場連結」
+          </Link>
         </div>
       )}
     </section>
