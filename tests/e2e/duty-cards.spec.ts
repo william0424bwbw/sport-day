@@ -8,7 +8,7 @@ test.beforeEach(async ({ page }) => {
   await seedProject(page);
 });
 
-test('當天操作卡：預覽、切換、全部三張、網址帶專案', async ({ page }, testInfo) => {
+test('當天操作卡：預覽、切換、全部、網址帶專案', async ({ page }, testInfo) => {
   const app = await openAdmin(page, 'tables');
   await app.getByTestId('admin-table-kinds').getByRole('button', { name: '當天操作卡' }).click();
   await expect(page).toHaveURL(/table=dutyCards/);
@@ -43,23 +43,24 @@ test('當天操作卡：預覽、切換、全部三張、網址帶專案', async
   await expect(preview.getByTestId('duty-card')).toHaveAttribute('data-card', 'command');
   await expect(preview.getByTestId('duty-card-url')).toHaveText(origin);
 
-  // 全部三張：三頁
-  await panel.getByRole('radio', { name: '全部三張' }).click();
-  await expect(preview.getByTestId('a4-page')).toHaveCount(3);
-  await expect(panel.getByTestId('export-count')).toContainText('3 張 A4 直式');
+  // 全部（紀錄組、司令台、競賽組、練習場演練）：至少四頁，張數和預覽一樣
+  await panel.getByRole('radio', { name: '全部', exact: true }).click();
+  await expect.poll(() => preview.getByTestId('a4-page').count()).toBeGreaterThanOrEqual(4);
+  const pages = await preview.getByTestId('a4-page').count();
+  await expect(panel.getByTestId('export-count')).toContainText(`${pages} 張 A4 直式`);
   await expect(panel.getByRole('button', { name: '列印／PDF' })).toBeEnabled();
   await expect(panel.getByRole('button', { name: '存成圖片' })).toBeEnabled();
 
-  // 存成圖片：多頁時一頁一張（手機一張圖太大會當掉），檔名加 -1、-2、-3
+  // 存成圖片：多頁時一頁一張（手機一張圖太大會當掉），檔名加 -1、-2…
   if (testInfo.project.name === 'desktop') {
     const names: string[] = [];
     page.on('download', (d) => names.push(d.suggestedFilename()));
     await panel.getByRole('button', { name: '存成圖片' }).click();
-    await expect.poll(() => names.length, { timeout: 30_000 }).toBe(3);
-    expect(names.every((n) => /-[123].png$/.test(n))).toBe(true);
+    await expect.poll(() => names.length, { timeout: 30_000 }).toBe(pages);
+    expect(names.every((n) => /-\d+\.png$/.test(n))).toBe(true);
   }
 
   // 重新整理後還是同一個選擇
   await page.reload();
-  await expect(app.getByTestId('duty-card-preview').getByTestId('a4-page')).toHaveCount(3, { timeout: 15_000 });
+  await expect(app.getByTestId('duty-card-preview').getByTestId('a4-page')).toHaveCount(pages, { timeout: 15_000 });
 });
