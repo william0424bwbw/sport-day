@@ -1,4 +1,4 @@
-// 後台「設定」：活動名稱（settings.meetName；網站標題、各種表格和賽程表的抬頭）、田賽記錄表的規則文字。
+// 後台「系統」：活動名稱（settings.meetName；網站標題、各種表格和賽程表的抬頭）、田賽記錄表的規則文字。
 // 輸入框離開（或按 Enter）時才存，打字到一半不會被別人的更新蓋掉。
 import { useState, type KeyboardEvent } from 'react';
 import {

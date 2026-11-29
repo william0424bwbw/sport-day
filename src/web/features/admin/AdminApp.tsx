@@ -1,10 +1,12 @@
 // 後台（/admin/<區塊>）：競賽組、紀錄組用的獨立頁面，不放在前台的底部分頁。
-// 區塊：賽前準備、班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定（見 sections.ts）。
+// 選單分四區（sections.ts）：賽前（賽前準備、班級、選手名單、抽籤分組）、比賽當天（成績登錄、成績公布・頒獎、頒獎・司令台）、
+// 列印・匯出、系統（一鍵備份、練習場、規則…，只有管理者）。管理者頂部有「備份」捷徑。
 // 管理者（管理者密碼已確認）看全部；各組（組別密碼，紀錄組也可以用紀錄組密碼）看「賽前準備」和分工分給自己這一組的頁面（P6）。
 // 電腦（≥1024px）：左側選單＋寬的內容區；手機：頂部列下方一排可以左右滑的區塊按鈕。
 import {
   ArrowLeft,
   ClipboardPen,
+  DatabaseBackup,
   LayoutDashboard,
   ListChecks,
   LogOut,
@@ -44,9 +46,11 @@ import { CeremonyPage } from '../ceremony/CeremonyPage';
 import { AdminChecking, AdminLogin } from './AdminLogin';
 import { ClearResultsCard } from './ClearResultsCard';
 import { CompetitionTables } from './CompetitionTables';
+import { BackupCard } from './BackupCard';
 import { PrepPage } from './PrepPage';
+import { PracticeCard } from '../practice/PracticeCard';
 import { PrepSummary } from './PrepSummary';
-import { ADMIN_SECTIONS, adminPath, canOpenSection, isAdminSection, type AdminSectionId } from './sections';
+import { ADMIN_GROUPS, ADMIN_SECTIONS, adminPath, canOpenSection, isAdminSection, type AdminSectionId } from './sections';
 import { prepGroupsOf, RECORD_GROUP_ID } from '@shared/prepTodos';
 import { isPracticeId } from '@shared/practice';
 import { PracticeBanner } from '../practice/PracticeBanner';
@@ -185,6 +189,17 @@ export function AdminApp() {
             <SyncBadge compact />
           </span>
           <div className="ml-auto flex shrink-0 items-center gap-1">
+            {isAdmin && (
+              <Link
+                to={adminPath('settings')}
+                className="inline-flex min-h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-sky-700 hover:bg-sky-50"
+                data-testid="admin-backup-shortcut"
+                title="到「系統 → 一鍵備份」"
+              >
+                <DatabaseBackup className="size-4" aria-hidden />
+                <span className="hidden sm:inline">備份</span>
+              </Link>
+            )}
             <Link
               to="/"
               className="inline-flex min-h-10 items-center gap-1 rounded-xl px-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
@@ -222,6 +237,10 @@ export function AdminApp() {
 
 type Section = (typeof ADMIN_SECTIONS)[number];
 
+/** 選單分區（只留有看得到的區塊的分區） */
+const groupsOf = (sections: readonly Section[]) =>
+  ADMIN_GROUPS.map((group) => ({ group, items: sections.filter((s) => s.group === group.id) })).filter((g) => g.items.length > 0);
+
 function DesktopNav({ sections, current, practice }: { sections: readonly Section[]; current: AdminSectionId; practice: boolean }) {
   return (
     <nav
@@ -233,8 +252,12 @@ function DesktopNav({ sections, current, practice }: { sections: readonly Sectio
       )}
       data-testid="admin-nav"
     >
-      <ul className="space-y-1">
-        {sections.map((s) => {
+      <div className="space-y-4">
+        {groupsOf(sections).map(({ group, items }) => (
+          <div key={group.id} data-testid="admin-nav-group" data-group={group.id}>
+            <p className="mb-1 px-3 text-xs font-bold tracking-wide text-slate-400">{group.label}</p>
+            <ul className="space-y-1">
+              {items.map((s) => {
           const Icon = ICONS[s.id];
           return (
             <li key={s.id}>
@@ -251,8 +274,11 @@ function DesktopNav({ sections, current, practice }: { sections: readonly Sectio
               </NavLink>
             </li>
           );
-        })}
-      </ul>
+              })}
+            </ul>
+          </div>
+        ))}
+      </div>
     </nav>
   );
 }
@@ -264,11 +290,17 @@ function MobileNav({ sections, current }: { sections: readonly Section[]; curren
   }, [current]);
   return (
     <nav aria-label="後台選單" className="border-t border-slate-100" data-testid="admin-nav">
-      <ul className="flex gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
-        {sections.map((s) => {
+      <ul className="flex items-center gap-1.5 overflow-x-auto px-4 py-2 [scrollbar-width:none]">
+        {sections.map((s, i) => {
           const Icon = ICONS[s.id];
+          const newGroup = i === 0 || sections[i - 1].group !== s.group;
           return (
-            <li key={s.id} className="shrink-0">
+            <li key={s.id} className="flex shrink-0 items-center gap-1.5">
+              {newGroup && (
+                <span className={cn('text-xs font-bold whitespace-nowrap text-slate-400', i > 0 && 'ml-2 border-l border-slate-200 pl-3')} data-testid="admin-nav-group">
+                  {ADMIN_GROUPS.find((g) => g.id === s.group)!.label}
+                </span>
+              )}
               <NavLink
                 to={adminPath(s.id)}
                 aria-current={s.id === current ? 'page' : undefined}
@@ -314,8 +346,11 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
     case 'tables':
       return <CompetitionTables />;
     case 'settings':
+      // 系統：最上面一鍵備份、練習場，再來是活動名稱與各種規則
       return (
         <div className="space-y-6">
+          {token && <BackupCard token={token} />}
+          {token && <PracticeCard token={token} />}
           <section
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
             aria-label="活動名稱"

@@ -1,4 +1,4 @@
-// 後台「賽前準備」→ 練習場（只有管理者看得到；使用者 11/29：練習場由管理者分配、主持）：建立／重設、進入或離開、導師用的練習場網址。
+// 後台「系統」→ 練習場（只有管理者看得到；使用者 11/29：練習場由管理者分配、主持）：建立／重設、進入或離開、導師用的練習場網址。
 // 練習場 = 正式專案的副本（<正式代碼>-practice）；只會從正式版複製到練習場，不會反過來。
 import { isPracticeId, officialIdOf, practiceIdOf } from '@shared/practice';
 import { Copy, FlaskConical, LogIn, RotateCcw, Undo2 } from 'lucide-react';

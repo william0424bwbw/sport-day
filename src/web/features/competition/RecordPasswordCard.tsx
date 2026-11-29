@@ -1,4 +1,4 @@
-// 後台「設定」→ 紀錄組密碼：管理者設定／更換／停用。給紀錄組的連結統一在「賽前準備 → 管理組別與各組密碼」（不在這裡重複）。
+// 後台「系統」→ 紀錄組密碼：管理者設定／更換／停用。給紀錄組的連結統一在「賽前準備 → 管理組別與各組密碼」（不在這裡重複）。
 import { ArrowRight, KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';

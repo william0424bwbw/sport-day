@@ -7,7 +7,7 @@ const UNIT = '6-60M-男-heat';
 const RECORD_PASSWORD = 'track-2026';
 const admin = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
 const api = (path: string) => `/api/projects/${PROJECT_ID}${path}`;
-const SECTIONS = ['賽前準備', '班級','選手名單', '抽籤分組', '成績登錄', '成績公布・頒獎', '頒獎・司令台', '表格列印・匯出', '設定'];
+const SECTIONS = ['賽前準備', '班級','選手名單', '抽籤分組', '成績登錄', '成績公布・頒獎', '頒獎・司令台', '表格列印・匯出', '系統'];
 
 const entry = (classCode: string, name: string) => ({
   id: `${classCode}-60M-男-1`, classCode, grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: null, name,
@@ -143,7 +143,7 @@ test('沒指定區塊打開 /admin：紀錄組登入後留在「成績登錄」'
   await expect(page).toHaveURL(/\/admin\/record$/);
 });
 
-test('後台「設定」的紀錄組卡片不重複放連結，指到「賽前準備」的各組連結', async ({ page }) => {
+test('後台「系統」的紀錄組卡片不重複放連結，指到「賽前準備」的各組連結', async ({ page }) => {
   const app = await openAdmin(page, 'settings');
   await expect(app.getByTestId('scoring-rule').first()).toBeVisible();
   const card = app.getByTestId('record-password-card');

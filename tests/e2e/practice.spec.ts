@@ -30,7 +30,7 @@ test.beforeEach(async ({ page }) => {
   await page.request.put(api(PROJECT_ID, `/results/${encodeURIComponent(UNIT)}`), { headers: admin, data: { rows: [], qualifyN: null } });
 });
 
-/** 後台「賽前準備」的練習場卡片：建立或重設（依目前狀態，按確認） */
+/** 後台「系統」的練習場卡片：建立或重設（依目前狀態，按確認） */
 async function resetPracticeFromCard(page: Page) {
   const card = page.getByTestId('practice-card');
   await expect(card.getByTestId('practice-status')).not.toHaveText('讀取中…');
@@ -44,8 +44,8 @@ async function resetPracticeFromCard(page: Page) {
 }
 
 test('建立練習場、進入後登錄成績、回到正式版看不到、重設後清掉', async ({ page }) => {
-  // 1. 正式版：後台「賽前準備」建立練習場
-  await openAdmin(page, 'prep');
+  // 1. 正式版：後台「系統」建立練習場
+  await openAdmin(page, 'settings');
   await expect(page.getByTestId('practice-banner')).toHaveCount(0);
   const card = await resetPracticeFromCard(page);
   await expect(card.getByTestId('practice-url')).toHaveText(new RegExp(`/\\?project=${PRACTICE_ID}$`));
@@ -81,7 +81,7 @@ test('建立練習場、進入後登錄成績、回到正式版看不到、重�
   await expect(page.getByTestId('unit-editor').getByTestId(`mark-${RUNNER.id}`)).toHaveValue('');
 
   // 5. 重設練習場：練習的成績清掉
-  await openAdmin(page, 'prep');
+  await openAdmin(page, 'settings');
   await resetPracticeFromCard(page);
   expect(await unitMarks(page, PRACTICE_ID)).toEqual([]);
   expect(await unitMarks(page, PROJECT_ID)).not.toContain('8.88');

@@ -26,8 +26,6 @@ import {
   type Progress,
 } from './prep';
 import { PrepCheckGroupEditor } from './PrepCheckGroupEditor';
-import { PracticeCard } from '../practice/PracticeCard';
-import { BackupCard } from './BackupCard';
 import { PrepGroupEditor } from './PrepGroupEditor';
 import { StaffJobsSection } from './StaffJobs';
 import { GroupTodoBlock, ProgressBar } from './PrepGroups';
@@ -42,7 +40,6 @@ export function PrepPage() {
   const check = usePrepChecklist();
   const settings = useProject((s) => s.settings);
   const projectId = useSession((s) => s.projectId);
-  const adminToken = useSession((s) => (s.sync.adminVerified ? s.adminToken : ''));
   const todos = usePrepTodoList();
   const who = usePrepTodos((s) => s.who);
   const prepGroupId = usePrepSession((s) => (s.verified ? s.groupId : ''));
@@ -75,8 +72,6 @@ export function PrepPage() {
     <div className="max-w-4xl space-y-4" data-testid="prep-page" data-viewer={viewer}>
       {/* 管理者先設好組別、密碼和分工（2026-11-24 使用者要求放最上面） */}
       {admin && <PrepGroupEditor />}
-      {admin && adminToken && <BackupCard token={adminToken} />}
-      {admin && adminToken && <PracticeCard token={adminToken} />}
       {admin && <StaffJobsSection />}
       <section className="rounded-2xl border border-slate-200 bg-white p-4" aria-label="整體進度" data-testid="prep-overview">
         <div className="flex flex-wrap items-center gap-2">

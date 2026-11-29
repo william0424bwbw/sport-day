@@ -3,18 +3,33 @@
 // access：admin = 只有管理者；prep = 管理者、所有組別；其他 = 工作（shared/staffJobs.ts），負責這個工作的那一組
 import type { StaffJobId } from '@shared/staffJobs';
 
+// 選單照「什麼時候用」分成四區（使用者 11/29）：賽前 → 比賽當天 → 列印・匯出 → 系統（只有管理者：備份、練習場、規則…）
+export const ADMIN_GROUPS = [
+  { id: 'before', label: '賽前' },
+  { id: 'day', label: '比賽當天' },
+  { id: 'print', label: '列印・匯出' },
+  { id: 'system', label: '系統' },
+] as const;
+export type AdminGroupId = (typeof ADMIN_GROUPS)[number]['id'];
+
 export const ADMIN_SECTIONS = [
-  { id: 'prep', label: '賽前準備', access: 'prep' },
-  { id: 'classes', label: '班級', access: 'admin' },
-  { id: 'roster', label: '選手名單', access: 'roster' },
-  { id: 'draw', label: '抽籤分組', access: 'draw' },
-  { id: 'record', label: '成績登錄', access: 'record' },
-  { id: 'awards', label: '成績公布・頒獎', access: 'awards' },
+  { id: 'prep', label: '賽前準備', access: 'prep', group: 'before' },
+  { id: 'classes', label: '班級', access: 'admin', group: 'before' },
+  { id: 'roster', label: '選手名單', access: 'roster', group: 'before' },
+  { id: 'draw', label: '抽籤分組', access: 'draw', group: 'before' },
+  { id: 'record', label: '成績登錄', access: 'record', group: 'day' },
+  { id: 'awards', label: '成績公布・頒獎', access: 'awards', group: 'day' },
   // 頒獎・司令台：司儀（ceremony）和點名的人（awardCall）用同一頁
-  { id: 'ceremony', label: '頒獎・司令台', access: ['ceremony', 'awardCall'] },
-  { id: 'tables', label: '表格列印・匯出', access: 'tables' },
-  { id: 'settings', label: '設定', access: 'admin' },
-] as const satisfies readonly { id: string; label: string; access: 'admin' | 'prep' | StaffJobId | readonly StaffJobId[] }[];
+  { id: 'ceremony', label: '頒獎・司令台', access: ['ceremony', 'awardCall'], group: 'day' },
+  { id: 'tables', label: '表格列印・匯出', access: 'tables', group: 'print' },
+  // 系統：一鍵備份、練習場、活動名稱與規則、紀錄組密碼、清除成績（網址仍是 /admin/settings）
+  { id: 'settings', label: '系統', access: 'admin', group: 'system' },
+] as const satisfies readonly {
+  id: string;
+  label: string;
+  access: 'admin' | 'prep' | StaffJobId | readonly StaffJobId[];
+  group: AdminGroupId;
+}[];
 
 export type AdminSectionId = (typeof ADMIN_SECTIONS)[number]['id'];
 export type SectionAccess = (typeof ADMIN_SECTIONS)[number]['access'];

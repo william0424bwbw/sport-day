@@ -1,4 +1,4 @@
-// P13 練習場演練指引：練習場提示條、後台「賽前準備 → 練習場」都有「演練指引」按鈕，點了直接在畫面上看（內容同列印的操作卡 docs/guide/card-practice.md）。
+// P13 練習場演練指引：練習場提示條、後台「系統 → 練習場」都有「演練指引」按鈕，點了直接在畫面上看（內容同列印的操作卡 docs/guide/card-practice.md）。
 import { BookOpen } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { officialIdOf } from '@shared/practice';

@@ -55,7 +55,7 @@ export function StaffJobsSection() {
       {open && (
         <div className="space-y-4 px-4 pb-4">
           <p className="text-sm leading-relaxed text-slate-600">
-            每一組用自己的組別密碼登入後台，看得到「賽前準備」和分給這一組的頁面，別組的頁面打不開，雲端也不讓它存。「班級」「設定」只有管理者能用。
+            每一組用自己的組別密碼登入後台，看得到「賽前準備」和分給這一組的頁面，別組的頁面打不開，雲端也不讓它存。「班級」「系統」只有管理者能用。
           </p>
           <Button variant="primary" icon={<MessagesSquare className="size-4" />} onClick={() => setQuiz(true)} data-testid="staff-quiz-open">
             分工問答（一題一題選）

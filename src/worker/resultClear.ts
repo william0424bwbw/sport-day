@@ -1,4 +1,4 @@
-// 清除全部成績（管理者；後台「設定」最下面的卡片）。資料表見 migrations/0011_result_clears.sql；說明見 docs/results.md。
+// 清除全部成績（管理者；後台「系統」最下面的卡片）。資料表見 migrations/0011_result_clears.sql；說明見 docs/results.md。
 //
 // 清除：把這個專案的 result_units、result_photos 整份搬到 result_clear_units、result_clear_photos 封存，再刪掉。
 //       封存和刪除在同一個 db.batch（同一個交易）裡，不會只做一半。result_log（修改紀錄）不動。

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject } from './helpers';
 
-// 一鍵備份（使用者 11/29）：後台「賽前準備」按「立刻備份」→ 下載一個檔案（賽程、名單、抽籤、成績），雲端也存一份；
+// 一鍵備份（使用者 11/29）：後台「系統」按「立刻備份」→ 下載一個檔案（賽程、名單、抽籤、成績），雲端也存一份；
 // 抽籤「清空全部年級」前會自動備份，清單看得到。姓名都是假的。
 
 const auth = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('立刻備份：下載檔案、清單多一份；清空全部年級前自動備份', async ({ page }) => {
-  await openAdmin(page, 'prep');
+  await openAdmin(page, 'settings');
   const card = page.getByTestId('backup-card');
   await expect(card.getByTestId('backup-latest')).not.toHaveText('讀取中…');
 

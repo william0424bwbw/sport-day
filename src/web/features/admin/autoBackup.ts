@@ -19,12 +19,12 @@ export async function autoBackup(reason: BackupReason): Promise<boolean> {
   if (!token) return true;
   try {
     await createBackup(useSession.getState().projectId, token, reason);
-    toast('已自動備份（後台「賽前準備 → 一鍵備份」可以下載）', 'success');
+    toast('已自動備份（後台「系統 → 一鍵備份」可以下載）', 'success');
     return true;
   } catch (err) {
     return confirmDialog({
       title: '自動備份失敗',
-      message: `${err instanceof Error ? err.message : '沒辦法備份'}。仍要繼續嗎？（建議先到「賽前準備 → 一鍵備份」手動備份）`,
+      message: `${err instanceof Error ? err.message : '沒辦法備份'}。仍要繼續嗎？（建議先到「系統 → 一鍵備份」手動備份）`,
       confirmText: '仍要繼續',
       cancelText: '先不要',
       danger: true,

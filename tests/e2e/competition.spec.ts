@@ -26,7 +26,7 @@ test('設定各年級班級數與積分規則', async ({ page }) => {
     .toMatchObject({ 5: 11, 6: 2 });
 
   // 積分規則：預設學校辦法；改第一個規則的分數
-  await gotoAdminSection(page, '設定');
+  await gotoAdminSection(page, '系統');
   const rules = panel.getByTestId('scoring-rule');
   await expect(rules).toHaveCount(3);
   await expect(rules.first()).toContainText('第 1 名 7 分');
