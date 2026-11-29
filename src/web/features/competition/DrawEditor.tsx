@@ -4,7 +4,7 @@
 // 個人徑賽一班兩位都列在同一塊，旁邊寫姓名（管理者看到全名）。
 // 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）；整塊填好後，同班兩位同一組、人少的組用了平常不用的道（黃）。
 // 「人少的組用哪幾道」存在專案設定 settings.drawLaneUsage（見 shared/draw.ts 的 lanesForSize），電腦抽籤也照這個排道。
-import { AlertTriangle, CheckCircle2, Dices, EyeOff, Lock, LockOpen, Megaphone, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Dices, EyeOff, Lock, LockOpen, Megaphone, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -248,6 +248,30 @@ export function DrawEditor() {
     }
   };
 
+  /** 清空這個年級的組道（正式抽籤前從空白開始；使用者 11/29）。已公布的一起取消公布；可以「復原上一次儲存」 */
+  const savedCount = Object.keys(saved).length;
+  const clearGrade = async () => {
+    const label = GRADES[grade - 1].label;
+    const ok = await confirmDialog({
+      title: `清空${label}的組道`,
+      message: `${label}已存的 ${savedCount} 格組道會全部清掉${publishedAt ? '，也會取消公布（導師看不到）' : ''}。名單不會動。清錯了可以按「復原上一次儲存」。`,
+      confirmText: '清空',
+      cancelText: '不要改',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await draws.save(grade, {});
+      if (publishedAt) await draws.setPublished(grade, false);
+      toast(`已清空${label}的組道`, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '清空失敗', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const computerDraw = async (block: DrawBlock) => {
     const ids = block.rows.map((r) => r.id);
     const filled = ids.some((id) => draft[id]);
@@ -349,6 +373,9 @@ export function DrawEditor() {
                 復原上一次儲存
               </Button>
             )}
+            <Button size="sm" icon={<Trash2 className="size-3.5" />} onClick={() => void clearGrade()} disabled={busy || locked || savedCount === 0} data-testid="draw-clear">
+              清空這個年級
+            </Button>
             <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => void openShow()} disabled={locked} data-testid="draw-open-show">
               一鍵抽籤（動畫）
             </Button>

@@ -301,3 +301,28 @@ test('電腦抽籤：11 班 22 人每組 6 道 → 4 組 6、6、5、5，同一�
   await usage.getByLabel('5 人的組用哪幾道').selectOption({ label: '第 1～5 道（預設）' });
   await expect(usage).toContainText('用預設');
 });
+
+test('清空這個年級：公布後鎖住不能清；解除鎖定後清空，組道清掉、取消公布，名單不動', async ({ page }) => {
+  expect((await page.request.put(`/api/projects/${PROJECT_ID}/draws`, { headers: auth, data: { grade: 6, codes: { '601-60M-男-1': '1-3', '602-60M-男-1': '2-4' } } })).ok()).toBe(true);
+  expect((await page.request.post(`/api/projects/${PROJECT_ID}/draws/publish`, { headers: auth, data: { grade: 6, published: true } })).ok()).toBe(true);
+  const editor = await openDraw(page);
+  await editor.getByRole('button', { name: '六年級', exact: true }).click();
+  await expect(editor.getByTestId('draw-601-60M-男-1')).toHaveValue('1-3');
+  await expect(editor.getByTestId('draw-clear')).toBeDisabled();
+
+  await editor.getByTestId('draw-unlock').click();
+  await page.getByRole('button', { name: '解除鎖定', exact: true }).last().click();
+  await editor.getByTestId('draw-clear').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('2 格');
+  await expect(dialog).toContainText('取消公布');
+  await dialog.getByRole('button', { name: '清空', exact: true }).click();
+
+  await expect(editor.getByTestId('draw-601-60M-男-1')).toHaveValue('');
+  await expect(editor.getByTestId('draw-publish-status')).toContainText('還沒公布');
+  await expect(editor.getByTestId('draw-clear')).toBeDisabled();
+  const draws = (await (await page.request.get(`/api/projects/${PROJECT_ID}/draws`, { headers: auth })).json()) as { codes: Record<string, string> };
+  expect(Object.keys(draws.codes).filter((id) => id.startsWith('6'))).toHaveLength(0);
+  const roster = (await (await page.request.get(`/api/projects/${PROJECT_ID}/roster`, { headers: auth })).json()) as { entries: { classCode: string }[] };
+  expect(roster.entries.some((e) => e.classCode === '601')).toBe(true);
+});
