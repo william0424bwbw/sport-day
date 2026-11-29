@@ -91,6 +91,10 @@ node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('
 - **備份檔含學生姓名**：`backups/` 列在 `.gitignore`，不進版控；`BACKUP_MIRROR_DIR` 也要是只有自己能看的資料夾。
 - 和 SQL 備份的筆數不同時只警告（運動會當天成績一直在寫，兩次讀取之間有變動是正常的）。
 
+### 網頁上的一鍵備份（11/29）
+後台「賽前準備 → 一鍵備份」（只有管理者）：按「立刻備份」會把賽程（含設定）、名單、抽籤、成績存一個 JSON 到 R2（`backup~/<專案>/<時間>.json`，每個專案留最近 60 份），同時下載到這台裝置；抽籤「清空這個年級／清空全部年級」、一鍵抽籤會換掉組道時也會自動先備份。只寫 R2、不寫 D1。附件清理（`r2-cleanup.sh`）會跳過 `backup~/`。
+還原不做成按鈕：檔案裡的 `roster`、`draws`、`results` 和 API 回傳的格式一樣，拆出來用 `import-competition.sh` 匯回；`project` 用 `import-json.sh`。程式：`src/worker/fullBackup.ts`。
+
 ## 運動會當天出事怎麼救
 
 先判斷是「資料錯了」還是「程式壞了」，再挑影響最小的方法。**任何還原前都先跑一次 `bash scripts/backup.sh`**（下面的腳本會自動做）。

@@ -273,6 +273,25 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const cleaned = await (await cleanupRes({ confirm: '刪除沒有用到的附件' })).json();
     t.check('附件清理：剛上傳的不刪', Array.isArray(cleaned.deleted) && cleaned.deleted.length === 0, JSON.stringify(cleaned));
     t.check('附件清理後還讀得到', (await api(attPath('r2-att-pdf1'))).ok);
+
+    // 一鍵備份（src/worker/fullBackup.ts）：存到 R2 的 backup~/，附件清單、清理都不碰
+    const backupPost = (body, auth = authed.headers) =>
+      api('/api/projects/t-r2/backups', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    t.check('一鍵備份：沒登入 → 401', (await backupPost({}, {})).status === 401);
+    t.check('一鍵備份：原因不對 → 400', (await backupPost({ reason: 'x' })).status === 400);
+    const bk = await (await backupPost({ reason: 'clear-all' })).json();
+    t.check('一鍵備份：回傳名稱、原因、筆數', /^\d{8}-\d{6}-\d{3}-clear-all$/.test(bk.backup?.name) && bk.backup.reason === 'clear-all' && bk.backup.summary?.events >= 1, JSON.stringify(bk));
+    const bkList = await (await api('/api/projects/t-r2/backups', authed)).json();
+    t.check('一鍵備份：清單有剛剛那一份', bkList.backups?.[0]?.name === bk.backup.name && bkList.backups[0].reason === 'clear-all', JSON.stringify(bkList));
+    t.check('一鍵備份：沒登入看不到清單', (await api('/api/projects/t-r2/backups')).status === 401);
+    const bkFile = await api(`/api/projects/t-r2/backups/${bk.backup.name}`, authed);
+    const bkBody = bkFile.ok ? await bkFile.json() : null;
+    t.check('一鍵備份：下載的檔案有賽程、名單、抽籤、成績', bkBody?.format === 'sport-day-full-backup' && Array.isArray(bkBody.project?.events)
+      && Array.isArray(bkBody.roster?.entries) && typeof bkBody.draws?.codes === 'object' && Array.isArray(bkBody.results?.units), JSON.stringify(bkBody)?.slice(0, 300));
+    t.check('一鍵備份：沒登入不能下載', (await api(`/api/projects/t-r2/backups/${bk.backup.name}`)).status === 401);
+    t.check('一鍵備份：名稱格式不對 → 404', (await api('/api/projects/t-r2/backups/..%2Fx', authed)).status === 404);
+    const listed2 = await (await api('/api/attachments', authed)).json();
+    t.check('一鍵備份：附件清單不包含備份檔', !(listed2.objects || []).some((o) => o.key.startsWith('backup~/')), JSON.stringify(listed2.objects?.map((o) => o.key)));
   }
 
   // 版本紀錄

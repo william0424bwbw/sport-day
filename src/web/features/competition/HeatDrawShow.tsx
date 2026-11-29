@@ -21,6 +21,7 @@ import { useRoster } from '../../stores/roster';
 import { useCanDoJob } from '../../stores/staff';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
+import { autoBackup } from '../admin/autoBackup';
 import { toast } from '../../ui/Toast';
 import { Notice, ShowButton, Stage } from '../show/ShowParts';
 import { playReveal, playTick, reducedMotion, toggleFullscreen, unlockSound, useRollingNumber } from '../show/showUtils';
@@ -243,6 +244,8 @@ function HeatDrawShow({ initialGrade, back }: { initialGrade: number | null; bac
       danger: replacing,
     });
     if (!ok) return;
+    // 會換掉原本的組道：先自動備份（管理者）
+    if (replacing && !(await autoBackup('redraw'))) return;
     stop();
     setBusy(true);
     const snapshot = Object.fromEntries(chosenGrades.map((g) => [g, gradeCodes(useDraws.getState().codes, g)]));

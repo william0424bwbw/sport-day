@@ -1,6 +1,7 @@
 // API client：與網頁同網域的 /api/...（Worker 提供）
 
 import { AWARD_TOKEN_HEADER, type AwardListData } from '@shared/awardList';
+import type { BackupMeta, BackupReason } from '@shared/fullBackup';
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
 import type { FinalLane } from '@shared/finalAdvance';
 import type { RosterEntry } from '@shared/roster';
@@ -669,6 +670,28 @@ export function fetchPracticeInfo(officialId: string, token: string): Promise<Pr
 /** 把正式專案複製到練習場（取代練習場原本的資料；成績不複製；管理者） */
 export function resetPractice(officialId: string, token: string): Promise<PracticeCopyResult> {
   return request(`${projectPath(officialId)}/practice`, { method: 'POST', headers: authHeader(token) });
+}
+
+/** 一鍵備份：雲端存一份（賽程、名單、抽籤、成績），回傳這一份的資訊（管理者） */
+export async function createBackup(projectId: string, token: string, reason: BackupReason = 'manual'): Promise<BackupMeta> {
+  const res = await request<{ backup: BackupMeta }>(`${projectPath(projectId)}/backups`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...authHeader(token) },
+    body: JSON.stringify({ reason }),
+  });
+  return res.backup;
+}
+
+/** 雲端最近的備份（新的在前；管理者） */
+export async function listBackups(projectId: string, token: string): Promise<BackupMeta[]> {
+  return (await request<{ backups: BackupMeta[] }>(`${projectPath(projectId)}/backups`, { headers: authHeader(token) })).backups;
+}
+
+/** 下載某一份備份的內容（文字） */
+export async function fetchBackupText(projectId: string, token: string, name: string): Promise<string> {
+  const res = await apiFetch(`${projectPath(projectId)}/backups/${encodeURIComponent(name)}`, { headers: authHeader(token) });
+  if (!res.ok) throw await responseError(res);
+  return res.text();
 }
 
 /** 公布／取消公布決賽道次（管理者；決賽抽籤確認後，導師才看得到組道） */

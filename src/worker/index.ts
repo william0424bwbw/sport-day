@@ -43,6 +43,7 @@ import { MAX_PHOTO_BYTES, PHOTO_TYPES } from '../shared/resultTypes.ts';
 import { CLEAR_CONFIRM_TEXT, clearAllResults, readClearStatus, undoLastClear } from './resultClear.ts';
 import { isPracticeId, practiceIdOf } from '../shared/practice.ts';
 import { copyToPractice, readPracticeInfo } from './practice.ts';
+import { handleBackups } from './fullBackup.ts';
 import { readIntegrityIssues } from './integrity.ts';
 import { checkAwardToken, createAwardLink, disableAwardLink, getAwardLinkMeta, readAwardList } from './awardLink.ts';
 import { AWARD_TOKEN_HEADER } from '../shared/awardList.ts';
@@ -498,6 +499,13 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
   if (rs) {
     if (!ID_RE.test(rs[1])) return json({ error: 'not_found' }, 404);
     return handleResults(request, env, ctx, rs[1], rs[2] as ResultsRoute, rs[3], rs[4] as ResultsAction | undefined);
+  }
+
+  // 一鍵備份（src/worker/fullBackup.ts；限管理者）：POST／GET /api/projects/:id/backups、GET /api/projects/:id/backups/:name
+  const bk = url.pathname.match(/^\/api\/projects\/([^/]+)\/backups(?:\/([^/]+))?$/);
+  if (bk) {
+    if (!ID_RE.test(bk[1])) return json({ error: 'not_found' }, 404);
+    return handleBackups(request, { db: env.DB, bucket: env.ATTACHMENTS, admin: isAdmin(request, env) }, bk[1], bk[2]);
   }
 
   // /api/projects/:id/practice：把正式專案複製到練習場（<id>-practice），取代練習場原本的資料；限管理者。

@@ -15,6 +15,7 @@ import {
   sniffAttachmentType,
 } from '../shared/attachments.ts';
 import { BODY_LIMITS, parseJsonBody } from './body.ts';
+import { BACKUP_PREFIX } from './fullBackup.ts';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' };
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
@@ -135,6 +136,8 @@ export async function listStored(bucket: R2Bucket, db: D1Database, minAgeDays: n
   for (let page = 0; page < 1000; page++) {
     const res = await bucket.list({ cursor, limit: 1000, include: ['customMetadata'] });
     for (const o of res.objects) {
+      // 一鍵備份的檔案（fullBackup.ts）不是附件：不列出、不清理
+      if (o.key.startsWith(BACKUP_PREFIX)) continue;
       const uploaded = o.uploaded instanceof Date ? o.uploaded.getTime() : Number(o.uploaded);
       const referenced = refs.has(o.key);
       out.push({

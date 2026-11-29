@@ -46,6 +46,7 @@ import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
+import { autoBackup } from '../admin/autoBackup';
 import { DrawPrint } from './DrawPrint';
 import { mergeCodes, mergeRelay } from './draftMerge';
 
@@ -260,7 +261,7 @@ export function DrawEditor() {
       cancelText: '不要改',
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || !(await autoBackup('clear-grade'))) return;
     setBusy(true);
     try {
       await draws.save(grade, {});
@@ -300,7 +301,7 @@ export function DrawEditor() {
       cancelText: '不要改',
       danger: true,
     });
-    if (!ok) return;
+    if (!ok || !(await autoBackup('clear-all'))) return;
     setBusy(true);
     try {
       for (const n of gradesWithCodes) {
