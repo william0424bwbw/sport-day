@@ -34,6 +34,7 @@ import {
   type DrawBlock,
   type DrawIssue,
   type LaneUsage,
+  gradeOfDrawId,
 } from '@shared/draw';
 import type { RosterEntry } from '@shared/roster';
 import { isDrawLocked, useDraws } from '../../stores/draws';
@@ -272,6 +273,48 @@ export function DrawEditor() {
     }
   };
 
+  /** 清空全部年級（正式抽籤前一次從空白開始）：已公布的要先同意解除鎖定；全部取消公布 */
+  const gradesWithCodes = GRADES.map((g) => g.n).filter((n) => Object.keys(draws.codes).some((id) => gradeOfDrawId(id) === n));
+  const clearAll = async () => {
+    if (dirty) {
+      const ok = await confirmDialog({ title: '還沒儲存', message: '這個年級輸入的內容還沒儲存，清空全部會放棄。', confirmText: '放棄並繼續', danger: true });
+      if (!ok) return;
+    }
+    const names = (ns: number[]) => ns.map((n) => GRADES[n - 1].label).join('、');
+    const lockedGrades = gradesWithCodes.filter((n) => isDrawLocked(draws, n));
+    if (lockedGrades.length) {
+      const ok = await confirmDialog({
+        title: '有年級已公布、已鎖定',
+        message: `${names(lockedGrades)}已經公布、鎖定中。要一起解除鎖定並清空嗎？`,
+        confirmText: '解除鎖定',
+        cancelText: '不要改',
+        danger: true,
+      });
+      if (!ok) return;
+    }
+    const total = Object.keys(draws.codes).length;
+    const ok = await confirmDialog({
+      title: '清空全部年級的組道',
+      message: `${names(gradesWithCodes)}共 ${total} 格組道會全部清掉，已公布的也會取消公布。名單不會動。「復原上一次儲存」只能救回最後清的那個年級，清空前請先備份。`,
+      confirmText: '全部清空',
+      cancelText: '不要改',
+      danger: true,
+    });
+    if (!ok) return;
+    setBusy(true);
+    try {
+      for (const n of gradesWithCodes) {
+        await draws.save(n, {});
+        if (useDraws.getState().published[n]) await draws.setPublished(n, false);
+      }
+      toast(`已清空${names(gradesWithCodes)}的組道`, 'success');
+    } catch (err) {
+      toast(err instanceof Error ? err.message : '清空失敗', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const computerDraw = async (block: DrawBlock) => {
     const ids = block.rows.map((r) => r.id);
     const filled = ids.some((id) => draft[id]);
@@ -375,6 +418,9 @@ export function DrawEditor() {
             )}
             <Button size="sm" icon={<Trash2 className="size-3.5" />} onClick={() => void clearGrade()} disabled={busy || locked || savedCount === 0} data-testid="draw-clear">
               清空這個年級
+            </Button>
+            <Button size="sm" icon={<Trash2 className="size-3.5" />} onClick={() => void clearAll()} disabled={busy || gradesWithCodes.length === 0} data-testid="draw-clear-all">
+              清空全部年級
             </Button>
             <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => void openShow()} disabled={locked} data-testid="draw-open-show">
               一鍵抽籤（動畫）

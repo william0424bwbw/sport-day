@@ -326,3 +326,23 @@ test('清空這個年級：公布後鎖住不能清；解除鎖定後清空，�
   const roster = (await (await page.request.get(`/api/projects/${PROJECT_ID}/roster`, { headers: auth })).json()) as { entries: { classCode: string }[] };
   expect(roster.entries.some((e) => e.classCode === '601')).toBe(true);
 });
+
+test('清空全部年級：已公布的先問要不要解除鎖定，再確認一次，全部清掉、取消公布', async ({ page }) => {
+  expect((await page.request.put(`/api/projects/${PROJECT_ID}/draws`, { headers: auth, data: { grade: 6, codes: { '601-60M-男-1': '1-3' } } })).ok()).toBe(true);
+  expect((await page.request.post(`/api/projects/${PROJECT_ID}/draws/publish`, { headers: auth, data: { grade: 6, published: true } })).ok()).toBe(true);
+  const editor = await openDraw(page);
+  await editor.getByRole('button', { name: '六年級', exact: true }).click();
+  await expect(editor.getByTestId('draw-601-60M-男-1')).toHaveValue('1-3');
+  await editor.getByTestId('draw-clear-all').click();
+  await expect(page.getByRole('dialog')).toContainText('鎖定中');
+  await page.getByRole('button', { name: '不要改', exact: true }).click();
+  await expect(editor.getByTestId('draw-601-60M-男-1')).toHaveValue('1-3');
+
+  await editor.getByTestId('draw-clear-all').click();
+  await page.getByRole('button', { name: '解除鎖定', exact: true }).last().click();
+  await page.getByRole('button', { name: '全部清空', exact: true }).click();
+  await expect(editor.getByTestId('draw-601-60M-男-1')).toHaveValue('');
+  await expect(editor.getByTestId('draw-publish-status')).toContainText('還沒公布');
+  const draws = (await (await page.request.get(`/api/projects/${PROJECT_ID}/draws`, { headers: auth })).json()) as { codes: Record<string, string> };
+  expect(Object.keys(draws.codes)).toHaveLength(0);
+});
