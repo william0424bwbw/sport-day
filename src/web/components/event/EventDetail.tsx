@@ -24,6 +24,7 @@ import { LiveControls } from './LiveControls';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
 import { useCheckIn } from '../../hooks/useCheckIn';
+import { EventDrawList } from '../../features/competition/EventDrawList';
 import { EventResultsLink } from '../../features/resultBoard/EventResultsLink';
 
 export interface EventDetailProps {
@@ -243,6 +244,8 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
             </p>
           </Section>
       )}
+
+      {ev.id && <EventDrawList eventId={ev.id} dateId={ev.dateId} />}
 
       {show.laneNote && (
         <Section title="道次備註">

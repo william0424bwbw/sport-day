@@ -14,7 +14,7 @@ import { heatDrawShow, mergeGradeCodes, type HeatDrawCell, type HeatDrawResult, 
 import { maskName, RELAY_ITEM } from '@shared/roster';
 import { useMeetName } from '../../hooks/useMeetName';
 import { readJSON, STORAGE_PREFIX, writeJSON } from '../../services/storage';
-import { useDraws } from '../../stores/draws';
+import { isDrawLocked, useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
 import { staffAuth } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
@@ -211,6 +211,19 @@ function HeatDrawShow({ initialGrade, back }: { initialGrade: number | null; bac
   const draw = async (redraw: boolean) => {
     if (busy || !chosen.length) return;
     unlockSound();
+    // 已公布的年級是鎖住的：先問一次要不要解除鎖定（使用者 11/29：抽完怕亂跑，要多一道確認）
+    const lockedGrades = chosenGrades.filter((g) => isDrawLocked(useDraws.getState(), g));
+    if (lockedGrades.length) {
+      const unlockOk = await confirmDialog({
+        title: '已公布、已鎖定',
+        message: `${gradeNames(lockedGrades)}的組道已經公布、鎖定中。要解除鎖定並重抽嗎？`,
+        confirmText: '解除鎖定',
+        cancelText: '不要改',
+        danger: true,
+      });
+      if (!unlockOk) return;
+      for (const g of lockedGrades) useDraws.getState().unlock(g);
+    }
     const replacing = redraw || filled > 0;
     const ok = await confirmDialog({
       title: redraw ? '重抽' : '開始抽籤',

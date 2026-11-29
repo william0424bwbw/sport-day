@@ -83,6 +83,19 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   await expect(editor.getByTestId('draw-publish-status')).toContainText('已公布');
   await expect(editor.getByTestId('draw-publish')).toHaveText('取消公布');
 
+  // 公布後鎖住：不能改、不能儲存、不能開一鍵抽籤；解除鎖定要再確認一次（按「不要改」維持鎖住）
+  await expect(editor.getByTestId('draw-locked')).toBeVisible();
+  await expect(cell601).toBeDisabled();
+  await expect(editor.getByTestId('draw-open-show')).toBeDisabled();
+  await editor.getByTestId('draw-unlock').click();
+  await page.getByRole('button', { name: '不要改', exact: true }).click();
+  await expect(editor.getByTestId('draw-locked')).toBeVisible();
+  await editor.getByTestId('draw-unlock').click();
+  await page.getByRole('button', { name: '解除鎖定', exact: true }).last().click();
+  await expect(editor.getByTestId('draw-locked')).toHaveCount(0);
+  await expect(cell601).toBeEnabled();
+  await expect(editor.getByTestId('draw-open-show')).toBeEnabled();
+
   // 列印：空白表與填入結果
   await editor.getByRole('radio', { name: '列印抽籤表' }).click();
   const preview = editor.getByTestId('draw-preview');
@@ -109,6 +122,13 @@ test('照紙本輸入抽籤結果、檢查重複、儲存後老師看得到道�
   await expect(row(/4×100接力/).getByTestId('draw-badge')).toHaveText(['第1組第2道']); // 整隊一個
   await expect(row(/大隊接力/).getByTestId('event-roster')).toContainText('本班');
   await expect(row(/大隊接力/).getByTestId('draw-badge')).toHaveText('第3道');
+
+  // 賽程細節直接列組別道次（不用再上傳道次表的照片）
+  await row(/60M 預賽/).first().click();
+  const list = page.getByTestId('event-draw-list');
+  await expect(list).toBeVisible();
+  await expect(list.getByTestId('event-draw-row').filter({ hasText: '601' }).first()).toContainText('1-5');
+  await expect(list).toContainText('王○一');
 });
 
 test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數，檢錄名單、老師畫面看得到', async ({ page }, testInfo) => {

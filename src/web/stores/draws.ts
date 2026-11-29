@@ -25,7 +25,13 @@ interface DrawsStore {
   undo: () => Promise<{ grade: number; restored: number }>;
   /** 公布／取消公布一個年級（導師看不看得到組道） */
   setPublished: (grade: number, published: boolean) => Promise<void>;
+  /** 這台裝置暫時解除鎖定的年級（已公布的年級預設鎖住，不能改、不能重抽；使用者 11/29：抽完怕亂跑） */
+  unlocked: Record<number, true>;
+  unlock: (grade: number) => void;
 }
+
+/** 已公布、這台裝置沒解除鎖定 = 鎖住 */
+export const isDrawLocked = (s: Pick<DrawsStore, 'published' | 'unlocked'>, grade: number) => !!s.published[grade] && !s.unlocked[grade];
 
 /** 管理者、各組的身分（伺服器依分工決定能不能存；沒登入 = 一般人） */
 const editAuth = () => {
@@ -38,6 +44,7 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
   lastSave: null,
   published: {},
   version: 0,
+  unlocked: {},
   loaded: false,
   loading: false,
   error: null,
@@ -85,8 +92,16 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     const auth = editAuth();
     if (!auth) throw new Error('需要管理者或負責抽籤的組別密碼');
     await publishDraws(useSession.getState().projectId, auth, { grade, published });
+    // 重新公布 = 重新鎖住
+    if (published) {
+      const next = { ...get().unlocked };
+      delete next[grade];
+      set({ unlocked: next });
+    }
     await get().refresh();
   },
+
+  unlock: (grade) => set({ unlocked: { ...get().unlocked, [grade]: true } }),
 }));
 
 // 其他裝置更新了抽籤結果：讀過的畫面重新讀取（錯開時間，避免所有手機同時讀）

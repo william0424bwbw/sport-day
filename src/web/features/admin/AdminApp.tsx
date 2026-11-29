@@ -51,7 +51,6 @@ import { prepGroupsOf, RECORD_GROUP_ID } from '@shared/prepTodos';
 import { isPracticeId } from '@shared/practice';
 import { PracticeBanner } from '../practice/PracticeBanner';
 import { withPracticePrefix } from '../practice/practiceNav';
-import { PracticeCard } from '../practice/PracticeCard';
 
 const ICONS: Record<AdminSectionId, LucideIcon> = {
   prep: ListChecks,
@@ -350,7 +349,6 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
             <MeetRecordSettings />
           </section>
           {token && <RecordPasswordCard token={token} />}
-          {token && <PracticeCard token={token} />}
           {token && <ClearResultsCard token={token} />}
         </div>
       );

@@ -80,6 +80,14 @@ test('一鍵抽籤：抽一個年級、依項目揭曉、直接看結果、存�
   await expect(show.getByTestId('heat-show-publish')).toHaveCount(0);
   expect(Object.keys(await read()).filter((id) => id.startsWith('6'))).toHaveLength(12);
 
+  // 公布後鎖住：重抽先問要不要解除鎖定，按「不要改」什麼都不變
+  const afterPublish = await codes();
+  await show.getByTestId('heat-show-redraw').click();
+  await expect(page.getByRole('dialog')).toContainText('已經公布、鎖定中');
+  await page.getByRole('button', { name: '不要改', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  expect(await codes()).toEqual(afterPublish);
+
   // 還原抽籤前：回到只有舊的那一格
   await show.getByTestId('heat-show-restore').click();
   await page.getByRole('button', { name: '還原' }).last().click();

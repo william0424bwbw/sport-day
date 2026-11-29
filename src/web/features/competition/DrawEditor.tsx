@@ -4,7 +4,7 @@
 // 個人徑賽一班兩位都列在同一塊，旁邊寫姓名（管理者看到全名）。
 // 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）；整塊填好後，同班兩位同一組、人少的組用了平常不用的道（黃）。
 // 「人少的組用哪幾道」存在專案設定 settings.drawLaneUsage（見 shared/draw.ts 的 lanesForSize），電腦抽籤也照這個排道。
-import { AlertTriangle, CheckCircle2, Dices, EyeOff, Megaphone, RotateCcw, Save, Sparkles } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Dices, EyeOff, Lock, LockOpen, Megaphone, RotateCcw, Save, Sparkles } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import {
@@ -36,7 +36,7 @@ import {
   type LaneUsage,
 } from '@shared/draw';
 import type { RosterEntry } from '@shared/roster';
-import { useDraws } from '../../stores/draws';
+import { isDrawLocked, useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
 import { saveSettings } from '../../stores/staff';
 import { useRoster } from '../../stores/roster';
@@ -143,6 +143,20 @@ export function DrawEditor() {
   const check = useMemo(() => checkDraws(blocks, draft, lanes, entries, usage), [blocks, draft, lanes, entries, usage]);
 
   const publishedAt = draws.published[grade];
+  const locked = isDrawLocked(draws, grade);
+  const undoLocked = !!draws.lastSave && isDrawLocked(draws, draws.lastSave.grade);
+  /** 解除鎖定（已公布的年級預設鎖住，避免不小心改到或重抽；只在這台裝置、重新整理或再按公布就會再鎖住） */
+  const unlock = async () => {
+    const label = GRADES[grade - 1].label;
+    const ok = await confirmDialog({
+      title: `解除${label}的鎖定`,
+      message: `${label}的組道已經公布給導師。解除鎖定後可以修改或重抽，導師會立刻看到新的組道。確定要解除嗎？`,
+      confirmText: '解除鎖定',
+      cancelText: '不要改',
+      danger: true,
+    });
+    if (ok) draws.unlock(grade);
+  };
   /** 公布／取消公布這個年級的組道（導師看不看得到） */
   const togglePublish = async () => {
     const on = !publishedAt;
@@ -315,16 +329,27 @@ export function DrawEditor() {
         <DrawPrint grade={grade} codes={draft} relay={relay} />
       ) : (
         <>
+          {locked && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 p-3" data-testid="draw-locked">
+              <Lock className="size-5 shrink-0 text-emerald-700" aria-hidden />
+              <p className="min-w-0 flex-1 text-sm font-semibold text-emerald-900">
+                已公布、已鎖定：組道不能改，也不能重抽（避免不小心改到）。要改請先按「解除鎖定」。
+              </p>
+              <Button size="sm" icon={<LockOpen className="size-3.5" />} onClick={() => void unlock()} data-testid="draw-unlock">
+                解除鎖定
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
-            <Button variant="primary" icon={<Save className="size-4" />} onClick={save} disabled={busy || !dirty}>
+            <Button variant="primary" icon={<Save className="size-4" />} onClick={save} disabled={busy || !dirty || locked}>
               {busy ? '儲存中…' : '儲存'}
             </Button>
             {draws.lastSave && (
-              <Button size="sm" icon={<RotateCcw className="size-3.5" />} onClick={undo}>
+              <Button size="sm" icon={<RotateCcw className="size-3.5" />} onClick={undo} disabled={undoLocked}>
                 復原上一次儲存
               </Button>
             )}
-            <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => void openShow()} data-testid="draw-open-show">
+            <Button size="sm" icon={<Sparkles className="size-3.5" />} onClick={() => void openShow()} disabled={locked} data-testid="draw-open-show">
               一鍵抽籤（動畫）
             </Button>
             <Button
@@ -347,7 +372,7 @@ export function DrawEditor() {
             照紙本一格一格打「組-道」，例如 1-5（也可以只打 15），按 Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。
             {entries.length === 0 && ' 名單還沒匯入：項目先依預設列出，匯入後會自動照名單調整。'}
           </p>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="draw-blocks">
+          <fieldset disabled={locked} className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3" data-testid="draw-blocks">
             {blocks.map((b) => (
               <DrawBlockCard
                 key={b.key}
@@ -361,7 +386,7 @@ export function DrawEditor() {
                 onRelayChange={setRelay}
               />
             ))}
-          </div>
+          </fieldset>
         </>
       )}
     </div>
