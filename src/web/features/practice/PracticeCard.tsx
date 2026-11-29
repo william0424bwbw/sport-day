@@ -1,7 +1,7 @@
-// 後台「設定」→ 練習場：建立／重設練習場、進入或離開練習場、給紀錄組的練習網址。
+// 後台「設定」→ 練習場：建立／重設練習場、進入或離開練習場、指到各組的練習場連結。
 // 練習場 = 正式專案的副本（<正式代碼>-practice）；只會從正式版複製到練習場，不會反過來。
 import { isPracticeId, officialIdOf, practiceIdOf } from '@shared/practice';
-import { Copy, FlaskConical, LogIn, RotateCcw, Undo2 } from 'lucide-react';
+import { FlaskConical, LogIn, RotateCcw, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
 import { fetchPracticeInfo, resetPractice, type PracticeInfo } from '../../services/api';
@@ -9,7 +9,7 @@ import { useSession } from '../../stores/session';
 import { Button } from '../../ui/Button';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
-import { enterPractice, leavePractice, practiceUrl } from './practiceNav';
+import { enterPractice, leavePractice } from './practiceNav';
 import { PracticeGuideButton } from './PracticeGuide';
 
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -17,31 +17,6 @@ const formatTime = (ms: number) => {
   const d = new Date(ms);
   return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 };
-
-async function copyText(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast('已複製網址', 'success');
-  } catch {
-    toast('無法複製，請手動選取網址', 'error');
-  }
-}
-
-function UrlRow({ label, url, testId }: { label: string; url: string; testId: string }) {
-  return (
-    <div className="space-y-1">
-      <p className="text-xs font-semibold text-slate-500">{label}</p>
-      <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-lg border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-700" data-testid={testId}>
-          {url}
-        </code>
-        <Button size="sm" icon={<Copy className="size-3.5" />} onClick={() => void copyText(url)} aria-label={`複製${label}`}>
-          複製
-        </Button>
-      </div>
-    </div>
-  );
-}
 
 export function PracticeCard({ token }: { token: string }) {
   const projectId = useSession((s) => s.projectId);
@@ -133,8 +108,6 @@ export function PracticeCard({ token }: { token: string }) {
       </div>
       {exists && (
         <div className="space-y-2 rounded-lg bg-slate-50 p-2.5">
-          <p className="text-sm text-slate-600">把網址給要練習的老師，打開就會進到練習場（畫面上方有「練習場」提示條）：</p>
-          <UrlRow label="練習場（賽程）網址" url={practiceUrl(officialId)} testId="practice-url" />
           {/* 各組的練習場連結統一在「賽前準備 → 管理組別與各組密碼」（使用者 11/29：入口不要重複） */}
           <Link to="/admin/prep" className="inline-block text-sm font-semibold text-blue-700 underline" data-testid="practice-group-links">
             各組的練習場連結：到「賽前準備 → 管理組別與各組密碼」按「練習場連結」
