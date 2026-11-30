@@ -8,6 +8,7 @@
 | 某功能何時做、何時部署、當時為什麼這樣決定 | `docs/history.md`（搜尋關鍵字或日期） |
 | 某功能的詳細設計 | `docs/results.md`（成績）、`docs/data-safety.md`（資料保護）、`docs/attachments-r2.md`（附件）、`docs/mobile-ux.md`（手機版）、`docs/feature-matrix.md`（新舊版功能對照） |
 | 給老師、各組的操作說明 | `docs/guide/` |
+| 導師使用介紹影片（怎麼重新產生） | `docs/video.md`（`bash scripts/make-video.sh`） |
 | 專案規範（寫法、部署方式） | `.claude/CLAUDE.md` |
 | 程式哪天改了什麼 | `git log` |
 

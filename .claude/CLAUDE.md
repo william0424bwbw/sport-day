@@ -31,6 +31,7 @@
 - 測試：`bash scripts/test.sh`（獨立本機資料庫；CI 部署前也會執行）
 - 部署：`bash scripts/deploy.sh`（測試 → 備份 → 用正式資料預演 migrations → 部署 → 部署前後資料比對；**push 不會自動部署**；GitHub Actions 的 `test.yml` 只跑測試，`deploy.yml` 只能手動觸發）
 - 新增 D1 migration：`npm run db:new -- <名稱>`
+- 導師使用介紹影片：`bash scripts/make-video.sh`（手機版＋電腦版 MP4 到桌面「運動會導師介紹影片」；旁白稿、聲音、做法見 `docs/video.md`）
 - 備份：`bash scripts/backup.sh`（SQL + 每個專案 JSON，複製到 `.env` 的 `BACKUP_MIRROR_DIR`）
 - 還原：網頁「設定 → 版本紀錄」；`bash scripts/import-json.sh <json> <專案>`；整個資料庫用 `bash scripts/restore-time.sh <時間>`
 - **不可以讓資料減少**：migration 若會刪除資料，deploy 的預演會擋下，需 `ALLOW_DATA_LOSS=1` 並先確認備份
