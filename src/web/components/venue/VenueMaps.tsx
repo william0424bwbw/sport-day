@@ -3,7 +3,7 @@
 import { Map as MapIcon } from 'lucide-react';
 import { useState, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react';
 import type { ScheduleEvent, Venue } from '@shared/types';
-import { checkInMapSource, venueMapSource } from '@shared/venueInfo';
+import { checkInMapSource, classAreaSource, venueMapSource } from '@shared/venueInfo';
 import { PhotoViewer } from '../../features/results/ResultBits';
 import { useCheckIn, type CheckInInfo } from '../../hooks/useCheckIn';
 import { useProject } from '../../stores/project';
@@ -193,6 +193,24 @@ export function CheckInPlace({ event, info, prefix, inButton }: { event: Schedul
         <span data-testid="checkin-place">{place || '檢錄處地圖'}</span>
       </MapTap>
     </>
+  );
+}
+
+/** 「本班休息區」連結（年級賽程選了班級時）；這班沒有標休息區 = 不顯示 */
+export function ClassAreaLink({ classCode, className }: { classCode: string | null; className?: string }) {
+  const settings = useProject((s) => s.settings);
+  const source = classAreaSource(settings, classCode, useAvailability());
+  if (!source || !classCode) return null;
+  const name = `${classCode} 班`;
+  return (
+    <MapTap
+      label={`看${name}的休息區`}
+      testId="class-area-link"
+      className={className}
+      onOpen={() => useVenueImages.getState().openSource(source, '本班休息區', `${name}休息區`)}
+    >
+      本班休息區
+    </MapTap>
   );
 }
 

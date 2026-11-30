@@ -3,7 +3,7 @@
 import { AlertTriangle, ImagePlus, Info, RefreshCw, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { MapMarker } from '@shared/types';
-import { aspectChanged, markersOnMap, type MarkerRef } from '@shared/venueInfo';
+import { aspectChanged, classAreasOf, markersOnMap, type MarkerRef } from '@shared/venueInfo';
 import { useProject } from '../../stores/project';
 import { useBaseMapUrl, useVenueImages } from '../../stores/venueImages';
 import { Button, IconButton } from '../../ui/Button';
@@ -39,7 +39,7 @@ export function BaseMapsCard() {
   return (
     <section className="rounded-xl border border-indigo-200 bg-indigo-50/50 p-3" data-testid="base-maps">
       <h3 className="text-base font-bold text-slate-900">校園地圖</h3>
-      <p className="mt-0.5 text-sm text-slate-600">上傳學校平面圖，再到下面每個場地按「在地圖上標位置」圈出場地和檢錄處。老師點場地名稱、檢錄地點就會看到圈起來的位置。</p>
+      <p className="mt-0.5 text-sm text-slate-600">上傳學校平面圖（圖片或 PDF，PDF 取第 1 頁），再到下面每個場地按「在地圖上標位置」圈出場地和檢錄處。老師點場地名稱、檢錄地點就會看到圈起來的位置。</p>
       <ul className="mt-2 space-y-2">
         {maps.map((m) => (
           <BaseMapRow key={m.id} mapId={m.id} name={m.name} onReplaced={(shifted) => setReplaced({ mapId: m.id, shifted })} />
@@ -51,7 +51,7 @@ export function BaseMapsCard() {
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/*,application/pdf,.pdf"
         className="hidden"
         aria-label="上傳校園地圖"
         data-testid="base-map-input"
@@ -68,10 +68,11 @@ function BaseMapRow({ mapId, name, onReplaced }: { mapId: string; name: string; 
   const url = useBaseMapUrl(mapId);
   const venues = useProject((s) => s.venues);
   const events = useProject((s) => s.events);
+  const settings = useProject((s) => s.settings);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState(name);
-  const used = markersOnMap(mapId, venues, events).length;
+  const used = markersOnMap(mapId, venues, events, classAreasOf(settings)).length;
 
   const rename = async () => {
     const next = draft.trim();
@@ -145,7 +146,7 @@ function BaseMapRow({ mapId, name, onReplaced }: { mapId: string; name: string; 
       <input
         ref={input}
         type="file"
-        accept="image/*"
+        accept="image/*,application/pdf,.pdf"
         className="hidden"
         aria-label={`更換「${name}」的圖片`}
         data-testid="base-map-replace-input"
@@ -165,15 +166,22 @@ function BaseMapRow({ mapId, name, onReplaced }: { mapId: string; name: string; 
 function ReplacedNotice({ mapId, shifted, onDismiss }: { mapId: string; shifted: boolean; onDismiss: () => void }) {
   const venues = useProject((s) => s.venues);
   const events = useProject((s) => s.events);
-  const refs = markersOnMap(mapId, venues, events);
+  const settings = useProject((s) => s.settings);
+  const refs = markersOnMap(mapId, venues, events, classAreasOf(settings));
   const [editing, setEditing] = useState<MarkerRef | null>(null);
   const label = (r: MarkerRef) => {
     if (r.owner === 'event') return `賽程「${events.find((e) => e.id === r.id)?.title || '未命名賽程'}」的檢錄處`;
+    if (r.owner === 'class') return `${r.id} 班的休息區`;
     const name = venues.find((v) => v.id === r.id)?.name ?? r.id;
     return r.field === 'mapMarker' ? `場地「${name}」` : `場地「${name}」的檢錄處`;
   };
   const save = (r: MarkerRef, marker: MapMarker | undefined) => {
     if (r.owner === 'event') useProject.getState().updateEvent(r.id, { checkInMarker: marker });
+    else if (r.owner === 'class') {
+      const { [r.id]: _, ...rest } = classAreasOf(useProject.getState().settings);
+      const next = marker ? { ...rest, [r.id]: marker } : rest;
+      useProject.getState().updateSettings({ classAreas: Object.keys(next).length ? next : undefined });
+    }
     else useProject.getState().updateVenue(r.id, { [r.field]: marker });
   };
   const Icon = shifted ? AlertTriangle : Info;

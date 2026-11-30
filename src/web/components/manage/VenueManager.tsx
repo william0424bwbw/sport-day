@@ -8,6 +8,7 @@ import { confirmDialog } from '../../ui/ConfirmDialog';
 import { TextField } from '../../ui/Field';
 import { toast } from '../../ui/Toast';
 import { BaseMapsCard } from '../venue/BaseMapsCard';
+import { ClassAreasCard } from '../venue/ClassAreasCard';
 import { ImageSlot } from '../venue/ImageSlot';
 import { MarkerField } from '../venue/MarkerEditor';
 import { VenueNames } from '../venue/VenueMaps';
@@ -66,6 +67,7 @@ export function VenueManager() {
   return (
     <div className="space-y-3">
       <BaseMapsCard />
+      <ClassAreasCard />
       <p className="text-sm text-slate-500">
         「檢錄地點」會顯示在每個賽程的檢錄時間後面（賽程也可以另外指定）。在校園地圖上標出場地和檢錄處，老師點場地名稱或檢錄地點就能看到位置。
       </p>

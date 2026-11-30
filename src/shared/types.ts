@@ -119,6 +119,8 @@ export interface ProjectSettings {
   equipmentLocations?: string[];
   /** 顯示設定：導師、工作人員各自看得到哪些欄位（見 shared/visibility.ts） */
   visibility?: Record<string, Record<string, boolean>>;
+  /** 各班休息區：三碼班級 → 校園地圖上的圈（見 shared/venueInfo.ts 的 classAreasOf） */
+  classAreas?: Record<string, MapMarker>;
   [extra: string]: unknown;
 }
 

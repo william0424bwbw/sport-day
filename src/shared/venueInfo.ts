@@ -142,16 +142,43 @@ export function checkInMapSource(ev: Pick<ScheduleEvent, 'id' | 'venueIds' | 'ch
 /** 用到某張校園地圖的圈（更換圖片後請管理者確認位置） */
 export type MarkerRef =
   | { owner: 'venue'; field: 'mapMarker' | 'checkInMarker'; id: string; marker: MapMarker }
-  | { owner: 'event'; field: 'checkInMarker'; id: string; marker: MapMarker };
+  | { owner: 'event'; field: 'checkInMarker'; id: string; marker: MapMarker }
+  | { owner: 'class'; field: 'classArea'; id: string; marker: MapMarker };
 
-export function markersOnMap(mapId: string, venues: Venue[], events: Pick<ScheduleEvent, 'id' | 'checkInMarker'>[]): MarkerRef[] {
+export function markersOnMap(
+  mapId: string,
+  venues: Venue[],
+  events: Pick<ScheduleEvent, 'id' | 'checkInMarker'>[],
+  classAreas: Record<string, MapMarker> = {},
+): MarkerRef[] {
   const out: MarkerRef[] = [];
   for (const v of venues) {
     if (v.mapMarker?.mapId === mapId) out.push({ owner: 'venue', field: 'mapMarker', id: v.id, marker: v.mapMarker });
     if (v.checkInMarker?.mapId === mapId) out.push({ owner: 'venue', field: 'checkInMarker', id: v.id, marker: v.checkInMarker });
   }
   for (const e of events) if (e.checkInMarker?.mapId === mapId) out.push({ owner: 'event', field: 'checkInMarker', id: e.id, marker: e.checkInMarker });
+  for (const [code, m] of Object.entries(classAreas)) if (m.mapId === mapId) out.push({ owner: 'class', field: 'classArea', id: code, marker: m });
   return out;
+}
+
+// ---- 各班休息區（settings.classAreas：三碼班級 → 圈） ----
+
+/** 設定裡的各班休息區（格式不對的略過；不檢查底圖還在不在） */
+export function classAreasOf(settings: { classAreas?: unknown } | undefined): Record<string, MapMarker> {
+  const raw = settings?.classAreas;
+  const out: Record<string, MapMarker> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [code, m] of Object.entries(raw as Record<string, unknown>)) {
+    if (/^\d{3}$/.test(code) && validMarker(m, { baseMap: () => true })) out[code] = m;
+  }
+  return out;
+}
+
+/** 某班的休息區（沒有標、或底圖已刪除 = null） */
+export function classAreaSource(settings: { classAreas?: unknown } | undefined, code: string | null, has: Pick<MapAvailability, 'baseMap'>): MapSource | null {
+  if (!code) return null;
+  const m = classAreasOf(settings)[code];
+  return m && validMarker(m, has) ? { type: 'marker', marker: m } : null;
 }
 
 /** 更換圖片後長寬比差多少才算「位置可能跑掉」（3%） */

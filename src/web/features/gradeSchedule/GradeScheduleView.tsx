@@ -18,7 +18,7 @@ import { GRADE_MODES, parseGradeMode } from '@shared/resultBoard';
 import type { ScheduleEvent } from '@shared/types';
 import { formatRange } from '@shared/time';
 import { venueNames } from '../../components/common/labels';
-import { CheckInText, VenueNames } from '../../components/venue/VenueMaps';
+import { CheckInText, ClassAreaLink, VenueNames } from '../../components/venue/VenueMaps';
 import { Segmented } from '../../components/settings/Segmented';
 import { useAudienceLabel } from '../../hooks/useAudienceLabel';
 import { useVisibility } from '../../hooks/useVisibility';
@@ -168,6 +168,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
         {isReferee && !refereeName && (
           <p className="text-xs text-slate-500">選自己的名字，會列出你負責的項目和職務（不分年級）</p>
         )}
+        {!isReferee && <ClassAreaLink classCode={classCode} className="text-sm" />}
         {classes.length > 0 && !classCode && (
           <p className="text-xs text-slate-500">
             {mode === 'schedule' ? '選了班級，會在每個項目下面列出本班選手' : '選了班級，會標出本班的名次'}

@@ -6,6 +6,8 @@ import {
   checkInMapVenueOrder,
   checkInPlaceOf,
   checkInPlaceVenueId,
+  classAreaSource,
+  classAreasOf,
   defaultCheckInPlace,
   markersOnMap,
   validMarker,
@@ -108,5 +110,25 @@ describe('校園地圖上的圈', () => {
     expect(aspectChanged(0.75, 0.76)).toBe(false);
     expect(aspectChanged(0.75, 0.8)).toBe(true);
     expect(aspectChanged(null, 0.8)).toBe(false);
+  });
+});
+
+describe('各班休息區', () => {
+  const m = { mapId: 'm1', x: 0.2, y: 0.3, r: 0.04 };
+  it('classAreasOf 只留三碼班級、格式正確的圈', () => {
+    expect(classAreasOf(undefined)).toEqual({});
+    expect(classAreasOf({ classAreas: [m] })).toEqual({});
+    expect(classAreasOf({ classAreas: { 601: m, 6: m, 602: { ...m, x: 2 }, 603: 'x' } })).toEqual({ 601: m });
+  });
+  it('classAreaSource：沒選班、沒標、底圖刪掉 = null', () => {
+    const settings = { classAreas: { 601: m } };
+    expect(classAreaSource(settings, '601', { baseMap: () => true })).toEqual({ type: 'marker', marker: m });
+    expect(classAreaSource(settings, null, { baseMap: () => true })).toBeNull();
+    expect(classAreaSource(settings, '602', { baseMap: () => true })).toBeNull();
+    expect(classAreaSource(settings, '601', { baseMap: () => false })).toBeNull();
+  });
+  it('markersOnMap 也列出這張圖上的休息區', () => {
+    const refs = markersOnMap('m1', [], [], { 601: m, 602: { ...m, mapId: 'm2' } });
+    expect(refs).toEqual([{ owner: 'class', field: 'classArea', id: '601', marker: m }]);
   });
 });

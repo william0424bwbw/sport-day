@@ -204,6 +204,8 @@ export const projectSettingsSchema = z.looseObject({
   announcements: z.array(announcementSchema).max(30).optional(),
   /** 各年級班級數（見 shared/competition.ts） */
   classCounts: z.record(z.string().max(2), z.number().int().min(0).max(30)).optional(),
+  /** 各班休息區：三碼班級 → 校園地圖上的圈（見 shared/venueInfo.ts 的 classAreasOf） */
+  classAreas: z.record(z.string().regex(/^\d{3}$/, { message: '班級要是三碼' }), mapMarkerSchema).optional(),
   /** 老師看到的學生姓名：全名、遮名、不顯示（見 shared/roster.ts） */
   rosterNameMode: z.enum(['full', 'mask', 'hidden']).optional(),
   homeView: z.enum(['auto', 'grade', 'today']).optional(),

@@ -15,6 +15,7 @@ import {
   uploadImage,
   type ImageTarget,
 } from '../services/api';
+import { toMapImage } from '../components/venue/pdfToImage';
 import { shrinkPhoto } from '../features/results/photo';
 import { useSession } from './session';
 
@@ -110,7 +111,7 @@ export const useVenueImages = create<VenueImagesStore>()((set, get) => {
     viewer: null,
 
     addBaseMap: async (file, name) => {
-      const blob = await shrinkPhoto(file, BASE_MAP_MAX_SIDE);
+      const blob = await shrinkPhoto(await toMapImage(file), BASE_MAP_MAX_SIDE);
       const meta = await uploadBaseMap(pid(), newMapId(), blob, token(), name);
       putMap(meta);
       return meta.id;
@@ -118,7 +119,7 @@ export const useVenueImages = create<VenueImagesStore>()((set, get) => {
     replaceBaseMap: async (mapId, file) => {
       const old = get().baseMaps.find((m) => m.id === mapId);
       const oldAspect = old ? await imageAspect(baseMapUrl(pid(), mapId, old.updatedAt)) : null;
-      const blob = await shrinkPhoto(file, BASE_MAP_MAX_SIDE);
+      const blob = await shrinkPhoto(await toMapImage(file), BASE_MAP_MAX_SIDE);
       const newAspect = await imageAspect(blob);
       putMap(await uploadBaseMap(pid(), mapId, blob, token()));
       return { oldAspect, newAspect };
