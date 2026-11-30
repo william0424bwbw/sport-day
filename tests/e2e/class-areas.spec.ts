@@ -93,6 +93,8 @@ test('上傳 PDF 當校園地圖、標各班休息區；導師點「本班休息
   await expect(viewer).toBeVisible();
   await expect(viewer.getByTestId('photo-viewer-caption')).toHaveText('501 班休息區');
   await expect(viewer.getByTestId('map-circle').first()).toBeVisible();
+  // 休息區只顯示全圖（不放大）
+  await expect(viewer.getByTestId('zoomed-map')).toHaveCount(0);
   await page.getByRole('dialog').filter({ has: viewer }).getByRole('button', { name: '關閉' }).click();
 
   // 503 沒有標：不顯示連結

@@ -33,14 +33,14 @@ function MarkerView({ viewer }: { viewer: MapViewerState & { marker: NonNullable
           {viewer.caption}
         </p>
       )}
-      {aspect !== null && (
+      {aspect !== null && !viewer.fullOnly && (
         <section className="space-y-1">
           <h3 className="text-xs font-bold text-slate-500">放大（紅圈就是位置）</h3>
           <ZoomedMap src={viewer.url} marker={viewer.marker} alt={viewer.caption || viewer.title} aspect={aspect} />
         </section>
       )}
       <section className="space-y-1">
-        <h3 className="text-xs font-bold text-slate-500">全圖</h3>
+        {!viewer.fullOnly && <h3 className="text-xs font-bold text-slate-500">全圖</h3>}
         <MarkedMap
           src={viewer.url}
           marker={viewer.marker}
@@ -207,7 +207,7 @@ export function ClassAreaLink({ classCode, className }: { classCode: string | nu
       label={`看${name}的休息區`}
       testId="class-area-link"
       className={className}
-      onOpen={() => useVenueImages.getState().openSource(source, '本班休息區', `${name}休息區`)}
+      onOpen={() => useVenueImages.getState().openSource(source, '本班休息區', `${name}休息區`, { fullOnly: true })}
     >
       本班休息區
     </MapTap>

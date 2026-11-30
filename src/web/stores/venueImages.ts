@@ -32,6 +32,8 @@ export interface MapViewerState {
   title: string;
   /** 圖片下方的說明，例「檢錄處：司令台左側」 */
   caption: string;
+  /** 只顯示全圖，不放大到圈附近（各班休息區：圈小、放大反而看不出在哪） */
+  fullOnly?: boolean;
 }
 
 interface VenueImagesStore {
@@ -49,7 +51,7 @@ interface VenueImagesStore {
   renameBaseMap: (mapId: string, name: string) => Promise<void>;
   removeBaseMap: (mapId: string) => Promise<void>;
   /** 打開 shared/venueInfo.ts 算出來的地圖（圈或上傳的圖） */
-  openSource: (source: MapSource, title: string, caption: string) => void;
+  openSource: (source: MapSource, title: string, caption: string, opts?: { fullOnly?: boolean }) => void;
   load: () => Promise<void>;
   upload: (target: ImageTarget, file: Blob) => Promise<void>;
   remove: (target: ImageTarget) => Promise<void>;
@@ -132,11 +134,11 @@ export const useVenueImages = create<VenueImagesStore>()((set, get) => {
       await deleteBaseMap(pid(), mapId, token());
       set({ baseMaps: get().baseMaps.filter((m) => m.id !== mapId) });
     },
-    openSource: (source, title, caption) => {
+    openSource: (source, title, caption, opts) => {
       if (source.type === 'marker') {
         const map = get().baseMaps.find((m) => m.id === source.marker.mapId);
         if (!map) return;
-        set({ viewer: { url: baseMapUrl(pid(), map.id, map.updatedAt), marker: source.marker, title, caption } });
+        set({ viewer: { url: baseMapUrl(pid(), map.id, map.updatedAt), marker: source.marker, title, caption, fullOnly: opts?.fullOnly } });
         return;
       }
       const target: ImageTarget =
