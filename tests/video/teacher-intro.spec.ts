@@ -116,27 +116,40 @@ for (const layout of ['mobile', 'desktop'] as const) {
   test(`導師介紹影片（${layout}）`, async ({ browser }) => {
     const mobile = layout === 'mobile';
     const size = mobile ? { width: 390, height: 844 } : { width: 1280, height: 720 };
+    // 手機 780×1688、電腦 1920×1080（實際像素）
+    const dsf = mobile ? 2 : 1.5;
     const context = await browser.newContext({
       ...(mobile ? devices['Pixel 7'] : {}),
       viewport: size,
-      deviceScaleFactor: mobile ? 2 : 1.5,
+      deviceScaleFactor: dsf,
       locale: 'zh-TW',
       timezoneId: 'Asia/Taipei',
     });
     const page = await context.newPage();
-    // 錄影：Chrome 的畫面擷取（只在畫面有變化時送一格，高畫質 JPEG），之後用 ffmpeg 依時間戳組成影片
+    // 錄影：連續截圖（高畫質 JPEG＋時間戳），之後用 ffmpeg 依時間戳組成影片。
+    // 不用 Page.startScreencast：它最大只輸出 CSS 像素（390×844、1280×720），maxWidth 給更大也不會放大，影片很糊；
+    // 截圖會套用 deviceScaleFactor（手機 780×1688、電腦 1920×1080）
     const frameDir = path.join(DIR, 'out', `${layout}-frames`);
     rmSync(frameDir, { recursive: true, force: true });
     mkdirSync(frameDir, { recursive: true });
     const frames: { file: string; ts: number }[] = [];
-    const cdp = await context.newCDPSession(page);
-    cdp.on('Page.screencastFrame', (f) => {
-      const file = `${String(frames.length).padStart(5, '0')}.jpg`;
-      writeFileSync(path.join(frameDir, file), Buffer.from(f.data, 'base64'));
-      frames.push({ file, ts: (f.metadata.timestamp ?? Date.now() / 1000) * 1000 });
-      void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }).catch(() => {});
-    });
-    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 90, everyNthFrame: 1 });
+    let recording = true;
+    const recorder = (async () => {
+      while (recording) {
+        const ts = Date.now();
+        try {
+          // 直接呼叫 CDP 的 Page.captureScreenshot 也只有 CSS 像素；Playwright 的 scale: 'device' 才會套用 deviceScaleFactor
+          const buf = await page.screenshot({ type: 'jpeg', quality: 90, scale: 'device', animations: 'allow', caret: 'initial', timeout: 5_000 });
+          const file = `${String(frames.length).padStart(5, '0')}.jpg`;
+          writeFileSync(path.join(frameDir, file), buf);
+          frames.push({ file, ts });
+        } catch {
+          // 換頁中截不到：跳過這一格
+        }
+        const wait = 66 - (Date.now() - ts); // 最多約每秒 15 格
+        if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      }
+    })();
     const t0 = Date.now();
     const timeline: { id: string; at: number }[] = [];
     await page.clock.setFixedTime(new Date('2026-12-19T09:40:00+08:00'));
@@ -274,7 +287,8 @@ for (const layout of ['mobile', 'desktop'] as const) {
     });
     await page.waitForTimeout(800);
 
-    await cdp.send('Page.stopScreencast');
+    recording = false;
+    await recorder;
     await context.close();
     writeFileSync(path.join(DIR, 'out', `${layout}-timeline.json`), JSON.stringify({ t0, end: Date.now(), timeline, frames }));
   });
