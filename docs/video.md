@@ -8,7 +8,7 @@
 bash scripts/make-video.sh        # 或 npm run video
 ```
 
-約 6～8 分鐘。完成後兩支影片在 **桌面「運動會導師介紹影片」資料夾**：`導師介紹-手機版.mp4`（780×1688）、`導師介紹-電腦版.mp4`（1920×1080）。舊檔會被覆蓋。
+約 6～8 分鐘。完成後兩支影片在 **桌面「運動會導師介紹影片」資料夾**：`導師介紹-手機版.mp4`（780×1686）、`導師介紹-電腦版.mp4`（1920×1080）。舊檔會被覆蓋。
 
 可調整（環境變數）：
 
@@ -27,7 +27,7 @@ bash scripts/make-video.sh        # 或 npm run video
 |---|---|
 | 旁白稿（每段一句，id 對應錄影的一段畫面；`_desktop` 結尾是電腦版專用） | `tests/video/narration.json` |
 | 配音：Windows 內建中文語音（WinRT），每段一個 WAV | `scripts/make-video.sh` 內的 PowerShell 段落 |
-| 錄影：Playwright 在本機獨立資料庫（埠 8799／5181）自動操作，畫面上加字幕、點擊紅圈，連續截圖（約每秒 13 張） | `tests/video/teacher-intro.spec.ts`、`playwright.video.config.ts` |
+| 錄影：Playwright 在本機獨立資料庫（埠 8799／5181）自動操作，畫面上加字幕、點擊紅圈，連續截圖（最多每秒約 15 張；點擊、捲動時暫停截圖，避免互相卡住） | `tests/video/teacher-intro.spec.ts`、`playwright.video.config.ts` |
 | 合成：截圖依時間戳接成影片，旁白依每段開始時間放入，H.264＋AAC | `scripts/lib/video-compose.mjs`（ffmpeg 第一次執行時自動下載到 `.cache/video-tools/`） |
 
 - **資料**：從 `backups/` 讀正式版的賽程、名單（含校園地圖上的圈、各班休息區、檢錄地點）＋練習場的抽籤與成績（三年級有組道、一二年級有公布成績）；校園地圖從正式版下載。全部寫進本機資料庫，**不會動到正式版**。學生姓名照導師看到的遮名。

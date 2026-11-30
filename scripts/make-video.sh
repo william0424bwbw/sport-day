@@ -48,9 +48,10 @@ MAP_ID="$(curl -fsS "$WORKER_URL/api/projects/$PROJECT/base-maps" | node -e "con
 curl -fsS "$WORKER_URL/api/projects/$PROJECT/base-maps/$MAP_ID" -o "$WORK/data/map.png"
 
 echo "▶ 旁白配音（$VOICE，語速 $RATE）"
-VIDEO_WORK="$(cygpath -w "$WORK")" NARRATION="$(cygpath -w "$(pwd)/tests/video/narration.json")" VOICE="$VOICE" RATE="$RATE" \
-powershell.exe -NoProfile -NonInteractive -Command - <<'PS'
+# PowerShell 程式用 -EncodedCommand 傳（-Command - 從標準輸入讀時，多行的區塊不會執行、也不報錯）
+TTS_PS="$(cat <<'PS'
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer, Windows.Media.SpeechSynthesis, ContentType = WindowsRuntime]
 $null = [Windows.Storage.Streams.DataReader, Windows.Storage.Streams, ContentType = WindowsRuntime]
@@ -70,6 +71,11 @@ foreach ($l in $lines) {
   [System.IO.File]::WriteAllBytes((Join-Path $env:VIDEO_WORK "audio\$($l.id).wav"), $bytes)
 }
 PS
+)"
+VIDEO_WORK="$(cygpath -w "$WORK")" NARRATION="$(cygpath -w "$(pwd)/tests/video/narration.json")" VOICE="$VOICE" RATE="$RATE" \
+  powershell.exe -NoProfile -NonInteractive -EncodedCommand "$(printf '%s' "$TTS_PS" | iconv -f utf-8 -t utf-16le | base64 -w0)"
+WAVS="$(find "$WORK/audio" -name '*.wav' | wc -l)"
+[ "$WAVS" -gt 0 ] || { echo "❌ 配音失敗（沒有產生 WAV 檔）" >&2; exit 1; }
 # 每段旁白秒數（讀 WAV 檔頭）
 node -e "
 const fs=require('fs'),path=require('path');const dir=process.argv[1];const out={};

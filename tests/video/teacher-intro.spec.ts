@@ -134,12 +134,30 @@ for (const layout of ['mobile', 'desktop'] as const) {
     mkdirSync(frameDir, { recursive: true });
     const frames: { file: string; ts: number }[] = [];
     let recording = true;
+    // 點擊、選選單時先暫停截圖：scale: 'device' 截圖會暫時切換畫面設定，和點擊同時進行時點擊可能卡住
+    let paused = false;
+    let shooting: Promise<unknown> = Promise.resolve();
+    const quiet = async <T,>(fn: () => Promise<T>): Promise<T> => {
+      paused = true;
+      await shooting;
+      try {
+        return await fn();
+      } finally {
+        paused = false;
+      }
+    };
     const recorder = (async () => {
       while (recording) {
+        if (paused) {
+          await new Promise((r) => setTimeout(r, 20));
+          continue;
+        }
         const ts = Date.now();
         try {
           // 直接呼叫 CDP 的 Page.captureScreenshot 也只有 CSS 像素；Playwright 的 scale: 'device' 才會套用 deviceScaleFactor
-          const buf = await page.screenshot({ type: 'jpeg', quality: 90, scale: 'device', animations: 'allow', caret: 'initial', timeout: 5_000 });
+          const shot = page.screenshot({ type: 'jpeg', quality: 90, scale: 'device', animations: 'allow', caret: 'initial', timeout: 5_000 });
+          shooting = shot.catch(() => {});
+          const buf = await shot;
           const file = `${String(frames.length).padStart(5, '0')}.jpg`;
           writeFileSync(path.join(frameDir, file), buf);
           frames.push({ file, ts });
@@ -164,25 +182,37 @@ for (const layout of ['mobile', 'desktop'] as const) {
       const box = await loc.boundingBox();
       if (box) await page.evaluate(([x, y]) => (window as unknown as { __tap: (a: number, b: number) => void }).__tap(x, y), [box.x + box.width / 2, box.y + box.height / 2]);
       await page.waitForTimeout(350);
-      await loc.click();
+      await quiet(() => loc.click());
     };
     const pick = async (loc: Locator, value: string) => {
       const box = await loc.boundingBox();
       if (box) await page.evaluate(([x, y]) => (window as unknown as { __tap: (a: number, b: number) => void }).__tap(x, y), [box.x + box.width / 2, box.y + box.height / 2]);
       await page.waitForTimeout(350);
-      await loc.selectOption(value);
+      await quiet(() => loc.selectOption(value));
     };
+    const openDialogs = () => page.locator('dialog[open]').count();
+    /** 關最上面的視窗：按「關閉」，沒關掉就按 Esc */
     const closeDialog = async () => {
-      const btn = page.getByRole('dialog').last().getByRole('button', { name: '關閉' }).first();
-      if (await btn.isVisible().catch(() => false)) await tap(btn);
-      else await page.keyboard.press('Escape');
-      await page.waitForTimeout(300);
+      const before = await openDialogs();
+      if (!before) return;
+      const btn = page.locator('dialog[open]').last().getByRole('button', { name: '關閉' }).first();
+      if (await btn.isVisible().catch(() => false)) await tap(btn).catch(() => {});
+      await page.waitForTimeout(400);
+      if ((await openDialogs()) >= before) {
+        await quiet(() => page.keyboard.press('Escape'));
+        await page.waitForTimeout(400);
+      }
+    };
+    /** 把殘留的視窗全部關掉（每段開始前） */
+    const closeAll = async () => {
+      for (let i = 0; i < 4 && (await openDialogs()) > 0; i++) await closeDialog();
     };
     /** 一段旁白：字幕 → 動作 → 等到旁白唸完 */
     const scene = async (id: string, text: string, act: () => Promise<void> = async () => {}) => {
       const audioId = durations[`${id}_${layout}`] ? `${id}_${layout}` : id;
       const start = Date.now();
       timeline.push({ id: audioId, at: start - t0 });
+      await closeAll();
       await cap(text);
       await act();
       const rest = start + (durations[audioId] ?? 4) * 1000 + 500 - Date.now();
@@ -202,7 +232,7 @@ for (const layout of ['mobile', 'desktop'] as const) {
 
     if (mobile) {
       await scene('today', '「今日」：正在進行的比賽、下一項幾分鐘後檢錄', async () => {
-        await page.mouse.wheel(0, 250);
+        await quiet(() => page.mouse.wheel(0, 250));
       });
     } else {
       await scene('today', '電腦版打開是「時間表」：紅線是現在時間', async () => {
@@ -225,11 +255,11 @@ for (const layout of ['mobile', 'desktop'] as const) {
     await scene('roster', '每個項目下面列出本班選手：號碼、第幾組第幾道（姓名會遮一個字）', async () => {
       const lane = page.getByText(/第\d+組第\d+道/).first();
       await lane.scrollIntoViewIfNeeded();
-      await page.mouse.wheel(0, mobile ? -120 : -200);
+      await quiet(() => page.mouse.wheel(0, mobile ? -120 : -200));
     });
 
     await scene('rest', '點「本班休息區」看班級在操場的位置', async () => {
-      await page.mouse.wheel(0, -3000);
+      await quiet(() => page.mouse.wheel(0, -3000));
       await page.waitForTimeout(400);
       await tap(view.getByTestId('class-area-link'));
       await page.waitForTimeout(durations.rest * 1000 - 2200);
@@ -249,11 +279,12 @@ for (const layout of ['mobile', 'desktop'] as const) {
       }
       await page.waitForTimeout(800);
       if (mobile) await closeDialog();
-      else await tap(page.getByTestId('inspector-close'));
+      // 關地圖時側欄有時會一起關（Esc），還開著才按「關閉細節」
+      else if (await page.getByTestId('inspector-close').isVisible().catch(() => false)) await tap(page.getByTestId('inspector-close'));
     });
 
     await scene('print', '「簡易賽程表」：列印，或存成圖片傳到班級群組', async () => {
-      await page.mouse.wheel(0, -3000);
+      await quiet(() => page.mouse.wheel(0, -3000));
       await tap(view.getByRole('button', { name: /簡易賽程表/ }));
       await page.waitForTimeout(durations.print * 1000 - 1800);
       await closeDialog();
@@ -266,18 +297,18 @@ for (const layout of ['mobile', 'desktop'] as const) {
       await page.waitForTimeout(600);
       await pick(view.getByTestId('grade-classes'), '201');
       await page.waitForTimeout(1500);
-      await page.mouse.wheel(0, mobile ? 350 : 250);
+      await quiet(() => page.mouse.wheel(0, mobile ? 350 : 250));
     });
 
     await scene('champion', '「總錦標」：各班積分排名', async () => {
-      await page.mouse.wheel(0, -3000);
+      await quiet(() => page.mouse.wheel(0, -3000));
       await tap(view.getByTestId('grade-modes').getByRole('radio', { name: '總錦標' }));
       await page.waitForTimeout(1200);
-      await page.mouse.wheel(0, mobile ? 250 : 150);
+      await quiet(() => page.mouse.wheel(0, mobile ? 250 : 150));
     });
 
     await scene('sync', '體育組一改時間、公布成績，畫面幾秒內自動更新', async () => {
-      await page.mouse.wheel(0, -3000);
+      await quiet(() => page.mouse.wheel(0, -3000));
       await tap(view.getByTestId('grade-modes').getByRole('radio', { name: '賽程' }));
     });
 
