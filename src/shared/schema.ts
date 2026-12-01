@@ -224,6 +224,8 @@ export const projectSettingsSchema = z.looseObject({
       }
     })
     .optional(),
+  /** 抽籤固定組別：drawId → 第幾組（例：大隊接力化妝組固定第 2 組；見 shared/draw.ts 的 HeatPins） */
+  drawHeatPins: z.record(z.string().max(40), z.number().int().min(1).max(20)).optional(),
   /** 積分規則：每個名次幾分 */
   scoringRules: z
     .array(

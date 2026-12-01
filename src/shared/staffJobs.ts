@@ -145,7 +145,7 @@ export function staffJobsSetting(owners: Partial<Record<StaffJobId, string | nul
  */
 export const JOB_SETTINGS: Readonly<Record<StaffJobId, readonly string[]>> = {
   roster: [],
-  draw: ['bigRelay', 'drawLanes', 'drawLaneUsage'],
+  draw: ['bigRelay', 'drawLanes', 'drawLaneUsage', 'drawHeatPins'],
   record: ['finalLaneRule'],
   // 成績公布組按「發公告」（P9）會改公告
   // 大會紀錄也可以改（P10，2026-11-24 使用者決定）

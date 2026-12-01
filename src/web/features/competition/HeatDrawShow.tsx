@@ -9,7 +9,7 @@ import { ArrowLeft, Maximize, Megaphone, Pause, Play, RotateCcw, Shuffle, SkipFo
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { classesOfGrade, GRADES } from '@shared/competition';
-import { BIG_RELAY, cellHasEntrant, drawBlocks, drawRowName, lanesOf, laneUsageOf, type DrawBlock } from '@shared/draw';
+import { BIG_RELAY, cellHasEntrant, drawBlocks, drawRowName, lanesOf, laneUsageOf, heatPinsOf, type DrawBlock } from '@shared/draw';
 import { heatDrawShow, mergeGradeCodes, type HeatDrawCell, type HeatDrawResult, type HeatDrawSection, type RevealOrder } from '@shared/heatDrawShow';
 import { maskName, RELAY_ITEM } from '@shared/roster';
 import { useMeetName } from '../../hooks/useMeetName';
@@ -115,6 +115,7 @@ function HeatDrawShow({ initialGrade, back }: { initialGrade: number | null; bac
   const settings = useProject((s) => s.settings);
   const lanes = lanesOf(settings);
   const usage = useMemo(() => laneUsageOf(settings), [settings]);
+  const pins = useMemo(() => heatPinsOf(settings), [settings]);
   const entries = useRoster((s) => s.entries);
   const codes = useDraws((s) => s.codes);
   const published = useDraws((s) => s.published);
@@ -250,7 +251,7 @@ function HeatDrawShow({ initialGrade, back }: { initialGrade: number | null; bac
     setBusy(true);
     const snapshot = Object.fromEntries(chosenGrades.map((g) => [g, gradeCodes(useDraws.getState().codes, g)]));
     try {
-      const res = heatDrawShow(chosen, lanes, entries, { order: prefs.order, usage });
+      const res = heatDrawShow(chosen, lanes, entries, { order: prefs.order, usage, pins });
       await saveGrades(chosen, res.codesByGrade);
       if (!redraw || !before) setBefore(snapshot);
       setResult(res);

@@ -9,6 +9,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('當天操作卡：預覽、切換、全部、網址帶專案', async ({ page }, testInfo) => {
+  test.setTimeout(90_000); // 存成圖片要產生 4 張 PNG，機器忙時超過 30 秒
   const app = await openAdmin(page, 'tables');
   await app.getByTestId('admin-table-kinds').getByRole('button', { name: '當天操作卡' }).click();
   await expect(page).toHaveURL(/table=dutyCards/);

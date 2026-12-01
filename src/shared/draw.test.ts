@@ -8,6 +8,7 @@ import {
   drawRowName,
   drawText,
   fieldOrderNo,
+  heatPinsOf,
   heatSizes,
   laneListText,
   lanesForSize,
@@ -240,6 +241,40 @@ describe('電腦抽籤', () => {
     );
     expect(Object.keys(out)).toHaveLength(3);
     expect(new Set(Object.values(out).map((c) => `${c.heat}-${c.lane}`)).size).toBe(3);
+  });
+
+  it('固定組別：六年級 11 班大隊接力，604、605、610 一定在第 2 組，第 2 組另外 2 班用抽的', () => {
+    const classes = Array.from({ length: 11 }, (_, i) => String(601 + i));
+    const block = drawBlocks(6, classes, [], [ev('六年級 大隊接力')]).find((b) => b.item === '大隊接力')!;
+    const pins = heatPinsOf({ drawHeatPins: { '604-大隊接力-全-1': 2, '605-大隊接力-全-1': 2, '610-大隊接力-全-1': 2, bad: 0 } });
+    expect(Object.keys(pins)).toHaveLength(3);
+    const others = new Set<string>();
+    for (let seed = 1; seed <= 50; seed++) {
+      const out = randomDraw(block, 6, [], { pins, random: seeded(seed) });
+      const heat = (c: string) => out[`${c}-大隊接力-全-1`].split('-')[0];
+      expect(['604', '605', '610'].map(heat)).toEqual(['2', '2', '2']);
+      const second = classes.filter((c) => heat(c) === '2');
+      expect(second).toHaveLength(5);
+      second.filter((c) => !['604', '605', '610'].includes(c)).forEach((c) => others.add(c));
+      expect(checkDraws([block], out, 6, [], {}, pins).errors).toBe(0);
+      expect(checkDraws([block], out, 6, [], {}, pins).issues).toEqual({});
+    }
+    // 剩下 2 個位子真的是抽的：50 次裡各班都有機會
+    expect(others.size).toBeGreaterThan(5);
+  });
+
+  it('固定組別：自己輸入不在指定組會提醒；指定的組太小時多的照常抽', () => {
+    const classes = ['601', '602', '603', '604', '605', '606', '607'];
+    const block = drawBlocks(6, classes, [], [ev('六年級 大隊接力')]).find((b) => b.item === '大隊接力')!;
+    const pins = { '601-大隊接力-全-1': 2 };
+    const codes = { '601-大隊接力-全-1': '1-1' };
+    expect(checkDraws([block], codes, 6, [], {}, pins).issues['601-大隊接力-全-1'].message).toBe('設定固定第 2 組');
+    // 7 班 6 道 → 4、3；第 2 組只有 3 位，固定 5 班時有 2 班照常抽
+    const many = Object.fromEntries(classes.slice(0, 5).map((c) => [`${c}-大隊接力-全-1`, 2]));
+    const out = randomDraw(block, 6, [], { pins: many, random: seeded(2) });
+    expect(Object.keys(out)).toHaveLength(7);
+    expect(Object.values(out).filter((c) => c.startsWith('2-'))).toHaveLength(3);
+    expect(checkDraws([block], out, 6, []).errors).toBe(0);
   });
 
   it('每組道數設定', () => {

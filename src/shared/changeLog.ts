@@ -166,6 +166,7 @@ const FIELD_LABELS: Record<ChangeKind, Record<string, string>> = {
     bigRelay: '大隊接力設定',
     drawLanes: '抽籤每組道數',
     drawLaneUsage: '抽籤用哪幾道',
+    drawHeatPins: '抽籤固定組別',
     finalLaneRule: '決賽道次規則',
     awardSlots: '頒獎時段',
     resultsPublicPlaces: '老師看得到的名次',

@@ -1,7 +1,7 @@
 // 一鍵抽籤＋展示（P12）：一次替好幾塊（全部年級／一個年級／一個項目）用電腦抽預賽組道，
 // 再依「年級」或「項目」的順序一塊一塊揭曉（畫面在 web/features/competition/HeatDrawShow.tsx）。
 // 抽法和抽籤分組頁的「電腦抽」完全一樣（randomDraw：平均分組、同班分開、人少的組照設定用道）。
-import { DRAW_ITEMS, parseDrawCode, randomDraw, type DrawBlock, type LaneUsage } from './draw';
+import { DRAW_ITEMS, parseDrawCode, randomDraw, type DrawBlock, type HeatPins, type LaneUsage } from './draw';
 import type { RosterEntry } from './roster';
 
 /** 揭曉順序：依年級（三年級全部項目 → 四年級…）或依項目（各年級 60M → 各年級 100M…） */
@@ -47,12 +47,12 @@ export function heatDrawShow(
   blocks: DrawBlock[],
   lanes: number,
   entries: RosterEntry[],
-  opts: { order?: RevealOrder; usage?: LaneUsage; random?: () => number } = {},
+  opts: { order?: RevealOrder; usage?: LaneUsage; random?: () => number; pins?: HeatPins } = {},
 ): HeatDrawResult {
   const sections: HeatDrawSection[] = [];
   const codesByGrade: Record<number, Record<string, string>> = {};
   for (const block of orderBlocks(blocks, opts.order ?? 'grade')) {
-    const drawn = randomDraw(block, lanes, entries, { usage: opts.usage, random: opts.random });
+    const drawn = randomDraw(block, lanes, entries, { usage: opts.usage, random: opts.random, pins: opts.pins });
     const byId = new Map(block.rows.map((r) => [r.id, r]));
     const cells: HeatDrawCell[] = [];
     for (const [id, code] of Object.entries(drawn)) {

@@ -28,11 +28,14 @@ import {
   lanesForSize,
   lanesOf,
   laneUsageOf,
+  heatPinsOf,
+  heatSizes,
   MAX_LANES,
   parseDrawCode,
   randomDraw,
   type DrawBlock,
   type DrawIssue,
+  type HeatPins,
   type LaneUsage,
   gradeOfDrawId,
 } from '@shared/draw';
@@ -105,6 +108,7 @@ export function DrawEditor() {
   const settings = useProject((s) => s.settings);
   const lanes = lanesOf(settings);
   const usage = useMemo(() => laneUsageOf(settings), [settings]);
+  const pins = useMemo(() => heatPinsOf(settings), [settings]);
   const draws = useDraws();
   const entries = useRoster((s) => s.entries);
   const [grade, setGrade] = useState(6);
@@ -142,7 +146,7 @@ export function DrawEditor() {
   const codesDirty = !sameCodes(draft, saved);
   const relayDirty = !sameRelay(relay, savedRelay);
   const dirty = codesDirty || relayDirty;
-  const check = useMemo(() => checkDraws(blocks, draft, lanes, entries, usage), [blocks, draft, lanes, entries, usage]);
+  const check = useMemo(() => checkDraws(blocks, draft, lanes, entries, usage, pins), [blocks, draft, lanes, entries, usage, pins]);
 
   const publishedAt = draws.published[grade];
   const locked = isDrawLocked(draws, grade);
@@ -325,7 +329,7 @@ export function DrawEditor() {
       confirmText: '抽籤',
     });
     if (!ok) return;
-    const drawn = randomDraw(block, lanes, entries, { usage });
+    const drawn = randomDraw(block, lanes, entries, { usage, pins });
     setDraft((d) => {
       const next = { ...d };
       for (const id of ids) delete next[id];
@@ -458,6 +462,8 @@ export function DrawEditor() {
                 onComputerDraw={() => computerDraw(b)}
                 relay={b.item === BIG_RELAY ? relay : null}
                 onRelayChange={setRelay}
+                pins={pins}
+                lanes={lanes}
               />
             ))}
           </fieldset>
@@ -545,6 +551,74 @@ function LaneUsageSettings({ lanes, usage }: { lanes: number; usage: LaneUsage }
   );
 }
 
+/**
+ * 固定組別（大隊接力用；例：化妝組 604、605、610 固定第 2 組）：存在 settings.drawHeatPins，改了馬上存。
+ * 一鍵抽籤、電腦抽籤先把這幾班放進指定的組（道次照樣抽），其他班再平均分；自己輸入時不在指定組會提醒。
+ */
+function HeatPinSettings({ block, pins, lanes, entries }: { block: DrawBlock; pins: HeatPins; lanes: number; entries: RosterEntry[] }) {
+  const rows = block.rows.filter((r) => cellHasEntrant(block, r, entries) !== false);
+  const sizes = heatSizes(rows.length, lanes);
+  if (sizes.length < 2) return null;
+  const pinned = rows.filter((r) => pins[r.id]);
+  const set = (id: string, heat: number) => {
+    const next: HeatPins = { ...pins };
+    if (heat) next[id] = heat;
+    else delete next[id];
+    void saveSettings({ drawHeatPins: Object.keys(next).length ? next : undefined });
+  };
+  const over = sizes
+    .map((size, i) => ({ heat: i + 1, size, n: pinned.filter((r) => pins[r.id] === i + 1).length }))
+    .filter((h) => h.n > h.size);
+  const summary = sizes
+    .map((size, i) => {
+      const cls = pinned.filter((r) => pins[r.id] === i + 1).map((r) => r.classCode);
+      return cls.length ? `第 ${i + 1} 組固定 ${cls.join('、')}（${size} 道，${Math.max(0, size - cls.length)} 個位子用抽的）` : '';
+    })
+    .filter(Boolean)
+    .join('；');
+  return (
+    <details className="border-b border-slate-100 px-2.5 py-1.5 text-sm" data-testid="heat-pins" open={pinned.length > 0 || undefined}>
+      <summary className="cursor-pointer font-semibold text-slate-700">
+        固定組別
+        <span className="ml-2 text-xs font-normal text-slate-500">{pinned.length ? `${pinned.length} 班固定` : '全部用抽的'}</span>
+      </summary>
+      <p className="mt-1 text-xs text-slate-500">
+        例：化妝組固定第 2 組。一鍵抽籤、電腦抽會先把這幾班放進指定的組，道次照樣抽；其他班平均分到剩下的位子。
+        {summary && <span className="mt-0.5 block font-semibold text-emerald-700" data-testid="heat-pins-summary">{summary}</span>}
+        {over.map((h) => (
+          <span key={h.heat} className="mt-0.5 block font-semibold text-red-700">
+            第 {h.heat} 組只有 {h.size} 個位子，固定了 {h.n} 班，多的會改用抽的。
+          </span>
+        ))}
+      </p>
+      <div className="mt-1.5 grid grid-cols-3 gap-1.5 sm:grid-cols-4">
+        {rows.map((r) => (
+          <label key={r.id} className="flex items-center gap-1 font-mono text-xs font-bold text-slate-700">
+            {r.classCode}
+            <select
+              value={String(pins[r.id] ?? 0)}
+              onChange={(e) => set(r.id, Number(e.target.value))}
+              aria-label={`${r.classCode} 固定組別`}
+              data-testid={`heat-pin-${r.classCode}`}
+              className={cn(
+                'h-8 min-w-0 flex-1 rounded-lg border px-1 font-sans text-xs',
+                pins[r.id] ? 'border-emerald-400 bg-emerald-50 font-bold text-emerald-900' : 'border-slate-300 bg-white font-normal',
+              )}
+            >
+              <option value="0">抽</option>
+              {sizes.map((_, i) => (
+                <option key={i} value={i + 1}>
+                  第{i + 1}組
+                </option>
+              ))}
+            </select>
+          </label>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 /** 焦點移到抽籤表的下一格（依畫面順序） */
 function focusNext(from: HTMLElement, step = 1) {
   const inputs = [...document.querySelectorAll<HTMLInputElement>('[data-draw-input]')];
@@ -565,6 +639,8 @@ function DrawBlockCard({
   onComputerDraw,
   relay,
   onRelayChange,
+  pins,
+  lanes,
 }: {
   block: DrawBlock;
   draft: Record<string, string>;
@@ -575,6 +651,8 @@ function DrawBlockCard({
   /** 大隊接力：每班人數、各班顏色（其他項目 null） */
   relay: BigRelayGrade | null;
   onRelayChange: (update: (r: BigRelayGrade) => BigRelayGrade) => void;
+  pins: HeatPins;
+  lanes: number;
 }) {
   const setColor = (cls: string, key: 'baton' | 'bib', value: string) =>
     onRelayChange((r) => {
@@ -662,6 +740,7 @@ function DrawBlockCard({
           <span className="ml-auto text-xs font-normal text-slate-500">顏色抽完籤再填</span>
         </label>
       )}
+      {relay && <HeatPinSettings block={block} pins={pins} lanes={lanes} entries={entries} />}
       <table className="w-full text-sm">
         {/* 大隊接力多兩欄顏色：顯示欄名，避免棒子、號碼衣填反 */}
         <thead className={relay ? "bg-slate-50 text-xs text-slate-500" : "sr-only"}>

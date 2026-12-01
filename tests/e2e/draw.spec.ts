@@ -302,6 +302,62 @@ test('電腦抽籤：11 班 22 人每組 6 道 → 4 組 6、6、5、5，同一�
   await expect(usage).toContainText('用預設');
 });
 
+test('大隊接力固定組別：11 班每組 6 道，化妝組 604、605、610 固定第 2 組，電腦抽後都在第 2 組', async ({ page }, testInfo) => {
+  test.setTimeout(90_000);
+  const classes = Array.from({ length: 11 }, (_, i) => String(601 + i));
+  const data = fixture();
+  data.events.push({ id: 'ev-big', dateId: 'd1', venueIds: ['A'], startMin: 600, endMin: 630, title: '六年級 大隊接力', audienceIds: ['六年級'] });
+  await seedProject(page, { ...data, settings: { classCounts: { 6: 11 }, drawLanes: 6 } });
+  const left = (await (await page.request.get(`/api/projects/${PROJECT_ID}/roster`)).json()) as { entries: { classCode: string }[] };
+  const res = await page.request.put(`/api/projects/${PROJECT_ID}/roster`, {
+    headers: auth,
+    data: { classes: [...new Set([...classes, ...left.entries.map((e) => e.classCode)])], entries: [] },
+  });
+  expect(res.ok()).toBe(true);
+
+  const editor = await openDraw(page);
+  await editor.getByRole('button', { name: '六年級', exact: true }).click();
+  const block = editor.getByRole('region', { name: '六年級 大隊接力' });
+  await expect(block.getByTestId('draw-row')).toHaveCount(11);
+  const pins = block.getByTestId('heat-pins');
+  await expect(pins).toContainText('全部用抽的');
+  await pins.locator('summary').click();
+  for (const c of ['604', '605', '610']) {
+    await pins.getByTestId(`heat-pin-${c}`).selectOption('2');
+    await expect(pins.getByTestId(`heat-pin-${c}`)).toHaveValue('2');
+  }
+  await expect(pins).toContainText('3 班固定');
+  await expect(pins.getByTestId('heat-pins-summary')).toHaveText('第 2 組固定 604、605、610（5 道，2 個位子用抽的）');
+  await expect
+    .poll(async () => ((await (await page.request.get(`/api/projects/${PROJECT_ID}`)).json()) as { settings?: { drawHeatPins?: unknown } }).settings?.drawHeatPins, {
+      timeout: 10_000,
+    })
+    .toEqual({ '604-大隊接力-全-1': 2, '605-大隊接力-全-1': 2, '610-大隊接力-全-1': 2 });
+
+  await block.getByRole('button', { name: '六年級 大隊接力 電腦抽籤' }).click();
+  await page.getByRole('button', { name: '抽籤', exact: true }).click();
+  await expect(block.getByTestId('draw-601-大隊接力-全-1')).not.toHaveValue('');
+  const codes = Object.fromEntries(await Promise.all(classes.map(async (c) => [c, await block.getByTestId(`draw-${c}-大隊接力-全-1`).inputValue()] as const)));
+  for (const c of ['604', '605', '610']) expect(codes[c]).toMatch(/^2-[1-5]$/);
+  expect(Object.values(codes).filter((v) => v.startsWith('2-'))).toHaveLength(5);
+  expect(Object.values(codes).filter((v) => v.startsWith('1-'))).toHaveLength(6);
+  await expect(block.locator('[aria-invalid="true"]')).toHaveCount(0);
+  await expect(block).not.toContainText('設定固定第');
+  await block.scrollIntoViewIfNeeded();
+  await block.screenshot({ path: testInfo.outputPath('heat-pins.png') });
+
+  // 手動把 604 改到別組（第 1 組滿了，改第 3 組免得撞道）：黃色提醒
+  await block.getByTestId('draw-604-大隊接力-全-1').fill('3-1');
+  await block.getByTestId('draw-604-大隊接力-全-1').blur();
+  await expect(block).toContainText('設定固定第 2 組');
+
+  // 改回「抽」：設定清掉
+  await pins.getByTestId('heat-pin-604').selectOption('0');
+  await pins.getByTestId('heat-pin-605').selectOption('0');
+  await pins.getByTestId('heat-pin-610').selectOption('0');
+  await expect(pins).toContainText('全部用抽的');
+});
+
 test('清空這個年級：公布後鎖住不能清；解除鎖定後清空，組道清掉、取消公布，名單不動', async ({ page }) => {
   expect((await page.request.put(`/api/projects/${PROJECT_ID}/draws`, { headers: auth, data: { grade: 6, codes: { '601-60M-男-1': '1-3', '602-60M-男-1': '2-4' } } })).ok()).toBe(true);
   expect((await page.request.post(`/api/projects/${PROJECT_ID}/draws/publish`, { headers: auth, data: { grade: 6, published: true } })).ok()).toBe(true);

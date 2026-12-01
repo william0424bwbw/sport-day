@@ -184,6 +184,23 @@ export interface DrawIssue {
 
 // ---- 各組人數用哪幾道 ----
 
+/**
+ * 固定組別（settings.drawHeatPins）：drawId → 第幾組。例：六年級大隊接力化妝組 604、605、610 固定第 2 組。
+ * 電腦抽籤、一鍵抽籤先把這幾格放進指定的組（道次照樣抽），其他格再照原本規則平均分組；自己輸入時不在指定組會提醒。
+ */
+export type HeatPins = Record<string, number>;
+
+/** 設定裡的固定組別（不合法的值略過） */
+export function heatPinsOf(settings: { [key: string]: unknown } | undefined): HeatPins {
+  const v = settings?.drawHeatPins;
+  const out: HeatPins = {};
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return out;
+  for (const [id, heat] of Object.entries(v as Record<string, unknown>)) {
+    if (typeof heat === 'number' && Number.isInteger(heat) && heat >= 1 && heat <= MAX_HEATS) out[id] = heat;
+  }
+  return out;
+}
+
 /** 各組人數 → 用哪幾道（settings.drawLaneUsage；key 是人數 '1'～'12'），沒設定的人數用預設 */
 export type LaneUsage = Record<string, number[]>;
 
@@ -241,7 +258,14 @@ export function laneListText(list: number[]): string {
  *   提醒（黃）：有報名卻沒填、名單上沒報這一格；
  *     這一塊全部填好後才看：同一班兩位在同一組、人少的組用了平常不用的道（例：5 人的組用了第 6 道）
  */
-export function checkDraws(blocks: DrawBlock[], codes: Record<string, string>, lanes: number, entries: RosterEntry[], usage: LaneUsage = {}) {
+export function checkDraws(
+  blocks: DrawBlock[],
+  codes: Record<string, string>,
+  lanes: number,
+  entries: RosterEntry[],
+  usage: LaneUsage = {},
+  pins: HeatPins = {},
+) {
   const issues: Record<string, DrawIssue> = {};
   let missing = 0;
   // 同一個項目＋性別的同一組同一道：記下是哪幾格
@@ -280,6 +304,7 @@ export function checkDraws(blocks: DrawBlock[], codes: Record<string, string>, l
       used.set(key, [...(used.get(key) ?? []), { id, cls }]);
       heats.set(code.heat, [...(heats.get(code.heat) ?? []), { id, cls, lane: code.lane }]);
       if (cellHasEntrant(b, row, entries) === false) issues[id] = { level: 'warn', message: '名單上這班沒有報這一格' };
+      else if (pins[id] && code.heat !== null && code.heat !== pins[id]) issues[id] = { level: 'warn', message: `設定固定第 ${pins[id]} 組` };
     }
     if (blockMissing) continue;
     const manyHeats = heats.size > 1;
@@ -325,6 +350,7 @@ export interface DrawEntrant {
  *   2. 一班一班放（人多的班先放，同樣多的班順序隨機）：同一班的人放到「還沒有這班、空位最多」的組
  *      （空位一樣多時隨機挑），所以同一班的兩位一定分開（除非組數比這班的人數少），各班會輪流散到每一組。
  *   3. 每組在「這組人數用哪幾道」（lanesForSize）裡隨機排道次。
+ * 有固定組別（pins）的格子在第 2 步之前先放進指定的組；指定的組不存在或已滿時照一般規則抽。
  * 回傳 id → 組、道。
  */
 export function assignHeats(
@@ -332,13 +358,21 @@ export function assignHeats(
   lanes: number,
   usage: LaneUsage = {},
   random: () => number = Math.random,
+  pins: HeatPins = {},
 ): Record<string, DrawCode & { heat: number }> {
   const sizes = heatSizes(entrants.length, lanes);
   const left = [...sizes];
   const members: string[][] = sizes.map(() => []);
   const classesIn: Set<string>[] = sizes.map(() => new Set());
   const byClass = new Map<string, string[]>();
-  for (const e of entrants) byClass.set(e.classCode, [...(byClass.get(e.classCode) ?? []), e.id]);
+  for (const e of entrants) {
+    const h = (pins[e.id] ?? 0) - 1;
+    if (h >= 0 && h < sizes.length && left[h] > 0) {
+      members[h].push(e.id);
+      classesIn[h].add(e.classCode);
+      left[h]--;
+    } else byClass.set(e.classCode, [...(byClass.get(e.classCode) ?? []), e.id]);
+  }
   const classOrder = shuffle([...byClass.keys()], random).sort((a, b) => byClass.get(b)!.length - byClass.get(a)!.length);
   for (const cls of classOrder) {
     for (const id of shuffle(byClass.get(cls)!, random)) {
@@ -368,10 +402,10 @@ export function randomDraw(
   block: DrawBlock,
   lanes: number,
   entries: RosterEntry[],
-  opts: { usage?: LaneUsage; random?: () => number } = {},
+  opts: { usage?: LaneUsage; random?: () => number; pins?: HeatPins } = {},
 ): Record<string, string> {
   const rows = block.rows.filter((r) => cellHasEntrant(block, r, entries) !== false);
-  const drawn = assignHeats(rows, lanes, opts.usage, opts.random);
+  const drawn = assignHeats(rows, lanes, opts.usage, opts.random, opts.pins);
   return Object.fromEntries(Object.entries(drawn).map(([id, c]) => [id, formatDrawCode(c)]));
 }
 
