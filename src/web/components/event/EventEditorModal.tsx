@@ -2,9 +2,11 @@
 // 編輯草稿，按「儲存」才寫入 store；取消則捨棄
 import { Check, Plus, Star, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, hasAudience, refereeRolesOf } from '@shared/blocks';
+import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, hasAudience, refereeRolesOf, studentRolesOf } from '@shared/blocks';
 import { COLOR_OPTIONS } from '@shared/constants';
 import { createEvent } from '@shared/schedule';
+import { STAFF_GROUP_LABEL, staffGroupOf, staffSourceOptions, withGroup, type StaffGroup } from '@shared/staff';
+import { formatRange } from '@shared/time';
 import type { Attachment, Referee, ScheduleEvent } from '@shared/types';
 import { CHECK_IN_PLACE_MAX, checkInMapVenueOrder, defaultCheckInPlace, validMarker } from '@shared/venueInfo';
 import { useProject } from '../../stores/project';
@@ -55,6 +57,96 @@ function initialDraft(eventId: string | undefined, init: EventEditorModalProps['
   const venueIds = init?.venueIds?.length ? init.venueIds : venues[0] ? [venues[0].id] : [];
   const created = createEvent({ title: '', ...init, dateId, venueIds, startMin: init?.startMin ?? 540 }, 'draft');
   return { ...created, audienceIds: init?.audienceIds ?? guessAudienceIds(created.title) };
+}
+
+/** 一區人員（裁判或公差）：一列一個職務＋姓名，可排序；職務可以點積木或自己打 */
+function StaffRows({ kind, group, rows, onChange, blocks, onSaveBlock, idPrefix, namePlaceholder }: {
+  kind: '裁判' | '公差';
+  group: StaffGroup;
+  rows: Referee[];
+  onChange: (rows: Referee[]) => void;
+  blocks: string[];
+  onSaveBlock: (role: string) => void;
+  idPrefix: string;
+  namePlaceholder: string;
+}) {
+  const listId = `${idPrefix}-roles`;
+  const blockSet = new Set(blocks);
+  const set = (idx: number, p: Partial<Referee>) => onChange(rows.map((r, i) => (i === idx ? { ...r, ...p } : r)));
+  const add = (role: string) => onChange([...rows, withGroup({ role, name: '' }, group)]);
+  return (
+    <div className="space-y-3" data-testid={group === 'teacher' ? 'staff-teachers' : 'staff-students'}>
+      <datalist id={listId}>
+        {blocks.map((r) => (
+          <option key={r} value={r} />
+        ))}
+      </datalist>
+      {/* 可拖曳把手或上移／下移調整順序；儲存時依此順序寫入 */}
+      <SortableList
+        idPrefix={idPrefix}
+        items={rows}
+        onReorder={onChange}
+        itemLabel={(_, idx) => `${kind} ${idx + 1}`}
+        stackArrows
+        // 手機上職務與姓名分兩行，用外框分隔每一列
+        itemClassName="rounded-xl border border-slate-200 p-1 sm:border-0 sm:p-0"
+        renderItem={(r, idx) => (
+          <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+            <input aria-label={`${kind} ${idx + 1} 職務`} list={listId} value={r.role ?? ''} placeholder="職務"
+              onChange={(e) => set(idx, { role: e.target.value })}
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2 text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-40 sm:shrink-0" />
+            <input aria-label={`${kind} ${idx + 1} 姓名`} value={r.name ?? ''} placeholder={namePlaceholder}
+              onChange={(e) => set(idx, { name: e.target.value })}
+              className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 sm:flex-1" />
+          </div>
+        )}
+        renderActions={(r, idx) => (
+          <>
+            {(r.role ?? '').trim() && !blockSet.has((r.role ?? '').trim()) && (
+              <IconButton label={`把「${(r.role ?? '').trim()}」存成常用職務`} className="shrink-0 hover:text-amber-600"
+                onClick={() => onSaveBlock(r.role ?? '')}>
+                <Star className="size-4" />
+              </IconButton>
+            )}
+            <IconButton label={`移除${kind} ${idx + 1}`} className="shrink-0 hover:text-rose-600"
+              onClick={() => onChange(rows.filter((_, i) => i !== idx))}>
+              <X className="size-4" />
+            </IconButton>
+          </>
+        )}
+      />
+      <div className="flex flex-wrap gap-2">
+        <Button size="md" icon={<Plus className="size-4" />} onClick={() => add('')}>
+          新增{kind}
+        </Button>
+        {blocks.map((role) => (
+          <Chip key={role} className="min-h-11" aria-label={`新增 ${role}`} onClick={() => add(role)}>
+            + {role}
+          </Chip>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** 分工沿用時：列出來源的裁判和公差（唯讀） */
+function StaffPreview({ source }: { source: ScheduleEvent }) {
+  const rows = source.referees.filter((r) => (r.role || '').trim() || (r.name || '').trim());
+  return (
+    <div className="rounded-xl bg-slate-50 p-3 text-sm" data-testid="staff-from-preview">
+      <p className="mb-1.5 text-slate-500">裁判和公差都跟著「{source.title}」，要修改請到那一項；改「不沿用」可以自己填。</p>
+      <ul className="space-y-0.5">
+        {rows.map((r, i) => (
+          <li key={i} className="flex gap-2">
+            <span className={cn('shrink-0 rounded px-1.5 text-xs font-semibold', staffGroupOf(r) === 'student' ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-200 text-slate-600')}>
+              {STAFF_GROUP_LABEL[staffGroupOf(r)]}
+            </span>
+            <span className="min-w-0 break-words">{[r.role, r.name].filter(Boolean).join('：')}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function Group({ title, children, hint }: { title: string; children: ReactNode; hint?: ReactNode }) {
@@ -128,9 +220,11 @@ function EventCheckInMap({ eventId, draft, patch }: { eventId?: string; draft: E
 function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps) {
   const dates = useProject((s) => s.dates);
   const venues = useProject((s) => s.venues);
+  const events = useProject((s) => s.events);
   const settings = useProject((s) => s.settings);
   const audiences = audiencesOf(settings);
   const roleBlocks = refereeRolesOf(settings);
+  const studentBlocks = studentRolesOf(settings);
   const equipmentBlocks = equipmentPresetsOf(settings);
   const [draft, setDraft] = useState<EventDraft | null>(() => initialDraft(eventId, init));
   // 新增賽程時，還沒手動點過受眾前，依標題自動建議
@@ -138,7 +232,6 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
   const audienceLabelId = `${useId()}-audience`;
   const [error, setError] = useState<string | null>(null);
   const uid = useId();
-  const roleListId = `${uid}-roles`;
   const colorLabelId = `${uid}-color`;
   const venueLabelId = `${uid}-venue`;
 
@@ -157,8 +250,14 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
     setDraft((d) => (d ? { ...d, ...p } : d));
     setError(null);
   };
-  const setReferee = (idx: number, p: Partial<Referee>) =>
-    patch({ referees: draft.referees.map((r, i) => (i === idx ? { ...r, ...p } : r)) });
+  // 裁判（老師）和公差（學生）分開編輯，存在同一個 referees 陣列：老師在前、學生在後
+  const teachers = draft.referees.filter((r) => staffGroupOf(r) === 'teacher');
+  const students = draft.referees.filter((r) => staffGroupOf(r) === 'student');
+  const setStaff = (group: StaffGroup, rows: Referee[]) =>
+    patch({ referees: group === 'teacher' ? [...rows, ...students] : [...teachers, ...rows] });
+  // 分工沿用：可選的來源（有填人員、本身沒有沿用別人），和目前選的來源
+  const staffSources = staffSourceOptions(events, eventId ?? null);
+  const staffFrom = draft.staffFrom ? (staffSources.find((s) => s.id === draft.staffFrom) ?? null) : null;
   const venueOrder = venues.map((v) => v.id);
   const allVenues = venues.length > 0 && venues.every((v) => draft.venueIds.includes(v.id));
 
@@ -174,6 +273,8 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
       ...draft,
       title: draft.title.trim() || '新比賽項目',
       referees: draft.referees.filter((r) => (r.role || '').trim() || (r.name || '').trim()),
+      // 沿用的來源已刪除或不能再沿用時，改回自己填
+      staffFrom: staffFrom ? staffFrom.id : undefined,
       volunteerCount: Math.max(0, Math.round(draft.volunteerCount || 0)),
       studentCount: Math.max(0, Math.round(draft.studentCount || 0)),
       checkInOffsetMin: Math.max(0, Math.round(draft.checkInOffsetMin)),
@@ -206,7 +307,6 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
   };
 
   const presetSet = new Set<string>(equipmentBlocks);
-  const roleSet = new Set<string>(roleBlocks);
   const draftAudience = draft.audienceIds ?? [];
   /** 把自訂器材／職務存成積木，之後其他賽程可以直接點 */
   const saveEquipmentBlock = (eq: string) => {
@@ -215,11 +315,12 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
     useProject.getState().updateSettings({ equipmentPresets: [...equipmentBlocks, v] });
     toast(`已存成常用器材：${v}`, 'success');
   };
-  const saveRoleBlock = (role: string) => {
+  const saveRoleBlock = (role: string, group: StaffGroup) => {
     const v = role.trim();
-    if (!v || roleSet.has(v)) return;
-    useProject.getState().updateSettings({ refereeRoles: [...roleBlocks, v] });
-    toast(`已存成常用職務：${v}`, 'success');
+    const list = group === 'teacher' ? roleBlocks : studentBlocks;
+    if (!v || list.includes(v)) return;
+    useProject.getState().updateSettings(group === 'teacher' ? { refereeRoles: [...list, v] } : { studentRoles: [...list, v] });
+    toast(`已存成常用${group === 'teacher' ? '裁判' : '公差'}職務：${v}`, 'success');
   };
 
   return (
@@ -343,58 +444,41 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
           </div>
         </Group>
 
-        <Group title="裁判">
-          <datalist id={roleListId}>
-            {roleBlocks.map((r) => (
-              <option key={r} value={r} />
-            ))}
-          </datalist>
-          {/* 可拖曳把手或上移／下移調整順序；儲存時依此順序寫入 */}
-          <SortableList
-            idPrefix={`${uid}-referees`}
-            items={draft.referees}
-            onReorder={(referees) => patch({ referees })}
-            itemLabel={(_, idx) => `裁判 ${idx + 1}`}
-            stackArrows
-            // 手機上職務與姓名分兩行，用外框分隔每一位裁判
-            itemClassName="rounded-xl border border-slate-200 p-1 sm:border-0 sm:p-0"
-            renderItem={(r, idx) => (
-              <div className="flex flex-col gap-1.5 sm:flex-row sm:items-center sm:gap-2">
-                <input aria-label={`裁判 ${idx + 1} 職務`} list={roleListId} value={r.role ?? ''} placeholder="職務"
-                  onChange={(e) => setReferee(idx, { role: e.target.value })}
-                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-2 text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 sm:w-40 sm:shrink-0" />
-                <input aria-label={`裁判 ${idx + 1} 姓名`} value={r.name ?? ''} placeholder="老師姓名"
-                  onChange={(e) => setReferee(idx, { name: e.target.value })}
-                  className="min-h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 sm:flex-1" />
-              </div>
-            )}
-            renderActions={(r, idx) => (
-              <>
-              {(r.role ?? '').trim() && !roleSet.has((r.role ?? '').trim()) && (
-                <IconButton label={`把「${(r.role ?? '').trim()}」存成常用職務`} className="shrink-0 hover:text-amber-600"
-                  onClick={() => saveRoleBlock(r.role ?? '')}>
-                  <Star className="size-4" />
-                </IconButton>
-              )}
-              <IconButton label={`移除裁判 ${idx + 1}`} className="shrink-0 hover:text-rose-600"
-                onClick={() => patch({ referees: draft.referees.filter((_, i) => i !== idx) })}>
-                <X className="size-4" />
-              </IconButton>
-              </>
-            )}
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button size="md" icon={<Plus className="size-4" />} onClick={() => patch({ referees: [...draft.referees, { role: '', name: '' }] })}>
-              新增裁判
-            </Button>
-            {roleBlocks.map((role) => (
-              <Chip key={role} className="min-h-11" aria-label={`新增 ${role}`}
-                onClick={() => patch({ referees: [...draft.referees, { role, name: '' }] })}>
-                + {role}
-              </Chip>
-            ))}
-          </div>
+        <Group title="裁判" hint="大隊接力等同一批人可以沿用其他項目的分工">
+          <label className="flex flex-col gap-1 text-sm font-semibold text-slate-700 sm:flex-row sm:items-center sm:gap-2">
+            分工沿用
+            <select
+              data-testid="staff-from"
+              value={staffFrom ? draft.staffFrom : ''}
+              onChange={(e) => {
+                const id = e.target.value;
+                const src = staffSources.find((s) => s.id === id);
+                patch(src ? { staffFrom: id, referees: src.referees.map((r) => ({ ...r })) } : { staffFrom: undefined });
+              }}
+              className="min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-base font-normal sm:w-auto sm:flex-1"
+            >
+              <option value="">不沿用（自己填）</option>
+              {staffSources.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {formatRange(s.startMin, s.endMin)} {s.title || '未命名賽程'}
+                </option>
+              ))}
+            </select>
+          </label>
+          {staffFrom ? (
+            <StaffPreview source={staffFrom} />
+          ) : (
+            <StaffRows kind="裁判" group="teacher" rows={teachers} onChange={(rows) => setStaff('teacher', rows)}
+              blocks={roleBlocks} onSaveBlock={(r) => saveRoleBlock(r, 'teacher')} idPrefix={`${uid}-referees`} namePlaceholder="老師姓名" />
+          )}
         </Group>
+
+        {!staffFrom && (
+          <Group title="公差" hint="學生工作人員，例如接力區、號碼衣整理；不會出現在裁判名單">
+            <StaffRows kind="公差" group="student" rows={students} onChange={(rows) => setStaff('student', rows)}
+              blocks={studentBlocks} onSaveBlock={(r) => saveRoleBlock(r, 'student')} idPrefix={`${uid}-students`} namePlaceholder="學生姓名" />
+          </Group>
+        )}
 
         <Group title="器材" hint="可分發令、起點、終點等位置">
           <EquipmentField value={draft.equipment} onChange={(equipment) => patch({ equipment })}

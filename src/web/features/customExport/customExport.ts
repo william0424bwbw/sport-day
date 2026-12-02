@@ -6,7 +6,7 @@ import { eventsOfDay, matchesFilter } from '@shared/schedule';
 import { formatRange } from '@shared/time';
 import type { Day, ProjectData, ScheduleEvent } from '@shared/types';
 import { venueNames } from '../../components/common/labels';
-import { checkInText, helperText, validReferees } from '../exportData';
+import { checkInText, helperText, studentStaffLines, validReferees } from '../exportData';
 
 export const COLUMNS = [
   { id: 'date', label: '日期' },
@@ -66,7 +66,8 @@ export function cellText(id: ColumnId, ev: ScheduleEvent, day: Day, data: Projec
     case 'volunteers':
       return helperText('志工', ev.volunteerCount, ev.volunteerTask) ?? '';
     case 'students':
-      return helperText('公差學生', ev.studentCount, ev.studentTask) ?? '';
+      // 人數與任務一行，下面一個職務一行列出公差名單
+      return [helperText('公差學生', ev.studentCount, ev.studentTask), ...studentStaffLines(ev)].filter(Boolean).join('\n');
     case 'laneNote':
       return ev.laneNote ?? '';
   }

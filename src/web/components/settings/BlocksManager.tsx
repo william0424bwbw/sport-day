@@ -9,9 +9,10 @@ import {
   equipmentPresetsOf,
   hasAudience,
   refereeRolesOf,
+  studentRolesOf,
   type Audience,
 } from '@shared/blocks';
-import { EQUIPMENT_PRESETS, REFEREE_ROLE_PRESETS } from '@shared/constants';
+import { EQUIPMENT_PRESETS, REFEREE_ROLE_PRESETS, STUDENT_ROLE_PRESETS } from '@shared/constants';
 import { countLocationUsage, DEFAULT_EQUIPMENT_LOCATIONS, equipmentLocationsOf, LOCATION_SEP } from '@shared/equipment';
 import { useProject } from '../../stores/project';
 import { Button, IconButton } from '../../ui/Button';
@@ -21,11 +22,12 @@ import { SortableList } from '../event/SortableList';
 import { Segmented } from './Segmented';
 import { BLOCK_LABEL_MAX, countAudienceUsage, newAudienceId, renameAt, renameAudience, validateBlockLabel } from './blocksUtils';
 
-type Tab = 'audiences' | 'refereeRoles' | 'equipmentPresets' | 'equipmentLocations';
+type Tab = 'audiences' | 'refereeRoles' | 'studentRoles' | 'equipmentPresets' | 'equipmentLocations';
 
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'audiences', label: '受眾' },
   { id: 'refereeRoles', label: '裁判職務' },
+  { id: 'studentRoles', label: '公差職務' },
   { id: 'equipmentPresets', label: '常用器材' },
   { id: 'equipmentLocations', label: '器材位置' },
 ];
@@ -46,6 +48,10 @@ export function BlocksManager() {
       {tab === 'refereeRoles' && (
         <StringBlocks kind="裁判職務" settingKey="refereeRoles" read={refereeRolesOf} defaults={REFEREE_ROLE_PRESETS}
           placeholder="例如：終點計時" />
+      )}
+      {tab === 'studentRoles' && (
+        <StringBlocks kind="公差職務" settingKey="studentRoles" read={studentRolesOf} defaults={STUDENT_ROLE_PRESETS}
+          placeholder="例如：接力區(一)" />
       )}
       {tab === 'equipmentPresets' && (
         <StringBlocks kind="常用器材" settingKey="equipmentPresets" read={equipmentPresetsOf} defaults={EQUIPMENT_PRESETS}
@@ -182,7 +188,7 @@ function StringBlocks({
   placeholder,
 }: {
   kind: string;
-  settingKey: 'refereeRoles' | 'equipmentPresets';
+  settingKey: 'refereeRoles' | 'studentRoles' | 'equipmentPresets';
   read: typeof refereeRolesOf;
   defaults: readonly string[];
   placeholder: string;

@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import type { ScheduleEvent } from '@shared/types';
 import { equipmentLocationsOf, groupByLocation, NO_LOCATION_LABEL } from '@shared/equipment';
 import { checkInOverlaps, checkInStart, eventStatus } from '@shared/schedule';
+import { staffSource, studentRows, teacherRows } from '@shared/staff';
 import { formatRange, minToTime } from '@shared/time';
 import { useCanEdit } from '../../hooks/useCanEdit';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
@@ -82,7 +83,9 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
   const show = visibility;
   // 器材依位置分組（發令、起點、終點…；見 shared/equipment.ts）
   const equipmentGroups = groupByLocation(ev.equipment || [], locations);
-  const referees = (ev.referees || []).filter((r) => (r.role || '').trim() || (r.name || '').trim());
+  const referees = teacherRows(ev);
+  const studentStaff = studentRows(ev);
+  const staffFromTitle = staffSource(ev, events)?.title ?? null;
 
   const duplicate = () => {
     const id = useProject.getState().duplicateEvent(ev.id);
@@ -205,6 +208,11 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
         ) : (
           <p className="text-slate-500">尚未登錄裁判名單</p>
         )}
+        {staffFromTitle && (
+          <p className="mt-1 text-xs text-slate-500" data-testid="event-detail-staff-from">
+            分工同「{staffFromTitle}」
+          </p>
+        )}
       </Section>
       )}
 
@@ -242,6 +250,16 @@ export function EventDetail({ eventId, onEdit, onClose, liveSize, hideTitle }: E
             <p>
               公差學生 {ev.studentCount || 0} 人：{ev.studentTask || '無特殊任務'}
             </p>
+            {studentStaff.length > 0 && (
+              <ul className="mt-1.5 space-y-1" data-testid="event-detail-student-staff">
+                {studentStaff.map((r, i) => (
+                  <li key={i} className="flex gap-2">
+                    <span className="shrink-0 rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-semibold text-emerald-700">{r.role || '公差'}</span>
+                    <span className="min-w-0 break-words">{r.name || '待定'}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </Section>
       )}
 

@@ -99,17 +99,19 @@ test('簡易賽程表存成圖片：下載 PNG，檔名是標題', async ({ page
 
 test('裁判：年級選「裁判」→ 選姓名，列出負責的項目和職務（不分年級，括號是備註）', async ({ page }, testInfo) => {
   const data = fixture();
-  const evs = data.events as (Ev & { referees: { role?: string; name?: string }[] })[];
+  const evs = data.events as (Ev & { referees: { role?: string; name?: string; group?: string }[] })[];
   evs.find((e) => e.id === 'ev-1')!.referees = [{ role: '終點', name: '測甲/測乙' }];
   evs.find((e) => e.id === 'ev-2')!.referees = [{ role: '發令', name: '測乙(輪替)' }];
-  evs.find((e) => e.id === 'ev-3')!.referees = [{ role: '丈量', name: '測丙' }];
+  evs.find((e) => e.id === 'ev-3')!.referees = [{ role: '丈量', name: '測丙' }, { role: '號碼衣整理', name: '測學生', group: 'student' }];
   await seedProject(page, { ...data, settings: {} });
 
   const view = await openGrade(page, testInfo.project.name === 'mobile');
-  await view.getByTestId('grade-audiences').selectOption('裁判');
+  await view.getByTestId('grade-audiences').selectOption('裁判／公差');
   await expect(view).toContainText('先在上方選裁判姓名');
   const names = view.getByTestId('grade-referees');
+  // 公差不算裁判；導師預設看不到「志工與公差」，所以只列裁判
   await expect(names.locator('option')).toHaveText(['請選擇', ...['測丙', '測甲', '測乙'].sort(new Intl.Collator('zh-Hant-TW-u-co-stroke').compare)]);
+  await expect(names.locator('optgroup')).toHaveCount(1);
 
   await names.selectOption('測乙');
   const rows = view.getByTestId('grade-row');

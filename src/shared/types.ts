@@ -60,6 +60,8 @@ export interface Day {
 export interface Referee {
   role?: string;
   name?: string;
+  /** 'student' = 學生工作人員；沒有 = 老師（見 shared/staff.ts） */
+  group?: 'student';
   [extra: string]: unknown;
 }
 
@@ -91,6 +93,8 @@ export interface ScheduleEvent {
   title: string;
   color: ColorTheme | string;
   referees: Referee[];
+  /** 分工沿用另一個賽程（id）；人員跟著來源變（見 shared/staff.ts） */
+  staffFrom?: string;
   volunteerCount?: number;
   volunteerTask?: string;
   studentCount?: number;
@@ -113,6 +117,8 @@ export interface ProjectSettings {
   audiences?: { id: string; label: string }[];
   /** 裁判職務積木 */
   refereeRoles?: string[];
+  /** 公差職務積木 */
+  studentRoles?: string[];
   /** 常用器材積木 */
   equipmentPresets?: string[];
   /** 器材的位置積木（例如發令、起點、終點；見 shared/equipment.ts） */

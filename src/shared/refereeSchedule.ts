@@ -3,6 +3,7 @@
 // 姓名從賽程的裁判欄拆出來：一格可以寫好幾個人（「敏欽/世乙」「姿惠、柔婷」），括號是註記（「家銘(確認道次與紀錄)」）。
 import { dayInRange, type GradeDay } from './gradeSchedule';
 import { eventsOfDay } from './schedule';
+import { staffGroupOf, type StaffGroup } from './staff';
 import type { Day, ScheduleEvent } from './types';
 
 /** 年級選單裡「裁判」選項的值（不會和受眾積木 id 撞到） */
@@ -26,11 +27,12 @@ export function parseRefereeNames(text: string | undefined): { name: string; not
 
 const collator = new Intl.Collator('zh-Hant-TW-u-co-stroke');
 
-/** 所有賽程裡出現過的裁判姓名（不重複，依筆畫排序） */
-export function refereeNames(events: ScheduleEvent[]): string[] {
+/** 所有賽程裡出現過的人員姓名（不重複，依筆畫排序）；group 預設只列老師，'student' 只列學生工作人員 */
+export function refereeNames(events: ScheduleEvent[], group: StaffGroup = 'teacher'): string[] {
   const set = new Set<string>();
   for (const ev of events)
-    for (const r of ev.referees || []) for (const p of parseRefereeNames(r.name)) set.add(p.name);
+    for (const r of ev.referees || [])
+      if (staffGroupOf(r) === group) for (const p of parseRefereeNames(r.name)) set.add(p.name);
   return [...set].sort(collator.compare);
 }
 

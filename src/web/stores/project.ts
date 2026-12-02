@@ -16,6 +16,7 @@ import {
 } from '@shared/schedule';
 import type { CommandSlot, Day, ProjectData, ScheduleEvent, Venue } from '@shared/types';
 import { insertDayByDate, sameDayOrder } from '@shared/dayOrder';
+import { syncStaff } from '@shared/staff';
 import { audiencesOf, guessAudienceIds, hasAudience } from '@shared/blocks';
 import { equipmentLocationsOf, removeLocationIn, renameLocationIn } from '@shared/equipment';
 import type { ProjectStore } from './contracts';
@@ -51,6 +52,8 @@ function fixSessionRefs(data: Pick<ProjectData, 'dates' | 'events' | 'venues'>) 
 export const useProject = create<ProjectStore>((set, get) => {
   /** 本機修改：更新狀態並通知同步服務 */
   const commit = (patch: Partial<ProjectData>) => {
+    // 分工沿用：來源的人員改了，沿用的賽程跟著更新
+    if (patch.events) patch = { ...patch, events: syncStaff(patch.events) };
     set(patch);
     notifyLocal();
   };

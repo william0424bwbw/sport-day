@@ -4,7 +4,7 @@
 //   - 空陣列 = 沒有指定，所有年級都看得到
 //   - 含「全校」= 所有年級都看得到
 //   - 沒有這個欄位（舊資料、還沒自動勾選過）= 依標題關鍵字判斷（舊規則）
-import { EQUIPMENT_PRESETS, GRADE_BLOCKS, REFEREE_ROLE_PRESETS } from './constants';
+import { EQUIPMENT_PRESETS, GRADE_BLOCKS, REFEREE_ROLE_PRESETS, STUDENT_ROLE_PRESETS } from './constants';
 import type { ProjectSettings, ScheduleEvent } from './types';
 
 export interface Audience {
@@ -30,6 +30,11 @@ export function audiencesOf(settings: ProjectSettings | undefined): Audience[] {
 /** 裁判職務積木 */
 export function refereeRolesOf(settings: ProjectSettings | undefined): string[] {
   return isStringList(settings?.refereeRoles) ? settings.refereeRoles : [...REFEREE_ROLE_PRESETS];
+}
+
+/** 公差職務積木 */
+export function studentRolesOf(settings: ProjectSettings | undefined): string[] {
+  return isStringList(settings?.studentRoles) ? settings.studentRoles : [...STUDENT_ROLE_PRESETS];
 }
 
 /** 常用器材積木 */

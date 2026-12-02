@@ -55,9 +55,12 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   }, []);
 
   // 裁判：從賽程的裁判欄拆出姓名；看不到裁判分工的身分沒有這個選項
+  // 裁判、公差分開列（同一個名字兩邊都有時兩邊都列）；公差跟著「志工與公差」的顯示設定
   const referees = show.referees ? refereeNames(events) : [];
-  const isReferee = savedAudience === REFEREE_AUDIENCE && referees.length > 0;
-  const refereeName = isReferee && savedReferee && referees.includes(savedReferee) ? savedReferee : null;
+  const studentStaff = show.crew ? refereeNames(events, 'student') : [];
+  const isReferee = savedAudience === REFEREE_AUDIENCE && referees.length + studentStaff.length > 0;
+  const refereeName =
+    isReferee && savedReferee && (referees.includes(savedReferee) || studentStaff.includes(savedReferee)) ? savedReferee : null;
   // 存過的選擇已被刪除（受眾積木或分類改了）時，當作沒選
   const audience = isReferee ? null : (audiences.find((a) => a.id === savedAudience) ?? null);
   const ranges = rangeOptions(dates);
@@ -125,12 +128,12 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
                   {a.label}
                 </option>
               ))}
-              {referees.length > 0 && <option value={REFEREE_AUDIENCE}>裁判</option>}
+              {referees.length + studentStaff.length > 0 && <option value={REFEREE_AUDIENCE}>裁判／公差</option>}
             </select>
           </label>
           {isReferee ? (
             <label className="min-w-0 text-sm font-semibold text-slate-700">
-              裁判姓名
+              姓名
               <select
                 data-testid="grade-referees"
                 value={refereeName ?? ''}
@@ -138,11 +141,24 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
                 className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-900"
               >
                 <option value="">請選擇</option>
-                {referees.map((n) => (
-                  <option key={n} value={n}>
-                    {n}
-                  </option>
-                ))}
+                {referees.length > 0 && (
+                  <optgroup label="裁判">
+                    {referees.map((n) => (
+                      <option key={n} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+                {studentStaff.length > 0 && (
+                  <optgroup label="公差">
+                    {studentStaff.map((n) => (
+                      <option key={`s-${n}`} value={n}>
+                        {n}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
               </select>
             </label>
           ) : (

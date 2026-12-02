@@ -26,6 +26,7 @@ import {
   rundownRows,
   rundownSlots,
   toCsv,
+  studentStaffLines,
   validReferees,
   type RundownScope,
 } from './exportData';
@@ -245,6 +246,7 @@ export function RundownDocument({ data, days, onStaffChange, print, loading }: D
                       const helpers = [
                         helperText('公差學生', ev.studentCount, ev.studentTask),
                         helperText('志工', ev.volunteerCount, ev.volunteerTask),
+                        ...studentStaffLines(ev).map((t) => `公差 ${t}`),
                       ].filter((t): t is string => t !== null);
                       return (
                         <tr key={ev.id} data-testid={print ? undefined : 'rundown-row'} className="break-inside-avoid align-top">

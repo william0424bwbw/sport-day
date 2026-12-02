@@ -11,6 +11,7 @@ import type { ResultUnit } from '@shared/resultTypes';
 import type { PrepCheckId } from '@shared/prepTodos';
 import type { RosterEntry } from '@shared/roster';
 import { awardCeremonies, awardSlotResolver } from '@shared/sheets';
+import { teacherRows } from '@shared/staff';
 import { formatRange } from '@shared/time';
 import type { Day, IntegrityIssue, ProjectSettings, ScheduleEvent, Venue } from '@shared/types';
 import { adminPath } from './sections';
@@ -127,7 +128,7 @@ export function isCompetitionEvent(ev: ScheduleEvent): boolean {
   return itemsInTitle(t).length > 0 || t.includes(BIG_RELAY);
 }
 
-const hasReferee = (ev: ScheduleEvent) => (ev.referees ?? []).some((r) => typeof r?.name === 'string' && r.name.trim() !== '');
+const hasReferee = (ev: ScheduleEvent) => teacherRows(ev).some((r) => typeof r?.name === 'string' && r.name.trim() !== '');
 
 function eventText(ev: ScheduleEvent, days: Day[]): string {
   const day = days.find((d) => d.id === ev.dateId);

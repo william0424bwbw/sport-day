@@ -466,6 +466,8 @@ export function peopleOfDay(events: ScheduleEvent[], dayId: string, day?: Day): 
   for (const ev of events) {
     if (ev.dateId !== dayId) continue;
     for (const r of ev.referees || []) {
+      // 學生工作人員不列進篩選晶片（只列老師）
+      if (r.group === 'student') continue;
       if (r.name && r.name.trim()) splitNames(r.name, true).forEach((n) => people.add(n));
     }
   }

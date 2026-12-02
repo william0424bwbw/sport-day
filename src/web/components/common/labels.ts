@@ -1,5 +1,6 @@
 // 元件共用的文字與小工具（純函式，可在 node 環境測試）
 import { COMMAND_SLOT_TYPES } from '@shared/constants';
+import { teacherRows } from '@shared/staff';
 import type { EventStatus, ScheduleEvent, Venue } from '@shared/types';
 import type { ConnectionState } from '../../stores/contracts';
 
@@ -64,7 +65,7 @@ export function venueNames(ev: Pick<ScheduleEvent, 'venueIds'>, venues: Venue[])
 
 /** 裁判摘要：「裁判長 王老師、發令 李老師」；沒有姓名的列略過 */
 export function refereeSummary(ev: Pick<ScheduleEvent, 'referees'>): string {
-  return (ev.referees || [])
+  return teacherRows(ev)
     .filter((r) => (r.name || '').trim())
     .map((r) => `${(r.role || '').trim()} ${(r.name || '').trim()}`.trim())
     .join('、');

@@ -1,6 +1,7 @@
 // 格狀表上的一個賽程方塊（含上方的檢錄緩衝區），外觀沿用舊版 renderCanvasGridAndEvents
 import type { KeyboardEvent as ReactKeyboardEvent, PointerEvent as ReactPointerEvent } from 'react';
 import { DAY_START_MIN, STEP_MINUTES } from '@shared/constants';
+import { teacherRows } from '@shared/staff';
 import { minToTime } from '@shared/time';
 import type { ScheduleEvent } from '@shared/types';
 import { cn } from '../../ui/cn';
@@ -58,7 +59,7 @@ export function GridEventBlock(props: GridEventBlockProps) {
   const ciTop = minToY(ciStart) + 1;
   const ciHeight = Math.max(16, Math.max(1, Math.round((startMin - ciStart) / STEP_MINUTES)) * SLOT_HEIGHT - 1);
 
-  const refSummary = (ev.referees || [])
+  const refSummary = teacherRows(ev)
     .filter((r) => r.name)
     .map((r) => `${r.role ?? ''}:${r.name}`)
     .join('、');

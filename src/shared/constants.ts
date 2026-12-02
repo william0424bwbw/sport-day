@@ -44,6 +44,8 @@ export const EQUIPMENT_PRESETS = [
 ];
 
 export const REFEREE_ROLE_PRESETS = ['裁判長', '丈量', '叫人/檢錄', '發令', '終點判定', '紀錄成績'];
+/** 公差（學生工作人員）的職務積木預設 */
+export const STUDENT_ROLE_PRESETS = ['收發接力棒', '接力區', '協助排隊', '號碼衣整理', '舉道次牌', '協助終點'];
 
 export const COMMAND_SLOT_TYPES = [
   { id: 'host', label: '司儀播報' },

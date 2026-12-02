@@ -3,6 +3,7 @@
 import { equipmentLocationsOf, equipmentText } from '@shared/equipment';
 import { describeIssues, projectDataSchema } from '@shared/schema';
 import { checkInStart, eventsOfDay } from '@shared/schedule';
+import { studentRows, teacherRows } from '@shared/staff';
 import { formatRange, minToTime } from '@shared/time';
 import type { CommandSlot, Day, GeneralStaff, ProjectData, ScheduleEvent } from '@shared/types';
 import { slotTypeLabel, venueNames } from '../components/common/labels';
@@ -28,9 +29,14 @@ export function checkInText(ev: ScheduleEvent): string | null {
   return (ev.checkInOffsetMin || 0) > 0 ? minToTime(checkInStart(ev)) : null;
 }
 
-/** 有填職務或姓名的裁判列 */
+/** 有填職務或姓名的裁判列（公差名單見 studentStaffLines） */
 export function validReferees(ev: ScheduleEvent) {
-  return (ev.referees || []).filter((r) => (r.role || '').trim() || (r.name || '').trim());
+  return teacherRows(ev);
+}
+
+/** 公差名單，一個職務一行：「接力區(一)：韓宜臻(協助引導準備區)」 */
+export function studentStaffLines(ev: ScheduleEvent): string[] {
+  return studentRows(ev).map((r) => [(r.role || '').trim(), (r.name || '').trim()].filter(Boolean).join('：'));
 }
 
 /** 公差／志工的一行文字，例如「公差學生 ×10（舉道次牌）」；人數為 0 時回傳 null */
@@ -86,7 +92,7 @@ export function rundownRows(data: ProjectData, days: Day[]): string[][] {
         validReferees(ev)
           .map((r) => `${(r.role || '').trim()}:${(r.name || '').trim()}`)
           .join('\n'),
-        helperText('學生', ev.studentCount, ev.studentTask) ?? '',
+        [helperText('學生', ev.studentCount, ev.studentTask), ...studentStaffLines(ev)].filter(Boolean).join('\n'),
         helperText('志工', ev.volunteerCount, ev.volunteerTask) ?? '',
         // 多筆內容一筆一行（Excel 格內換行），不擠成一長串
         equipmentText(ev.equipment, locations, '\n'),
