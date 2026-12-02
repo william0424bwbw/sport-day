@@ -2,6 +2,7 @@
 // 純函式：把名單、抽籤、成績、賽程整理成「一張一張的表」，畫面（列印／PDF／圖片）和 Excel（.csv）共用。
 // 設計見 docs/results.md 的「列印與匯出」。
 import { guessAudienceIds, hasAudience } from './blocks';
+import { checkInCopiesOf } from './checkInCopies';
 import {
   AWARD_OTHER,
   fieldRuleText,
@@ -175,6 +176,8 @@ export interface EventInfo {
   /** 檢錄地點（沒有 = 空字串；見 shared/venueInfo.ts） */
   checkInPlace: string;
   venue: string;
+  /** 檢錄名單要印給誰（一個一份，右上角標示；空陣列 = 印一份、不標；見 shared/checkInCopies.ts） */
+  copies: string[];
 }
 
 function eventInfo(ev: ScheduleEvent, days: Day[], venues: Venue[]): EventInfo {
@@ -187,6 +190,7 @@ function eventInfo(ev: ScheduleEvent, days: Day[], venues: Venue[]): EventInfo {
     checkIn: (ev.checkInOffsetMin || 0) > 0 ? minToTime(checkInStart(ev)) : null,
     checkInPlace: checkInPlaceOf(ev, venues),
     venue: (ev.venueIds || []).map((id) => venues.find((v) => v.id === id)?.name ?? id).join('、'),
+    copies: checkInCopiesOf(ev),
   };
 }
 

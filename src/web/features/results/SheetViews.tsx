@@ -345,12 +345,13 @@ function fieldCell(col: string, r: RecordSheetRow): ReactNode {
 // 接力、大隊接力、田賽兩種都印班級格。
 
 /** 一筆賽程的檢錄名單（一張橫式 A4） */
-export function CheckInSheetPage({ sheet: s, order = 'heat' }: { sheet: CheckInSheet; order?: CheckInOrder }) {
+export function CheckInSheetPage({ sheet: s, order = 'heat', copy = null }: { sheet: CheckInSheet; order?: CheckInOrder; copy?: string | null }) {
   const meetName = useMeetName();
   const teams = s.blocks.length > 0 && s.blocks.every((b) => b.relay || b.bigRelay);
   return (
-    <div className="print-checkin flex flex-col text-black" data-testid="checkin-sheet" data-event-id={s.eventId}>
-      <header className="mb-2 flex flex-wrap items-baseline justify-between gap-x-4 border-b-2 border-black pb-1">
+    <div className="print-checkin flex flex-col text-black" data-testid="checkin-sheet" data-event-id={s.eventId} data-copy={copy ?? undefined}>
+      <header className="mb-2 flex items-start justify-between gap-x-4 border-b-2 border-black pb-1">
+        <div className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-4">
         <h2 className="text-[20px] leading-tight font-black tracking-wide">
           {meetName && <span className="mr-2 text-[15px] font-bold">{meetName}</span>}
           {s.title} <span className="text-[15px] font-bold">檢錄名單</span>
@@ -368,6 +369,13 @@ export function CheckInSheetPage({ sheet: s, order = 'heat' }: { sheet: CheckInS
             共 {s.count} {teams ? '隊' : '人／隊'}
           </span>
         </p>
+        </div>
+        {/* 這一份給誰（照紙本：右上角大框） */}
+        {copy && (
+          <span className="shrink-0 border-[3px] border-black px-3 py-0.5 text-[26px] leading-tight font-black tracking-widest" data-testid="checkin-copy">
+            {copy}
+          </span>
+        )}
       </header>
       <div className="space-y-3">
         {s.blocks.map((b, i) => (

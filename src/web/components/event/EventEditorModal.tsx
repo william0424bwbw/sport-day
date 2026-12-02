@@ -4,6 +4,7 @@ import { Check, Plus, Star, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
 import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, hasAudience, refereeRolesOf, studentRolesOf } from '@shared/blocks';
 import { COLOR_OPTIONS } from '@shared/constants';
+import { CHECK_IN_COPIES, toggleCheckInCopy } from '@shared/checkInCopies';
 import { createEvent } from '@shared/schedule';
 import { STAFF_GROUP_LABEL, staffGroupOf, staffSourceOptions, withGroup, type StaffGroup } from '@shared/staff';
 import { formatRange } from '@shared/time';
@@ -419,6 +420,20 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
           <TextField label="檢錄地點" value={draft.checkInPlace ?? ''} maxLength={CHECK_IN_PLACE_MAX}
             placeholder={defaultCheckInPlace(draft, venues) ? `預設：${defaultCheckInPlace(draft, venues)}` : '例如：司令台左側'}
             hint="空白 = 用場地的檢錄地點" onChange={(e) => patch({ checkInPlace: e.target.value })} />
+          <div className="space-y-1.5">
+            <p id={`${uid}-copies`} className="text-sm font-semibold text-slate-700">
+              檢錄名單要給誰 <span className="font-normal text-slate-400">勾幾個就印幾份，右上角標示給誰；不勾 = 印一份</span>
+            </p>
+            <div role="group" aria-labelledby={`${uid}-copies`} className="flex flex-wrap gap-2" data-testid="checkin-copies">
+              {CHECK_IN_COPIES.map((c) => (
+                <Chip key={c} className="min-h-11" active={(draft.checkInCopies ?? []).includes(c)}
+                  onClick={() => patch({ checkInCopies: toggleCheckInCopy(draft.checkInCopies, c) })}>
+                  {(draft.checkInCopies ?? []).includes(c) && <Check className="size-3.5" aria-hidden />}
+                  {c}
+                </Chip>
+              ))}
+            </div>
+          </div>
           <EventCheckInMap eventId={eventId} draft={draft} patch={patch} />
           <Toggle label="自動接續前一項" description="前一項提早結束或延後時，本項目自動跟著移動"
             checked={draft.linkPrev} onChange={(v) => patch({ linkPrev: v })} />

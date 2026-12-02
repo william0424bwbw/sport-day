@@ -95,6 +95,8 @@ export interface ScheduleEvent {
   referees: Referee[];
   /** 分工沿用另一個賽程（id）；人員跟著來源變（見 shared/staff.ts） */
   staffFrom?: string;
+  /** 檢錄名單要印給誰（見 shared/checkInCopies.ts） */
+  checkInCopies?: string[];
   volunteerCount?: number;
   volunteerTask?: string;
   studentCount?: number;

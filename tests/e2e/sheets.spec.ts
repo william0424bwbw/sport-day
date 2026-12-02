@@ -407,3 +407,24 @@ test('頒獎梯次：在「成績公布・頒獎」改決賽項目的頒獎梯�
   await expect(batches.first().locator('[data-unit-id="6-跳遠-女-final"]')).toHaveCount(1);
   await expect(jumpSelect.locator('option:checked')).toHaveText('自動：其他');
 });
+
+test('檢錄名單要給誰：勾幾個就印幾份，右上角標示；沒勾印一份', async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name === 'mobile', '列印頁的份數和畫面大小無關，只測電腦');
+  // 六年級 60M 預賽勾了「終點、檢錄、起點」（存的順序不影響，依固定順序印）
+  const data = (await (await page.request.get(api(''))).json()) as { events: { id: string; checkInCopies?: string[] }[] };
+  data.events.find((e) => e.id === 'ev-60h')!.checkInCopies = ['終點', '檢錄', '起點'];
+  await seedProject(page, { ...data, settings: { classCounts: { 6: 3 } } });
+
+  await openAsAdmin(page);
+  await page.getByRole('button', { name: '自訂匯出' }).click();
+  const panel = page.getByTestId('custom-export');
+  await expect(panel).toBeVisible({ timeout: 15_000 });
+  await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();
+  const preview = panel.getByTestId('export-preview');
+  const heat = preview.locator('[data-testid="checkin-sheet"][data-event-id="ev-60h"]');
+  await expect(heat).toHaveCount(3);
+  await expect(heat.getByTestId('checkin-copy')).toHaveText(['檢錄', '起點', '終點']);
+  // 其他賽程沒勾：一份、沒有標示
+  await expect(preview.locator('[data-testid="checkin-sheet"]:not([data-event-id="ev-60h"])').getByTestId('checkin-copy')).toHaveCount(0);
+  await expect(panel.getByTestId('export-count')).toContainText('共 6 張');
+});

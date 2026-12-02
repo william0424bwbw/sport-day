@@ -80,10 +80,15 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           disabled: null,
         }));
         const sheets = all.filter((s) => !excluded.has(s.eventId));
-        const pages = sheets.map((s) => <CheckInSheetPage key={s.eventId} sheet={s} order={checkInOrder} />);
+        // 賽程勾了「檢錄名單要給誰」：一個對象印一份，右上角標示；沒勾印一份
+        const pages = sheets.flatMap((s) =>
+          (s.copies.length ? s.copies : [null]).map((copy) => (
+            <CheckInSheetPage key={`${s.eventId}-${copy ?? ''}`} sheet={s} order={checkInOrder} copy={copy} />
+          )),
+        );
         return {
           table: checkInTable(sheets, checkInOrder),
-          count: `${sheets.length} 筆賽程（一筆一張 A4 橫式）`,
+          count: `${sheets.length} 筆賽程，共 ${pages.length} 張 A4 橫式${pages.length > sheets.length ? '（依「檢錄名單要給誰」一份一張）' : ''}`,
           preview: pages,
           sheet: <PrintPages pages={pages} />,
           empty: sheets.length === 0,
