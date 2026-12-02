@@ -260,6 +260,8 @@ export interface TrackBlock {
   unitId: string;
   /** 六年級男生組60公尺 預賽 第1組、六年級女生組60公尺 決賽 */
   title: string;
+  /** 不含組別的標題：六年級男生組60公尺 預賽（同一張紙的區塊共用） */
+  heading: string;
   gender: ResultGender;
   heat: number | null;
   /** 決賽有預賽：多一列「預賽成績」，成績列叫「決賽成績」 */
@@ -433,6 +435,7 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
       blocks.push({
         unitId: def.id,
         title: `${head}${round}${g.heat !== null ? ` 第${g.heat}組` : ''}`,
+        heading: `${head}${round}`,
         gender: def.gender,
         heat: g.heat,
         withHeatMark: withHeat,
@@ -497,16 +500,20 @@ export function trackRowLabels(block: Pick<TrackBlock, 'withHeatMark'>): string[
   return ['姓名', ...(block.withHeatMark ? ['預賽成績', '決賽成績'] : ['成績']), '名次', '備註'];
 }
 
-/** 列印的一張紙：徑賽一張最多兩個區塊（橫式）；田賽、跳高一個項目一張（直式） */
+/** 徑賽一張紙最多幾組（照學校紙本：同一性別一張，最多四組） */
+export const TRACK_BLOCKS_PER_PAGE = 4;
+
+/** 列印的一張紙：徑賽同一性別一張、最多四組（橫式）；田賽、跳高一個項目一張（直式） */
 export type RecordPage =
-  | { kind: 'track'; key: string; title: string; blocks: TrackBlock[] }
+  | { kind: 'track'; key: string; title: string; heading: string; blocks: TrackBlock[] }
   | { kind: 'sheet'; key: string; sheet: RecordSheet };
 
 const BLOCK_GENDER: Record<ResultGender, number> = { 女: 0, 男: 1, 全: 2 };
 
 /**
  * 成績記錄表 → 一張一張的紙：
- *   徑賽依「年級＋標題」（同項目、同一輪）放在一起，女生組在前、男生組在後，兩個區塊一張，
+ *   徑賽依「年級＋標題」（同項目、同一輪）放在一起，女生組在前、男生組在後；
+ *   女生、男生各自一張（不混在同一張），一張最多四組，超過接下一張；
  *   放在這一輪第一次出現的位置。田賽、跳高一個項目一張。還不能印的決賽（blocked）跳過。
  */
 export function recordPages(sheets: RecordSheet[]): RecordPage[] {
@@ -537,8 +544,22 @@ export function recordPages(sheets: RecordSheet[]): RecordPage[] {
       .map((b, i) => ({ b, i }))
       .sort((x, y) => BLOCK_GENDER[x.b.gender] - BLOCK_GENDER[y.b.gender] || x.i - y.i)
       .map((x) => x.b);
-    for (let i = 0; i < blocks.length; i += 2)
-      out.push({ kind: 'track', key: `${slot}|${i}`, title: g.title, blocks: blocks.slice(i, i + 2) });
+    // 依性別（其實是同一個項目單位的標題）分開，每張最多四組
+    const byHeading: TrackBlock[][] = [];
+    for (const b of blocks) {
+      const last = byHeading[byHeading.length - 1];
+      if (last && last[0].heading === b.heading && last[0].gender === b.gender) last.push(b);
+      else byHeading.push([b]);
+    }
+    for (const list of byHeading)
+      for (let i = 0; i < list.length; i += TRACK_BLOCKS_PER_PAGE)
+        out.push({
+          kind: 'track',
+          key: `${slot}|${list[0].heading}|${i}`,
+          title: g.title,
+          heading: list[0].heading,
+          blocks: list.slice(i, i + TRACK_BLOCKS_PER_PAGE),
+        });
   }
   return out;
 }

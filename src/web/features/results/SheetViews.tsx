@@ -26,7 +26,7 @@ const cell = 'border border-black px-1.5';
 const head = 'border border-black bg-slate-100 px-1 py-1 text-center font-bold whitespace-nowrap';
 
 // ---- 成績記錄表 ----
-// 照學校的紙本：徑賽 A4 橫式（一張兩個區塊，欄 = 道次），田賽 A4 直式（○成 ×敗 三欄＋灰底成績欄）。資料見 shared/sheets.ts 的 recordSheet、recordPages。
+// 照學校的紙本：徑賽 A4 橫式（同一性別一張、最多四組，欄 = 道次），田賽 A4 直式（○成 ×敗 三欄＋灰底成績欄）。資料見 shared/sheets.ts 的 recordSheet、recordPages。
 
 /** 大會章的框 */
 function StampBox({ size }: { size: string }) {
@@ -50,45 +50,35 @@ const TRACK_ROW_MM: Record<string, number> = {
   備註: 9,
 };
 
-/** 徑賽記錄表（一張 A4 橫式，最多兩個區塊；內容寬 277mm、高 190mm） */
-export function TrackRecordPage({ title, blocks }: { title: string; blocks: TrackBlock[] }) {
+/** 徑賽記錄表每頁可用高度（mm）：190 − 標題 − 項目列 − 表頭 − 簽名欄 */
+const TRACK_BODY_MM = 190 - 10 - 7 - 7 - 18;
+
+/**
+ * 徑賽記錄表（一張 A4 橫式，內容寬 277mm、高 190mm）：照學校紙本，同一性別一張、最多四組，
+ * 整張一個表格：表頭道次只印一次，每一組「姓名、成績、名次、備註」往下排，左邊標組別。
+ * 組數多時列高等比例縮小，四組也印在同一張。
+ */
+export function TrackRecordPage({ title, heading, blocks }: { title: string; heading: string; blocks: TrackBlock[] }) {
+  const first = blocks[0];
+  const ev = first?.event ?? null;
+  const laneHeads = first?.lanes ?? [];
+  const notes = blocks.flatMap((b) => (b.note ? [b.note] : []));
+  const meetRecord = blocks.find((b) => b.meetRecord)?.meetRecord ?? null;
+  const rowsMm = blocks.reduce((n, b) => n + trackRowLabels(b).reduce((m, l) => m + (TRACK_ROW_MM[l] ?? 10), 0), 0) || 1;
+  const space = TRACK_BODY_MM - notes.length * 7 - (meetRecord ? 6 : 0);
+  const scale = Math.min(1, space / rowsMm);
+  const compact = scale < 0.85;
   return (
     <div className="print-landscape flex flex-col text-black" data-testid="record-sheet" data-kind="track">
       <h2
-        className="mb-2 text-center text-[20px] leading-tight font-black tracking-wide"
+        className="mb-1 text-center text-[20px] leading-tight font-black tracking-wide"
         data-testid="record-sheet-title"
       >
         {title}
       </h2>
-      <div className="space-y-3">
-        {blocks.map((b) => (
-          <TrackBlockTable key={`${b.unitId}-${b.heat ?? 0}`} block={b} />
-        ))}
-      </div>
-      <footer
-        className="mt-3 flex items-end justify-between gap-4 break-inside-avoid text-[14px] font-semibold"
-        data-testid="sign-footer"
-      >
-        <p className="flex flex-wrap gap-x-8 pb-1">
-          <span>終點記錄：＿＿＿＿＿＿</span>
-          <span>計時主任：＿＿＿＿＿＿</span>
-          <span>終點主任：＿＿＿＿＿＿</span>
-        </p>
-        <StampBox size="20mm" />
-      </footer>
-    </div>
-  );
-}
-
-/** 徑賽的一個區塊：第一欄是列名，之後一道一欄 */
-function TrackBlockTable({ block: b }: { block: TrackBlock }) {
-  const labels = trackRowLabels(b);
-  const ev = b.event;
-  return (
-    <section className="break-inside-avoid" data-testid="record-track-block" data-unit-id={b.unitId}>
-      <h3 className="mb-0.5 flex flex-wrap items-baseline justify-between gap-x-4">
-        <span className="text-[16px] font-black" data-testid="record-block-title">
-          {b.title}
+      <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4">
+        <span className="text-[16px] font-black" data-testid="record-sheet-heading">
+          {heading}
         </span>
         <span className="flex gap-x-3 text-[12px] font-semibold" data-testid="record-sheet-meta">
           {ev ? (
@@ -104,69 +94,98 @@ function TrackBlockTable({ block: b }: { block: TrackBlock }) {
             </>
           )}
         </span>
-      </h3>
-      {b.note && (
-        <p className="mb-1 border border-dashed border-black px-2 py-0.5 text-[11.5px]">※ {b.note}</p>
-      )}
-      <table className="w-full table-fixed border-collapse text-[13px]">
+      </p>
+      {notes.map((n, i) => (
+        <p key={i} className="mb-1 border border-dashed border-black px-2 py-0.5 text-[11.5px]">
+          ※ {n}
+        </p>
+      ))}
+      <table className="w-full table-fixed border-collapse text-[13px]" data-testid="record-track-table">
         <colgroup>
-          <col style={{ width: '24mm' }} />
-          {b.lanes.map((l) => (
+          <col style={{ width: '14mm' }} />
+          <col style={{ width: '20mm' }} />
+          {laneHeads.map((l) => (
             <col key={l.key} />
           ))}
         </colgroup>
         <thead>
           <tr className="h-[7mm]">
-            <th className={cn(head, 'text-[12px]')}>組別／道次</th>
-            {b.lanes.map((l) => (
+            <th className={cn(head, 'text-[12px]')}>組別</th>
+            <th className={cn(head, 'text-[12px]')}>道次</th>
+            {laneHeads.map((l) => (
               <th key={l.key} className={cn(head, 'text-[14px]')} data-testid="record-lane-head">
                 {l.lane === null ? '第＿道' : `第${l.lane}道`}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
-          {labels.map((label) => (
-            <tr
-              key={label}
-              style={{ height: `${TRACK_ROW_MM[label]}mm` }}
-              data-testid="record-track-row"
-              data-row={label}
-            >
-              <th className={cn(head, 'text-[13px]')}>{label}</th>
-              {b.lanes.map((l) => (
-                <td
-                  key={l.key}
-                  className={cn(
-                    cell,
-                    'text-center',
-                    label === '姓名' ? 'align-middle leading-tight' : 'font-mono font-bold tabular-nums',
-                  )}
+        {blocks.map((b) => {
+          const labels = trackRowLabels(b);
+          return (
+            <tbody key={`${b.unitId}-${b.heat ?? 0}`} className="break-inside-avoid" data-testid="record-track-block" data-unit-id={b.unitId}>
+              {labels.map((label, i) => (
+                <tr
+                  key={label}
+                  style={{ height: `${((TRACK_ROW_MM[label] ?? 10) * scale).toFixed(1)}mm` }}
+                  data-testid="record-track-row"
+                  data-row={label}
                 >
-                  {trackCell(label, l)}
-                </td>
+                  {i === 0 && (
+                    <th rowSpan={labels.length} className={cn(head, 'border-b-2 text-[14px]')} data-testid="record-block-title" title={b.title}>
+                      {b.heat !== null ? `第${b.heat}組` : '—'}
+                    </th>
+                  )}
+                  <th className={cn(head, 'text-[13px]', i === labels.length - 1 && 'border-b-2')}>{label}</th>
+                  {laneHeads.map((h, j) => {
+                    const l = b.lanes[j];
+                    return (
+                      <td
+                        key={h.key}
+                        className={cn(
+                          cell,
+                          'text-center',
+                          label === '姓名' ? 'align-middle leading-tight' : 'font-mono font-bold tabular-nums',
+                          i === labels.length - 1 && 'border-b-2',
+                        )}
+                      >
+                        {l ? trackCell(label, l, compact) : ''}
+                      </td>
+                    );
+                  })}
+                </tr>
               ))}
-            </tr>
-          ))}
-        </tbody>
+            </tbody>
+          );
+        })}
       </table>
-      {b.meetRecord && (
+      {meetRecord && (
         <p className="mt-0.5 text-[13px] font-bold" data-testid="record-meet-record">
-          {b.meetRecord}
+          {meetRecord}
         </p>
       )}
-    </section>
+      <footer
+        className="mt-3 flex items-end justify-between gap-4 break-inside-avoid text-[14px] font-semibold"
+        data-testid="sign-footer"
+      >
+        <p className="flex flex-wrap gap-x-8 pb-1">
+          <span>終點記錄：＿＿＿＿＿＿</span>
+          <span>計時主任：＿＿＿＿＿＿</span>
+          <span>終點主任：＿＿＿＿＿＿</span>
+        </p>
+        <StampBox size="16mm" />
+      </footer>
+    </div>
   );
 }
 
-function trackCell(label: string, l: TrackLane): ReactNode {
+function trackCell(label: string, l: TrackLane, compact = false): ReactNode {
   switch (label) {
     case '姓名':
       if (!l.classCode) return '';
       return (
         <>
-          <span className="block font-mono text-[14px] font-black tabular-nums">{l.classCode}</span>
-          {l.name && <span className="block text-[14px] font-semibold">{l.name}</span>}
+          <span className={cn('block font-mono font-black tabular-nums', compact ? 'text-[12px]' : 'text-[14px]')}>{l.classCode}</span>
+          {l.name && <span className={cn('block font-semibold', compact ? 'text-[12px]' : 'text-[14px]')}>{l.name}</span>}
           {l.members.length > 0 && (
             <span className="block text-[10px] leading-tight">{l.members.join('、')}</span>
           )}

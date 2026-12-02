@@ -245,7 +245,7 @@ describe('成績記錄表', () => {
     expect(recordTable([s]).rows[0]).toEqual(['六女 4×100接力', '第1組', '2', '601', '周接力1、周接力2、周接力3、周接力4', '', '', '']);
   });
 
-  it('列印頁：徑賽同一輪女生組、男生組放一起，兩個區塊一張；田賽一個項目一張', () => {
+  it('列印頁：徑賽同一輪女生一張、男生一張（不混在同一張）；田賽一個項目一張', () => {
     const more: RosterEntry[] = [...entries, entry('601', '60M', '女', 1, '許小花'), entry('602', '60M', '女', 1, '蔡小芳')];
     const d2 = resultUnits(more, events, classesByGrade);
     const inp: SheetInput = { ...input(), defs: d2, entries: more, drawCodes: { ...drawCodes, '601-60M-女-1': '1-2', '602-60M-女-1': '2-1' } };
@@ -264,7 +264,7 @@ describe('成績記錄表', () => {
     // 預賽還沒公布：決賽跳過
     expect(brief(recordPages(d2.map((d) => recordSheet(d, inp))))).toEqual([...track, ...rest]);
 
-    // 預賽公布、決賽排好道次：女生組、男生組的決賽同一張
+    // 預賽公布、決賽排好道次：女生組、男生組的決賽各一張
     const units: Record<string, ResultUnit> = {};
     for (const g of ['男', '女'] as const) {
       const keys = more.filter((e) => e.item === '60M' && e.gender === g).map((e) => e.id);
@@ -273,7 +273,27 @@ describe('成績記錄表', () => {
       const f = unit(`6-60M-${g}-final`, keys.map((k, i) => row(k, k.slice(0, 3), '', { lane: i + 1 })));
       units[f.id] = f;
     }
-    expect(brief(recordPages(d2.map((d) => recordSheet(d, { ...inp, units }))))).toContain('60公尺決賽記錄表: 六年級女生組60公尺 決賽 / 六年級男生組60公尺 決賽');
+    const finals = brief(recordPages(d2.map((d) => recordSheet(d, { ...inp, units }))));
+    expect(finals).toContain('60公尺決賽記錄表: 六年級女生組60公尺 決賽');
+    expect(finals).toContain('60公尺決賽記錄表: 六年級男生組60公尺 決賽');
+  });
+
+  it('列印頁：同一性別一張最多四組，超過接下一張', () => {
+    const block = (heat: number, gender: '男' | '女') => ({
+      unitId: `6-60M-${gender}-heat`, title: `六年級${gender}生組60公尺 預賽 第${heat}組`, heading: `六年級${gender}生組60公尺 預賽`,
+      gender, heat, withHeatMark: false, lanes: [], event: null, note: null,
+    });
+    const sheet = (gender: '男' | '女', n: number) => ({
+      unitId: `6-60M-${gender}-heat`, title: '60公尺預賽記錄表', label: '', grade: 6, item: '60M', kind: 'track' as const,
+      team: false, event: null, rules: '', count: 0, note: null, groups: [], blocked: null, meetRecord: null,
+      blocks: Array.from({ length: n }, (_, i) => block(i + 1, gender)),
+    });
+    const pages = recordPages([sheet('男', 6), sheet('女', 3)]);
+    expect(pages.map((p) => (p.kind === 'track' ? `${p.heading}: ${p.blocks.map((b) => b.heat).join(',')}` : ''))).toEqual([
+      '六年級女生組60公尺 預賽: 1,2,3',
+      '六年級男生組60公尺 預賽: 1,2,3,4',
+      '六年級男生組60公尺 預賽: 5,6',
+    ]);
   });
 
   it('大隊接力抽成兩組：兩個區塊在同一張橫式', () => {

@@ -77,16 +77,17 @@ test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽�
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const print = editor.getByTestId('record-sheet-print');
   const sheet = print.getByTestId('record-sheet');
-  // 兩組放在同一張橫式 A4
+  // 同一性別的組別放在同一張橫式 A4（一張表格，左邊標組別）
   await expect(sheet).toHaveCount(1);
   await expect(print.getByTestId('a4-page')).toHaveAttribute('data-orientation', 'landscape');
   await expect(sheet.getByTestId('record-sheet-title')).toHaveText('60公尺預賽記錄表');
   const blocks = sheet.getByTestId('record-track-block');
-  await expect(blocks.getByTestId('record-block-title')).toHaveText(['六年級男生組60公尺 預賽 第1組', '六年級男生組60公尺 預賽 第2組']);
-  await expect(blocks.first().getByTestId('record-sheet-meta')).toContainText('08:00–08:30');
-  await expect(blocks.first().getByTestId('record-sheet-meta')).toContainText('A 跑道區');
+  await expect(sheet.getByTestId('record-sheet-heading')).toHaveText('六年級男生組60公尺 預賽');
+  await expect(blocks.getByTestId('record-block-title')).toHaveText(['第1組', '第2組']);
+  await expect(sheet.getByTestId('record-sheet-meta')).toContainText('08:00–08:30');
+  await expect(sheet.getByTestId('record-sheet-meta')).toContainText('A 跑道區');
   // 欄 = 第 1～5 道（每組道數預設 5）；第 1 組：1 道 602 李表二、3 道 601 王表一
-  await expect(blocks.first().getByTestId('record-lane-head')).toHaveText(['第1道', '第2道', '第3道', '第4道', '第5道']);
+  await expect(sheet.getByTestId('record-lane-head')).toHaveText(['第1道', '第2道', '第3道', '第4道', '第5道']);
   const names = blocks.first().locator('[data-row="姓名"] td');
   await expect(names).toHaveText(['602李表二', '', '601王表一', '', '']);
   await expect(blocks.first().getByTestId('record-track-row')).toHaveCount(4);
@@ -115,7 +116,7 @@ test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽�
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const fin = editor.getByTestId('record-track-block');
   await expect(editor.getByTestId('record-sheet-title')).toHaveText('60公尺決賽記錄表');
-  await expect(fin.getByTestId('record-block-title')).toHaveText('六年級男生組60公尺 決賽');
+  await expect(editor.getByTestId('record-sheet-heading')).toHaveText('六年級男生組60公尺 決賽');
   await expect(fin.locator('[data-row="姓名"] td').first()).toHaveText('602李表二');
   await expect(fin.locator('[data-row="預賽成績"] td')).toHaveText(['8.10', '8.40', '8.90', '', '']);
   await expect(fin.locator('[data-row="決賽成績"] td').first()).toHaveText('');
