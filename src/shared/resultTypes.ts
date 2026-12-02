@@ -1,12 +1,12 @@
 // 成績登錄的共用型別與格式（前端、Worker 共用；設計見 docs/results.md）
-import { BIG_RELAY } from './draw';
+import { BIG_RELAY, CLASS_RELAY } from './draw';
 import { ITEM_NAMES } from './roster';
 
 export type Round = 'heat' | 'final';
 export type ResultGender = '男' | '女' | '全';
 export type ResultStatus = '' | 'DNS' | 'DNF' | 'DQ';
 
-export const RESULT_ITEMS = [...ITEM_NAMES, BIG_RELAY] as const;
+export const RESULT_ITEMS = [...ITEM_NAMES, CLASS_RELAY, BIG_RELAY] as const;
 export type ResultItem = (typeof RESULT_ITEMS)[number];
 
 /** 狀態的中文 */

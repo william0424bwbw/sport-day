@@ -15,7 +15,7 @@ import {
   type Announcement,
 } from '@shared/announcements';
 import { awardPlacesOf, scoringRulesOf } from '@shared/competition';
-import { BIG_RELAY } from '@shared/draw';
+import { isWholeClassRelay } from '@shared/draw';
 import { meetRecordKey, meetRecordsOf } from '@shared/meetRecords';
 import { boardTable } from '@shared/resultBoard';
 import { itemKind, qualifiers, type UnitDef } from '@shared/results';
@@ -293,7 +293,7 @@ export function ResultPanel({
             {rows.length === 0 ? (
               <p className="p-6 text-center text-sm text-slate-500">這個項目還沒有登錄成績。</p>
             ) : (
-              <BoardTable rows={rows} people={people} showName={def.item !== BIG_RELAY} heat={def.round === 'heat'} classCode={null} />
+              <BoardTable rows={rows} people={people} showName={!isWholeClassRelay(def.item)} heat={def.round === 'heat'} classCode={null} />
             )}
           </div>
           <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-slate-100 px-3 py-2">

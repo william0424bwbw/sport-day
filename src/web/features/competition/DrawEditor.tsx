@@ -1,6 +1,7 @@
 // 抽籤分組（管理者）：印空白抽籤表帶去現場抽 → 回來照紙本輸入「組-道」→ 儲存。
 // 畫面排版和紙本一樣：一個項目＋性別一塊、每班一格；Enter 跳下一格，也可以整欄貼上。
 // 大隊接力另外輸入各班棒子／號碼衣顏色和每班人數（存在專案設定 settings.bigRelay，和抽籤結果一起按「儲存」）。
+// 對列接力（一、二年級）不抽籤：只輸入各班顏色、每班人數（同樣存在 settings.bigRelay 的那個年級，顏色放 baton）。
 // 個人徑賽一班兩位都列在同一塊，旁邊寫姓名（管理者看到全名）。
 // 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）；整塊填好後，同班兩位同一組、人少的組用了平常不用的道（黃）。
 // 「人少的組用哪幾道」存在專案設定 settings.drawLaneUsage（見 shared/draw.ts 的 lanesForSize），電腦抽籤也照這個排道。
@@ -18,6 +19,8 @@ import {
 } from '@shared/competition';
 import {
   BIG_RELAY,
+  CLASS_RELAY,
+  classRelayGrades,
   cellHasEntrant,
   checkDraws,
   defaultLaneUsage,
@@ -114,6 +117,9 @@ export function DrawEditor() {
   const [grade, setGrade] = useState(6);
   const [mode, setMode] = useState<'input' | 'print'>('input');
   const blocks = useDrawBlocks(grade);
+  const events = useProject((s) => s.events);
+  const classRelay = useMemo(() => classRelayGrades(events).includes(grade), [events, grade]);
+  const gradeClasses = useGradeClasses(grade);
   const saved = useMemo(() => savedOfGrade(draws.codes, grade), [draws.codes, grade]);
   const savedRelay = useMemo(() => bigRelayOf(settings)[grade] ?? EMPTY_RELAY, [settings, grade]);
   // 草稿：換年級時換成雲端的內容；同一個年級讀到雲端資料（剛打開時讀完、別人存了、儲存、復原後）時，
@@ -228,7 +234,7 @@ export function DrawEditor() {
       if (codesDirty) {
         const res = await draws.save(grade, codes);
         toast(`已儲存${GRADES[grade - 1].label}抽籤結果（${res.saved} 格）`, 'success');
-      } else toast(`已儲存${GRADES[grade - 1].label}大隊接力的顏色與人數`, 'success');
+      } else toast(`已儲存${GRADES[grade - 1].label}${classRelay ? CLASS_RELAY : BIG_RELAY}的顏色與人數`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : '儲存失敗', 'error');
     } finally {
@@ -393,7 +399,17 @@ export function DrawEditor() {
         onChange={setMode}
       />
 
-      {blocks.length === 0 ? (
+      {blocks.length === 0 && classRelay ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="primary" icon={<Save className="size-4" />} onClick={save} disabled={busy || !dirty}>
+              {busy ? '儲存中…' : '儲存'}
+            </Button>
+            <span className="text-sm text-slate-600">{GRADES[grade - 1].label}{CLASS_RELAY}不用抽籤，記錄表依班級一班一欄。</span>
+          </div>
+          <ClassRelayCard label={`${GRADES[grade - 1].label} ${CLASS_RELAY}`} classes={gradeClasses} relay={relay} onRelayChange={setRelay} />
+        </div>
+      ) : blocks.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           {GRADES[grade - 1].label}沒有要抽道次的項目（田賽不分道）。
         </p>
@@ -470,6 +486,85 @@ export function DrawEditor() {
         </>
       )}
     </div>
+  );
+}
+
+/** 對列接力：各班顏色（一個）、每班人數；和大隊接力一樣存在 settings.bigRelay（顏色放 baton） */
+function ClassRelayCard({
+  label,
+  classes,
+  relay,
+  onRelayChange,
+}: {
+  label: string;
+  classes: string[];
+  relay: BigRelayGrade;
+  onRelayChange: (update: (r: BigRelayGrade) => BigRelayGrade) => void;
+}) {
+  const setColor = (cls: string, value: string) =>
+    onRelayChange((r) => ({ ...r, colors: { ...r.colors, [cls]: { baton: value, bib: r.colors[cls]?.bib ?? '' } } }));
+  return (
+    <section className="max-w-md overflow-hidden rounded-xl border border-slate-200 bg-white" data-testid="class-relay-card" aria-label={label}>
+      <header className="border-b border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-sm font-bold text-emerald-900">{label}</header>
+      <label className="flex items-center gap-1.5 border-b border-slate-100 px-2.5 py-1.5 text-sm font-semibold text-slate-700">
+        每班
+        <input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={BIG_RELAY_COUNT_MAX}
+          value={relay.count ?? ''}
+          onChange={(e) => {
+            const n = Math.round(Number(e.target.value));
+            onRelayChange((r) => ({ ...r, count: e.target.value && n >= 1 ? Math.min(BIG_RELAY_COUNT_MAX, n) : null }));
+          }}
+          aria-label={`${label}每班人數`}
+          data-testid="class-relay-count"
+          className="h-9 w-16 rounded-lg border border-slate-300 text-center text-base font-bold tabular-nums"
+        />
+        人<span className="ml-auto text-xs font-normal text-slate-500">印在檢錄單「應到」，可以不填</span>
+      </label>
+      {classes.length === 0 ? (
+        <p className="p-3 text-sm text-slate-500">還沒有班級（到設定填各年級班級數）。</p>
+      ) : (
+        <table className="w-full text-sm">
+          <thead className="bg-slate-50 text-xs text-slate-500">
+            <tr>
+              <th className="px-2.5 py-1 text-left font-semibold">班級</th>
+              <th className="px-1 py-1 font-semibold">顏色（例：水綠）</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {classes.map((cls) => (
+              <tr key={cls}>
+                <td className="px-2.5 py-1 font-mono font-bold tabular-nums">{cls}</td>
+                <td className="px-1 py-1">
+                  <input
+                    data-draw-input
+                    data-testid={`class-relay-color-${cls}`}
+                    value={relay.colors[cls]?.baton ?? ''}
+                    maxLength={BIG_RELAY_COLOR_MAX}
+                    onChange={(e) => setColor(cls, e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === 'ArrowDown') {
+                        e.preventDefault();
+                        focusNext(e.currentTarget, 1);
+                      } else if (e.key === 'ArrowUp') {
+                        e.preventDefault();
+                        focusNext(e.currentTarget, -1);
+                      }
+                    }}
+                    autoComplete="off"
+                    aria-label={`${cls} 顏色`}
+                    className="h-9 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-1 text-center text-sm font-bold"
+                  />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
   );
 }
 

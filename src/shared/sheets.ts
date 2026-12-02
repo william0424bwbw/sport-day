@@ -12,7 +12,7 @@ import {
   type BigRelayGrade,
   type ScoringRule,
 } from './competition';
-import { BIG_RELAY, DEFAULT_LANES, drawIdOfEntry, fieldOrderNo } from './draw';
+import { BIG_RELAY, CLASS_RELAY, DEFAULT_LANES, drawIdOfEntry, fieldOrderNo, isWholeClassRelay } from './draw';
 import { eventRosterMatch, itemsInTitle } from './eventRoster';
 import {
   awardPlacesOfUnit,
@@ -101,7 +101,7 @@ export function peopleOf(def: Pick<UnitDef, 'item' | 'grade' | 'gender'>, entrie
     }
   }
   return (row) => {
-    if (def.item === BIG_RELAY) return { name: null, members: [] };
+    if (isWholeClassRelay(def.item)) return { name: null, members: [] };
     if (def.item === RELAY_ITEM) return { name: null, members: members.get(row.classCode) ?? [] };
     return { name: byId.get(row.key)?.name ?? null, members: [] };
   };
@@ -134,9 +134,11 @@ const gradeNumbers = (ev: ScheduleEvent): number[] => {
 /** 賽程包含哪些比賽單位（個人、接力看 eventRosterMatch；大隊接力另外看標題） */
 function eventUnitMatch(ev: ScheduleEvent, events: ScheduleEvent[]): EventUnitMatch | null {
   const t = ev.title || '';
-  if (t.includes(BIG_RELAY) && !/親師|趣味|頒獎|典禮/.test(t)) {
-    const grades = gradeNumbers(ev);
-    return { items: [BIG_RELAY], grades: grades.length ? grades : null, gender: null };
+  for (const item of [BIG_RELAY, CLASS_RELAY]) {
+    if (t.includes(item) && !/親師|趣味|頒獎|典禮/.test(t)) {
+      const grades = gradeNumbers(ev);
+      return { items: [item], grades: grades.length ? grades : null, gender: null };
+    }
   }
   const m = eventRosterMatch(ev, events);
   return m ? { items: m.items, grades: m.grades, gender: m.gender } : null;
@@ -254,6 +256,8 @@ export interface TrackLane {
   members: string[];
   /** 決賽：預賽成績（預賽沒有成績時空白） */
   heatMark: string;
+  /** 對列接力：這班的顏色（settings.bigRelay 的 baton；沒填空字串）；其他項目沒有 */
+  color?: string;
   mark: string;
   place: string;
   note: string;
@@ -270,6 +274,8 @@ export interface TrackBlock {
   heat: number | null;
   /** 決賽有預賽：多一列「預賽成績」，成績列叫「決賽成績」 */
   withHeatMark: boolean;
+  /** 對列接力：一班一欄（欄頭寫班級＋顏色，沒有「姓名」列；照學校紙本，一個年級一張） */
+  byClass?: boolean;
   lanes: TrackLane[];
   event: EventInfo | null;
   /** 提醒（決賽名單還沒產生等） */
@@ -431,10 +437,13 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
   const blocks: TrackBlock[] = [];
   if (kind === 'track' && !blocked) {
     const parts = raw.length ? raw : [{ heat: null, rows: [] as ResultRow[] }];
+    const byClass = def.item === CLASS_RELAY;
+    const colors = byClass ? input.bigRelay?.[def.grade]?.colors : undefined;
     parts.forEach((g, i) => {
       const lanes = g.rows.map((r) => {
         const h = heatRows.get(r.key);
-        return { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '' };
+        const lane: TrackLane = { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '' };
+        return byClass ? { ...lane, color: colors?.[r.classCode]?.baton ?? '' } : lane;
       });
       blocks.push({
         unitId: def.id,
@@ -443,7 +452,9 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
         gender: def.gender,
         heat: g.heat,
         withHeatMark: withHeat,
-        lanes: laneColumns(lanes, input.lanes ?? DEFAULT_LANES),
+        ...(byClass && { byClass }),
+        // 對列接力一班一欄，不補空的道
+        lanes: byClass ? lanes : laneColumns(lanes, input.lanes ?? DEFAULT_LANES),
         event,
         note: i === 0 ? note : null,
         meetRecord: meetRecordLine(def.item, input.meetRecords?.[meetRecordKey(def)]),
@@ -500,8 +511,8 @@ export function recordColumns(sheet: Pick<RecordSheet, 'kind'>): string[] {
 }
 
 /** 徑賽區塊的列名（第一列「組別／道次」另外印） */
-export function trackRowLabels(block: Pick<TrackBlock, 'withHeatMark'>): string[] {
-  return ['姓名', ...(block.withHeatMark ? ['預賽成績', '決賽成績'] : ['成績']), '名次', '備註'];
+export function trackRowLabels(block: Pick<TrackBlock, 'withHeatMark' | 'byClass'>): string[] {
+  return [...(block.byClass ? [] : ['姓名']), ...(block.withHeatMark ? ['預賽成績', '決賽成績'] : ['成績']), '名次', '備註'];
 }
 
 /** 徑賽一張紙最多幾組（照學校紙本：同一性別一張，最多四組） */
@@ -653,6 +664,8 @@ export interface CheckInBlock {
   bigRelay: boolean;
   /** 大隊接力每班應到幾人（settings.bigRelay 的人數；沒填 null） */
   expected: number | null;
+  /** 對列接力：顏色只有一個（不分棒子、號碼衣） */
+  oneColor?: boolean;
   /** 決賽名單還沒產生等提醒（有提醒時沒有班級格） */
   note: string | null;
   cells: CheckInClassCell[];
@@ -731,7 +744,9 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       const gender = def.gender === '全' ? '' : ` ${def.gender}`;
       const blockLabel = `${GRADES[def.grade - 1]?.label ?? `${def.grade}年級`}${gender}${manyItems ? ` ${def.item}` : ''}`;
       const codeLabel = itemKind(def.item) === 'track' ? '組-道' : '編號';
-      const bigRelay = def.item === BIG_RELAY;
+      // 大隊接力、對列接力（全班參加）：一班一格，寫顏色、應到／實到人數；顏色、人數都在 settings.bigRelay（依年級）
+      const bigRelay = isWholeClassRelay(def.item);
+      const oneColor = def.item === CLASS_RELAY;
       const relaySet = bigRelay ? input.bigRelay?.[def.grade] : undefined;
       const expected = relaySet?.count ?? null;
       const colorsOf = (cls: string): BigRelayColors | null => (bigRelay ? (relaySet?.colors[cls] ?? { baton: '', bib: '' }) : null);
@@ -744,7 +759,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
         const note = '預賽成績公布後才有決賽名單。';
         const group: CheckInGroup = { label: def.label, unit: def.label, heat: null, codeLabel, relay, rows: [], count: 0, note, expected };
         groups.push(group);
-        blocks.push({ label: blockLabel, codeLabel, relay, bigRelay, expected, note, cells: [], count: 0, byHeat: false, groups: [group] });
+        blocks.push({ label: blockLabel, codeLabel, relay, bigRelay, oneColor, expected, note, cells: [], count: 0, byHeat: false, groups: [group] });
         continue;
       }
       // 班級格：這個年級的全部班級（沒有人報名的也列）；名單上有、班級設定沒有的接在後面
@@ -754,7 +769,8 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       for (const g of sheet.groups) {
         const rows: CheckInRow[] = [];
         for (const r of g.rows) {
-          const code = track && g.heat !== null && r.no ? `${g.heat}-${r.no}` : r.no;
+          // 對列接力不抽籤：道次只是班級順序，不印
+          const code = def.item === CLASS_RELAY ? '' : track && g.heat !== null && r.no ? `${g.heat}-${r.no}` : r.no;
           const team = runners?.get(r.classCode) ?? [];
           const colors = colorsOf(r.classCode);
           const key = r.key;
@@ -784,6 +800,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
         codeLabel,
         relay,
         bigRelay,
+        oneColor,
         expected,
         note: null,
         // 班級格裡依名額排（601 王○○ 5-2、601 許○○ 1-1 → 名額 1 在前）
@@ -866,6 +883,7 @@ function awardMatch(ev: ScheduleEvent): { items: string[] | null; grades: number
   const t = (ev.title || '').replace(/\s/g, '');
   let items: string[] | null = itemsInTitle(t);
   if (t.includes(BIG_RELAY)) items.push(BIG_RELAY);
+  if (t.includes(CLASS_RELAY)) items.push(CLASS_RELAY);
   for (const [k, list] of Object.entries(TRACK_FIELD)) if (t.includes(k) && items.length === 0) items = [...list];
   const specific = items.length > 0;
   if (!specific) items = null;

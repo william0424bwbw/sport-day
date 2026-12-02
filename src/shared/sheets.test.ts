@@ -245,6 +245,42 @@ describe('成績記錄表', () => {
     expect(recordTable([s]).rows[0]).toEqual(['六女 4×100接力', '第1組', '2', '601', '周接力1、周接力2、周接力3、周接力4', '', '', '']);
   });
 
+  it('對列接力：一個年級一張，一班一欄（欄頭班級＋顏色），列只有成績、名次、備註；檢錄單一班一格、一個顏色', () => {
+    const evs = [...events, ev('e-dui', '一年級 對列接力', 'd2', 500, { audienceIds: ['一年級'], checkInCopies: ['檢錄', '終點'] })];
+    const cbg = { ...classesByGrade, 1: ['101', '102', '103'] };
+    const d2 = resultUnits(entries, evs, cbg);
+    const inp: SheetInput = {
+      ...input(),
+      defs: d2,
+      events: evs,
+      classesByGrade: cbg,
+      bigRelay: { 1: { count: 26, colors: { '101': { baton: '水綠', bib: '' }, '103': { baton: '紅', bib: '' } } } },
+    };
+    const d = d2.find((x) => x.id === '1-對列接力-全-final')!;
+    const s = recordSheet(d, inp);
+    expect(s.team).toBe(true);
+    expect(s.event?.eventId).toBe('e-dui');
+    expect(s.blocks).toHaveLength(1);
+    expect(s.blocks[0].byClass).toBe(true);
+    expect(trackRowLabels(s.blocks[0])).toEqual(['成績', '名次', '備註']);
+    expect(s.blocks[0].lanes.map((l) => [l.classCode, l.color])).toEqual([
+      ['101', '水綠'],
+      ['102', ''],
+      ['103', '紅'],
+    ]);
+    const pages = recordPages([s]);
+    expect(pages).toHaveLength(1);
+    const c = checkInSheets(inp).find((x) => x.eventId === 'e-dui')!;
+    expect(c.copies).toEqual(['檢錄', '終點']);
+    expect(c.unitIds).toEqual(['1-對列接力-全-final']);
+    expect(c.blocks[0]).toMatchObject({ bigRelay: true, oneColor: true, expected: 26, count: 3 });
+    expect(c.blocks[0].cells.map((x) => [x.classCode, x.colors?.baton, x.lines[0]?.code])).toEqual([
+      ['101', '水綠', ''],
+      ['102', '', ''],
+      ['103', '紅', ''],
+    ]);
+  });
+
   it('列印頁：徑賽同一輪女生一張、男生一張（不混在同一張）；田賽一個項目一張', () => {
     const more: RosterEntry[] = [...entries, entry('601', '60M', '女', 1, '許小花'), entry('602', '60M', '女', 1, '蔡小芳')];
     const d2 = resultUnits(more, events, classesByGrade);

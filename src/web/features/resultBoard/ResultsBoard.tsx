@@ -16,7 +16,7 @@ import {
   type BoardRow,
   type BoardUnit,
 } from '@shared/resultBoard';
-import { BIG_RELAY } from '@shared/draw';
+import { isWholeClassRelay } from '@shared/draw';
 import { meetRecordKey, meetRecordLine, meetRecordsOf, recordNearOf } from '@shared/meetRecords';
 import { MarkBadges, RecordFooter } from './MarkBadges';
 import { peopleOf, type RowPeople } from '@shared/sheets';
@@ -211,7 +211,7 @@ function UnitCard({
       : [...table.main, ...table.rest].filter(mine)
     : table.main;
   const rest = onlyMine ? [] : table.rest;
-  const showName = def.item !== BIG_RELAY;
+  const showName = !isWholeClassRelay(def.item);
 
   return (
     <article

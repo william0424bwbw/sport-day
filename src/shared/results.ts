@@ -1,7 +1,7 @@
 // 成績登錄的計算（純函式，前端、Worker 共用；設計見 docs/results.md 的「計算」）
 //   成績寫法 → 數值、排名（同分、棄權、手動名次）、預賽晉級、比賽單位清單、預設名單、頒獎與班級積分。
 import { awardPlacesFor, DEFAULT_SCORING_RULES, GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
-import { BIG_RELAY, bigRelayGrades, drawId, drawIdOfEntry, fieldOrderNo, parseDrawCode } from './draw';
+import { BIG_RELAY, bigRelayGrades, CLASS_RELAY, classRelayGrades, drawId, drawIdOfEntry, fieldOrderNo, parseDrawCode } from './draw';
 import { eventRosterMatch } from './eventRoster';
 import { RELAY_ITEM, type RosterEntry } from './roster';
 import { DEFAULT_QUALIFY_N, RESULT_ITEMS, unitIdOf, type ResultGender, type ResultRow, type ResultUnit, type Round } from './resultTypes';
@@ -9,13 +9,13 @@ import type { ScheduleEvent } from './types';
 
 // ---- 項目種類 ----
 
-const TRACK_ITEMS = new Set<string>(['60M', '100M', RELAY_ITEM, BIG_RELAY]);
+const TRACK_ITEMS = new Set<string>(['60M', '100M', RELAY_ITEM, CLASS_RELAY, BIG_RELAY]);
 
 /** 徑賽（時間越少越好）或田賽（距離、高度越大越好） */
 export const itemKind = (item: string): 'track' | 'field' => (TRACK_ITEMS.has(item) ? 'track' : 'field');
 
-/** 團體項目（一班一列）：4×100接力、大隊接力 */
-export const isTeamItem = (item: string) => item === RELAY_ITEM || item === BIG_RELAY;
+/** 團體項目（一班一列）：4×100接力、對列接力、大隊接力（積分預設「團體項目」） */
+export const isTeamItem = (item: string) => item === RELAY_ITEM || item === CLASS_RELAY || item === BIG_RELAY;
 
 // ---- 成績寫法 ----
 
@@ -228,10 +228,12 @@ export function resultUnits(entries: RosterEntry[], events: ScheduleEvent[], cla
       defs.push({ id: unitIdOf(e.grade, e.item, e.gender, 'final'), grade: e.grade, item: e.item, gender: e.gender, round: 'final', label: base });
     }
   }
-  for (const grade of bigRelayGrades(events)) {
-    const classes = classesByGrade[grade];
-    if (classes && classes.length === 0) continue;
-    defs.push({ id: unitIdOf(grade, BIG_RELAY, '全', 'final'), grade, item: BIG_RELAY, gender: '全', round: 'final', label: `${gradeChar(grade)}年級 ${BIG_RELAY}` });
+  for (const item of [CLASS_RELAY, BIG_RELAY]) {
+    for (const grade of item === BIG_RELAY ? bigRelayGrades(events) : classRelayGrades(events)) {
+      const classes = classesByGrade[grade];
+      if (classes && classes.length === 0) continue;
+      defs.push({ id: unitIdOf(grade, item, '全', 'final'), grade, item, gender: '全', round: 'final', label: `${gradeChar(grade)}年級 ${item}` });
+    }
   }
   return defs.sort(
     (a, b) =>
@@ -261,12 +263,16 @@ const emptyRow = (key: string, classCode: string, code: string | undefined): Res
  *   個人項目：名單上這個年級、項目、性別的每位選手（不含候補），key = 名單 id
  *   4×100接力：有報名的每一班，key = 班級-項目-性別
  *   大隊接力：classes 的每一班
+ *   對列接力：classes 的每一班，不抽籤，道次 = 班級順序（第幾欄）
  * 組、道來自抽籤（沒抽或看不懂 = null）。
  */
 export function defaultRows(def: UnitDef, entries: RosterEntry[], drawCodes: Record<string, string>, classes: string[]): ResultRow[] {
   let rows: ResultRow[];
   if (def.item === BIG_RELAY) {
     rows = classes.map((cls) => emptyRow(`${cls}-${BIG_RELAY}-全`, cls, drawCodes[drawId(cls, BIG_RELAY, '全', 1)]));
+  } else if (def.item === CLASS_RELAY) {
+    // 不抽籤：一班一欄，依班級順序（第幾欄 = lane）
+    rows = classes.map((cls, i) => ({ ...emptyRow(`${cls}-${CLASS_RELAY}-全`, cls, undefined), lane: i + 1 }));
   } else {
     const own = entries.filter((e) => !e.reserve && e.grade === def.grade && e.item === def.item && e.gender === def.gender);
     if (def.item === RELAY_ITEM) {

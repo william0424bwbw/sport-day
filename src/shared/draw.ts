@@ -13,6 +13,10 @@ import { RELAY_ITEM, type RosterEntry } from './roster';
 import type { ScheduleEvent } from './types';
 
 export const BIG_RELAY = '大隊接力';
+/** 對列接力（一、二年級）：全班參加、一班一欄、不抽籤（依班級排），比時間；積分和大隊接力一樣（團體） */
+export const CLASS_RELAY = '對列接力';
+/** 全班參加的接力（一班一隊、性別「全」） */
+export const isWholeClassRelay = (item: string) => item === BIG_RELAY || item === CLASS_RELAY;
 /** 要抽組別道次的項目（田賽不分道，用不到） */
 export const DRAW_ITEMS = ['60M', '100M', RELAY_ITEM, BIG_RELAY] as const;
 export type DrawItem = (typeof DRAW_ITEMS)[number];
@@ -122,11 +126,11 @@ export function drawText(code: string | undefined | null): string | null {
 const gradeChar = (grade: number) => GRADES.find((g) => g.n === grade)?.label[0] ?? String(grade);
 
 /** 有大隊接力的年級（看賽程標題；親師、趣味不算） */
-export function bigRelayGrades(events: ScheduleEvent[]): number[] {
+export function bigRelayGrades(events: ScheduleEvent[], item: string = BIG_RELAY): number[] {
   const out = new Set<number>();
   for (const ev of events) {
     const t = ev.title || '';
-    if (!t.includes(BIG_RELAY) || /親師|趣味/.test(t)) continue;
+    if (!t.includes(item) || /親師|趣味/.test(t)) continue;
     const ids = hasAudience(ev) && ev.audienceIds.length ? ev.audienceIds : guessAudienceIds(t);
     for (const id of ids) {
       const g = GRADES.find((x) => x.label === id);
@@ -135,6 +139,9 @@ export function bigRelayGrades(events: ScheduleEvent[]): number[] {
   }
   return [...out].sort();
 }
+
+/** 有對列接力的年級（看賽程標題） */
+export const classRelayGrades = (events: ScheduleEvent[]) => bigRelayGrades(events, CLASS_RELAY);
 
 /** 名單還沒匯入時，各年級預設要抽籤的項目（照 2026 年報名表） */
 const DEFAULT_ITEMS: Record<number, DrawItem[]> = {

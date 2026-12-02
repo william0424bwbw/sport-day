@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { awardItemText, classAwardNotice, hiddenFinalIds, type ClassAward, type ClassAwardNotice } from '@shared/classSchedule';
 import { awardPlacesOf, awardSlotsOf, scoringRulesOf } from '@shared/competition';
-import { BIG_RELAY, drawId } from '@shared/draw';
+import { BIG_RELAY, drawId, isWholeClassRelay } from '@shared/draw';
 import { entriesForEvent, eventRosterMatch } from '@shared/eventRoster';
 import { classFinalAdvance, type FinalAdvanceGroup } from '@shared/finalAdvance';
 import type { GradeDay } from '@shared/gradeSchedule';
@@ -82,7 +82,7 @@ export function useHiddenFinals(groups: GradeDay[], entries: RosterEntry[], clas
 
 /** 一筆得獎怎麼寫：「3號 王○明 60M 男 第2名」「本班接力隊 4×100接力 女 第1名」「大隊接力 第3名」 */
 export const awardText = (a: Pick<ClassAward, 'team' | 'item' | 'gender' | 'place' | 'entry'>) =>
-  [a.item === BIG_RELAY ? '' : advancerText(a), awardItemText(a), `第${a.place}名`].filter(Boolean).join(' ');
+  [isWholeClassRelay(a.item) ? '' : advancerText(a), awardItemText(a), `第${a.place}名`].filter(Boolean).join(' ');
 
 /** 晉級者怎麼顯示：個人 = 座號 + 姓名；接力 = 本班接力隊 */
 export const advancerText = (a: { team: boolean; entry: RosterEntry | null }) => (a.team ? '本班接力隊' : a.entry ? personText(a.entry) : '（名單已變更）');

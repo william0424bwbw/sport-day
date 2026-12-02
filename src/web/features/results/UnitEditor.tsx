@@ -35,7 +35,7 @@ import {
   type UnitDef,
 } from '@shared/results';
 import { DEFAULT_QUALIFY_N, STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
-import { BIG_RELAY, formatDrawCode, lanesOf, parseDrawCode } from '@shared/draw';
+import { formatDrawCode, isWholeClassRelay, lanesOf, parseDrawCode } from '@shared/draw';
 import { markWarning } from '@shared/markCheck';
 import { drawFinalLanes, finalDrawBlocked, finalLaneIssues } from '@shared/finalDraw';
 import { finalLaneRuleOf, laneOrderText, rankFinalLanes, rankLanesBlocked, type FinalLaneMode } from '@shared/laneRule';
@@ -168,7 +168,7 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   const filled = rows.filter(rowFilled).length;
   const people = useRowPeople(def);
   const team = isTeamItem(def.item);
-  const hint = def.item === BIG_RELAY ? '例 4:20.35（分:秒）' : itemKind(def.item) === 'track' ? '例 8.53 或 1:05.3' : '例 3.45（公尺）';
+  const hint = isWholeClassRelay(def.item) ? '例 4:20.35（分:秒）' : itemKind(def.item) === 'track' ? '例 8.53 或 1:05.3' : '例 3.45（公尺）';
 
   // 還沒儲存就關掉頁面：瀏覽器先問
   useEffect(() => {

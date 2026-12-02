@@ -1,6 +1,6 @@
 // 成績公告與總錦標（年級畫面的「成績」「總錦標」）：只看已公布的單位。純函式，前端與測試共用。
 import { GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
-import { BIG_RELAY } from './draw';
+import { isWholeClassRelay } from './draw';
 import { awardPlacesOfUnit, classPoints, compareRows, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
 import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
 import { scheduleEventOfUnit } from './sheets';
@@ -35,7 +35,7 @@ export function boardDefs(defs: UnitDef[], units: ResultUnit[]): UnitDef[] {
     if (ids.has(u.id)) continue;
     const p = parseUnitId(u.id);
     if (!p) continue;
-    const base = p.item === BIG_RELAY ? `${gradeChar(p.grade)}年級 ${p.item}` : `${gradeChar(p.grade)}${p.gender} ${p.item}`;
+    const base = isWholeClassRelay(p.item) ? `${gradeChar(p.grade)}年級 ${p.item}` : `${gradeChar(p.grade)}${p.gender} ${p.item}`;
     const hasHeat = allIds.has(`${p.grade}-${p.item}-${p.gender}-heat`);
     const label = p.round === 'heat' ? `${base} 預賽` : hasHeat ? `${base} 決賽` : base;
     out.push({ id: u.id, grade: p.grade, item: p.item, gender: p.gender, round: p.round, label });

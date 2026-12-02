@@ -75,6 +75,7 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
   const first = blocks[0];
   const ev = first?.event ?? null;
   const laneHeads = first?.lanes ?? [];
+  const byClass = !!first?.byClass;
   const notes = blocks.flatMap((b) => (b.note ? [b.note] : []));
   const meetRecord = blocks.find((b) => b.meetRecord)?.meetRecord ?? null;
   const rowsMm = blocks.reduce((n, b) => n + trackRowLabels(b).reduce((m, l) => m + (TRACK_ROW_MM[l] ?? 10), 0), 0) || 1;
@@ -125,10 +126,19 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
         <thead>
           <tr className="h-[7mm]">
             <th className={cn(head, 'text-[12px]')}>組別</th>
-            <th className={cn(head, 'text-[12px]')}>道次</th>
+            <th className={cn(head, 'text-[12px]')}>{byClass ? '班級' : '道次'}</th>
             {laneHeads.map((l) => (
               <th key={l.key} className={cn(head, 'text-[14px]')} data-testid="record-lane-head">
-                {l.lane === null ? '第＿道' : `第${l.lane}道`}
+                {byClass ? (
+                  <>
+                    <span className="font-mono text-[16px] font-black tabular-nums">{l.classCode}</span>
+                    {l.color && <span className="block text-[12px] font-bold">（{l.color}）</span>}
+                  </>
+                ) : l.lane === null ? (
+                  '第＿道'
+                ) : (
+                  `第${l.lane}道`
+                )}
               </th>
             ))}
           </tr>
@@ -146,7 +156,7 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
                 >
                   {i === 0 && (
                     <th rowSpan={labels.length} className={cn(head, 'border-b-2 text-[14px]')} data-testid="record-block-title" title={b.title}>
-                      {b.heat !== null ? `第${b.heat}組` : '—'}
+                      {b.heat !== null ? `第${b.heat}組` : byClass ? '全班' : '—'}
                     </th>
                   )}
                   <th className={cn(head, 'text-[13px]', i === labels.length - 1 && 'border-b-2')}>{label}</th>
@@ -412,7 +422,7 @@ function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; headi
           <span>{b.label}</span>
           {b.note === null && (
             <span className="text-[12px] font-semibold text-slate-600">
-              {b.relay ? '棒次＋姓名' : b.bigRelay ? `${b.codeLabel}・顏色・人數` : byHeat ? '依組道' : `${b.codeLabel}＋姓名`}
+              {b.relay ? '棒次＋姓名' : b.oneColor ? '顏色・人數' : b.bigRelay ? `${b.codeLabel}・顏色・人數` : byHeat ? '依組道' : `${b.codeLabel}＋姓名`}
               ・共 {b.count} {b.relay || b.bigRelay ? '隊' : '人'}
               {b.bigRelay && b.expected !== null && `・每班 ${b.expected} 人`}
             </span>
@@ -489,7 +499,7 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
           未報名
         </p>
       ) : b.bigRelay ? (
-        <BigRelayFields cell={c} expected={b.expected} />
+        <BigRelayFields cell={c} expected={b.expected} oneColor={!!b.oneColor} />
       ) : (
         <ul className="px-1.5 py-0.5">
           {c.lines.map((l, i) => (
@@ -514,12 +524,21 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
   );
 }
 
-/** 大隊接力的班級格內容（沒有姓名）：棒子、號碼衣顏色，應到人數，實到人數現場寫 */
-function BigRelayFields({ cell: c, expected }: { cell: CheckInClassCell; expected: number | null }) {
+/** 大隊接力的班級格內容（沒有姓名）：棒子、號碼衣顏色（對列接力只有一個顏色），應到人數，實到人數現場寫 */
+function BigRelayFields({ cell: c, expected, oneColor }: { cell: CheckInClassCell; expected: number | null; oneColor: boolean }) {
   const blank = <span className="text-slate-400">＿＿＿</span>;
   const row = 'flex min-h-[7.5mm] items-center justify-between gap-1 border-b border-dotted border-slate-400 last:border-b-0';
   return (
     <dl className="px-1.5 py-0.5 text-[14px] leading-tight" data-testid="checkin-bigrelay">
+      {oneColor ? (
+        <div className={row}>
+          <dt className="text-[12.5px] font-semibold text-slate-700">顏色</dt>
+          <dd className="font-black" data-testid="checkin-color">
+            {c.colors?.baton || blank}
+          </dd>
+        </div>
+      ) : (
+      <>
       <div className={row}>
         <dt className="text-[12.5px] font-semibold text-slate-700">棒子顏色</dt>
         <dd className="font-black" data-testid="checkin-baton">
@@ -532,6 +551,8 @@ function BigRelayFields({ cell: c, expected }: { cell: CheckInClassCell; expecte
           {c.colors?.bib || blank}
         </dd>
       </div>
+      </>
+      )}
       {expected !== null && (
         <div className={row}>
           <dt className="text-[12.5px] font-semibold text-slate-700">應到</dt>

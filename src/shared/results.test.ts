@@ -231,6 +231,17 @@ describe('resultUnits', () => {
     expect(defs.filter((d) => d.round === 'heat').map((d) => d.id)).toEqual(['6-60M-女-heat']);
   });
 
+  it('對列接力：看賽程標題的年級，只有決賽、性別「全」、團體項目（積分同大隊接力）、徑賽比時間', () => {
+    const defs = resultUnits([], [ev('一年級 對列接力', ['一年級']), ev('二年級 對列接力', ['二年級'])], { 1: ['101', '102'], 2: ['201'] });
+    expect(defs.map((d) => [d.id, d.label])).toEqual([
+      ['1-對列接力-全-final', '一年級 對列接力'],
+      ['2-對列接力-全-final', '二年級 對列接力'],
+    ]);
+    expect(isTeamItem('對列接力')).toBe(true);
+    expect(itemKind('對列接力')).toBe('track');
+    expect(parseMark('對列接力', '2:15.3')).toBe(135.3);
+  });
+
   it('沒有班級的年級不列大隊接力', () => {
     expect(resultUnits([], [ev('三年級 大隊接力', ['三年級'])], { 3: [] })).toEqual([]);
   });
@@ -265,6 +276,15 @@ describe('defaultRows', () => {
     expect(rows.map((r) => [r.key, r.heat, r.lane])).toEqual([
       ['602-4×100接力-女', null, 1],
       ['601-4×100接力-女', null, null],
+    ]);
+  });
+
+  it('對列接力：每一班，不抽籤，道次 = 班級順序', () => {
+    const rows = defaultRows(def('對列接力', '全', 1), [], {}, ['101', '102', '103']);
+    expect(rows.map((r) => [r.key, r.heat, r.lane])).toEqual([
+      ['101-對列接力-全', null, 1],
+      ['102-對列接力-全', null, 2],
+      ['103-對列接力-全', null, 3],
     ]);
   });
 

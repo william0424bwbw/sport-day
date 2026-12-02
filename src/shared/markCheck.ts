@@ -1,7 +1,7 @@
 // 成績「像不像」這個項目（2026-11-29 使用者要求）：格式照項目預設判斷，不讓使用者逐項設定；
 // 打出來的成績不在這個項目常見的範圍，就提醒，能猜到的話給一個建議（例：大隊接力打 4.20 → 是不是 4:20？）。
 // 只提醒，不擋存檔（紙本真的就是這樣寫時，照樣可以存）。沒列在下面的項目不檢查。
-import { BIG_RELAY } from './draw';
+import { BIG_RELAY, CLASS_RELAY } from './draw';
 import { formatMark, itemKind, parseMark } from './results';
 
 /** 常見範圍（徑賽：秒；田賽：公尺）。範圍刻意放寬，只抓明顯打錯的 */
@@ -9,6 +9,7 @@ export const MARK_RANGES: Readonly<Record<string, readonly [number, number]>> = 
   '60M': [6, 20],
   '100M': [10, 35],
   '4×100接力': [45, 150],
+  [CLASS_RELAY]: [60, 900],
   [BIG_RELAY]: [60, 1200],
   立定跳遠: [0.5, 3.5],
   跳遠: [1, 6.5],
@@ -40,7 +41,7 @@ export function markWarning(item: string, raw: string): MarkWarning | null {
   const [lo, hi] = range;
   const inRange = (v: number) => v >= lo && v <= hi;
   const s = String(raw).trim();
-  // 用「分:秒」記的項目（大隊接力）只打數字 420：會當成 420 秒，很可能是 4 分 20 秒，在範圍內也提醒
+  // 用「分:秒」記的項目（對列接力、大隊接力）只打數字 420：會當成 420 秒，很可能是 4 分 20 秒，在範圍內也提醒
   const bare = itemKind(item) === 'track' && hi >= 60 && s.match(/^(\d{1,2})(\d{2})$/);
   if (bare && Number(bare[2]) < 60 && inRange(Number(bare[1]) * 60 + Number(bare[2]))) {
     const fix = `${Number(bare[1])}:${bare[2]}`;
