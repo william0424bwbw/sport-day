@@ -85,11 +85,11 @@ export function rundownRows(data: ProjectData, days: Day[]): string[][] {
         ev.title,
         validReferees(ev)
           .map((r) => `${(r.role || '').trim()}:${(r.name || '').trim()}`)
-          .join('；'),
+          .join('\n'),
         helperText('學生', ev.studentCount, ev.studentTask) ?? '',
         helperText('志工', ev.volunteerCount, ev.volunteerTask) ?? '',
-        // 有分位置時寫成「發令：發令槍／終點：碼錶」
-        equipmentText(ev.equipment, locations),
+        // 多筆內容一筆一行（Excel 格內換行），不擠成一長串
+        equipmentText(ev.equipment, locations, '\n'),
         ev.laneNote ?? '',
       ]);
     }

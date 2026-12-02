@@ -95,7 +95,7 @@ describe('rundownRows / toCsv', () => {
       '10:00–10:40',
       'A 跑道區/B 沙坑',
       '=SUM(A1) 跳遠 "決賽"',
-      '裁判長:陳老師；丈量:',
+      '裁判長:陳老師\n丈量:',
       '學生 ×4（耙沙）',
       '',
       '捲尺、耙子',
@@ -110,10 +110,10 @@ describe('rundownRows / toCsv', () => {
       ...data,
       events: data.events.map((e) => (e.id === 'e1' ? { ...e, equipment: ['終點：碼錶×3', '發令：發令槍', '自訂：大聲公', '發令：旗子'] } : e)),
     };
-    expect(rundownRows(withLoc, withLoc.dates)[1][12]).toBe('自訂：大聲公／發令：發令槍、旗子／終點：碼錶×3');
+    expect(rundownRows(withLoc, withLoc.dates)[1][12]).toBe('自訂：大聲公\n發令：發令槍、旗子\n終點：碼錶×3');
     // 位置積木改成只有「終點」：「發令：…」當成一般器材名稱
     const custom = { ...withLoc, settings: { equipmentLocations: ['終點'] } };
-    expect(rundownRows(custom, custom.dates)[1][12]).toBe('發令：發令槍、自訂：大聲公、發令：旗子／終點：碼錶×3');
+    expect(rundownRows(custom, custom.dates)[1][12]).toBe('發令：發令槍、自訂：大聲公、發令：旗子\n終點：碼錶×3');
   });
 
   it('CSV：開頭有 BOM、引號跳脫、CRLF、公式開頭加單引號', () => {

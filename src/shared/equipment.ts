@@ -82,13 +82,14 @@ export function groupByLocation(list: readonly string[], locations: readonly str
  * 一行文字：「起跑架、旗子／發令：發令槍／終點：碼錶×3」
  * （不分位置的器材不加前綴；沒有器材時是空字串）
  */
-export function equipmentText(list: readonly string[] | undefined, locations: readonly string[]): string {
+/** sep：位置之間的分隔（匯出表格用 '\n' 一個位置一行） */
+export function equipmentText(list: readonly string[] | undefined, locations: readonly string[], sep = '／'): string {
   return groupByLocation(list ?? [], locations)
     .map((g) => {
       const names = g.items.map((i) => i.name).join('、');
       return g.location ? `${g.location}${LOCATION_SEP}${names}` : names;
     })
-    .join('／');
+    .join(sep);
 }
 
 /** 這個位置是不是已經有這個器材 */

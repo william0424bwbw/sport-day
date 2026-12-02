@@ -59,10 +59,10 @@ export function cellText(id: ColumnId, ev: ScheduleEvent, day: Day, data: Projec
     case 'referees':
       return validReferees(ev)
         .map((r) => [(r.role || '').trim(), (r.name || '').trim()].filter(Boolean).join('：'))
-        .join('；');
+        .join('\n');
     case 'equipment':
-      // 有分位置時寫成「發令：發令槍、旗子／終點：碼錶」
-      return equipmentText(ev.equipment, equipmentLocationsOf(data.settings));
+      // 有分位置時一個位置一行：「發令：發令槍、旗子」換行「終點：碼錶」
+      return equipmentText(ev.equipment, equipmentLocationsOf(data.settings), '\n');
     case 'volunteers':
       return helperText('志工', ev.volunteerCount, ev.volunteerTask) ?? '';
     case 'students':
@@ -116,10 +116,10 @@ export function equipmentSummary(data: ProjectData, days: Day[], audienceId?: st
         day.label,
         t.name,
         String(t.total),
-        located ? t.byLocation.map((b) => `${place(b.location)} ${b.count}`).join('、') : '',
+        located ? t.byLocation.map((b) => `${place(b.location)} ${b.count}`).join('\n') : '',
         t.uses
           .map((u) => (u.locations.some(Boolean) ? `${u.label}（${u.locations.map(place).join('、')}）` : u.label))
-          .join('；'),
+          .join('\n'),
       ]);
     }
   }

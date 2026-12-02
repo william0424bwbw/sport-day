@@ -1,7 +1,7 @@
 // 自訂匯出（管理者）：選範本（器材清單、志工表、公差表、裁判分工表…）或自己勾欄位，
 // 選範圍與受眾，再匯出 Excel（.csv）、列印／PDF 或存成圖片。放在 Modal 裡使用。
 // 另有「競賽表格」：各班參賽名單、檢錄名單、成績記錄表、頒獎名單（見 features/results/CompetitionExport.tsx）。
-import { useState } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { audiencesOf } from '@shared/blocks';
 import { ALL_RANGE, rangeOptions } from '@shared/gradeSchedule';
 import type { Day, ProjectData } from '@shared/types';
@@ -21,6 +21,24 @@ import {
   type ExportTable,
 } from './customExport';
 import { ExportOutput } from './ExportOutput';
+import {
+  fitScale,
+  FONT_LABEL,
+  FONT_PX,
+  loadLayout,
+  pageContentPx,
+  resizeColumns,
+  saveLayout,
+  toPercents,
+  widthKey,
+  type FontSize,
+  type SheetLayout,
+} from './sheetLayout';
+
+/** 紙本表格的字級與欄寬（預覽、列印、圖片共用） */
+const SheetCtx = createContext<{ fontPx: number; widths: Record<string, number[]> }>({ fontPx: 12, widths: {} });
+/** 只有畫面上的預覽可以拖拉欄寬（列印、圖片不顯示拖拉把手） */
+const ResizeCtx = createContext<((key: string, widths: number[]) => void) | null>(null);
 
 /** 範圍：全部、某個分類，或某一天（'day:<id>'） */
 function daysInScope(dates: Day[], scope: string): Day[] {
@@ -71,7 +89,63 @@ export function CustomExportPanel() {
   const toggleCol = (id: ColumnId) =>
     setCustomCols((cols) => (cols.includes(id) ? cols.filter((c) => c !== id) : [...cols, id]));
 
-  const sheet = <ExportSheet title={title} subtitle={subtitle} table={table} />;
+  const [layout, setLayout] = useState<SheetLayout>(loadLayout);
+  const updateLayout = (patch: Partial<SheetLayout> | ((l: SheetLayout) => Partial<SheetLayout>)) =>
+    setLayout((l) => {
+      const next = { ...l, ...(typeof patch === 'function' ? patch(l) : patch) };
+      saveLayout(next);
+      return next;
+    });
+  const onResize = (key: string, w: number[]) => updateLayout((l) => ({ widths: { ...l.widths, [key]: w } }));
+  const ctx = { fontPx: FONT_PX[layout.font], widths: layout.widths };
+  const content = (
+    <SheetCtx.Provider value={ctx}>
+      <ExportSheet title={title} subtitle={subtitle} table={table} />
+    </SheetCtx.Provider>
+  );
+
+  // 縮成一頁：在畫面外量內容高度，算出縮小比例
+  const measureRef = useRef<HTMLDivElement>(null);
+  const [fit, setFit] = useState<{ scale: number; height: number } | null>(null);
+  const signature = JSON.stringify([title, subtitle, table, layout]);
+  useLayoutEffect(() => {
+    const el = measureRef.current;
+    if (!layout.fit || !el) {
+      setFit(null);
+      return;
+    }
+    const page = pageContentPx(layout.landscape);
+    const run = () =>
+      setFit(
+        fitScale(
+          (w) => {
+            el.style.width = `${w}px`;
+            return el.offsetHeight;
+          },
+          page.width,
+          page.height,
+        ),
+      );
+    run();
+    // 字型載完後高度可能不同，再算一次
+    document.fonts?.ready.then(run).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+  const hasWidths = table.header.length > 0 && Object.keys(layout.widths).length > 0;
+
+  const sheet = (
+    <div className={layout.landscape ? 'print-landscape' : undefined} data-fit-scale={fit?.scale ?? 1}>
+      {fit && fit.scale < 1 ? (
+        <div style={{ height: fit.height * fit.scale, overflow: 'hidden' }}>
+          <div style={{ width: `${100 / fit.scale}%`, transform: `scale(${fit.scale})`, transformOrigin: 'top left' }}>
+            {content}
+          </div>
+        </div>
+      ) : (
+        content
+      )}
+    </div>
+  );
 
   return (
     <div className="space-y-4" data-testid="custom-export">
@@ -166,6 +240,42 @@ export function CustomExportPanel() {
             </Field>
           </div>
 
+          <Field label="版面微調">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2" data-testid="export-layout">
+              <LayoutGroup label="字級">
+                {(Object.keys(FONT_PX) as FontSize[]).map((f) => (
+                  <Chip key={f} active={layout.font === f} onClick={() => updateLayout({ font: f })}>
+                    {FONT_LABEL[f]}
+                  </Chip>
+                ))}
+              </LayoutGroup>
+              <LayoutGroup label="紙張">
+                <Chip active={!layout.landscape} onClick={() => updateLayout({ landscape: false })}>
+                  直式
+                </Chip>
+                <Chip active={layout.landscape} onClick={() => updateLayout({ landscape: true })}>
+                  橫式
+                </Chip>
+              </LayoutGroup>
+              <label className="inline-flex min-h-9 items-center gap-1.5 text-sm font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  className="size-4"
+                  checked={layout.fit}
+                  onChange={(e) => updateLayout({ fit: e.target.checked })}
+                />
+                縮成一頁
+                {fit && fit.scale < 1 && <span className="font-normal text-slate-500">（{Math.round(fit.scale * 100)}%）</span>}
+              </label>
+              <Chip disabled={!hasWidths} className="disabled:opacity-40" onClick={() => updateLayout({ widths: {} })}>
+                還原欄寬
+              </Chip>
+            </div>
+            <p className="mt-1 text-xs text-slate-500">
+              拖拉預覽表頭的欄位邊線可以調整欄寬。設定只存在這台電腦；Excel（.csv）只有文字，不含這些版面設定。
+            </p>
+          </Field>
+
           <ExportOutput
             countText={`共 ${table.rows.length} 筆${preset.onlyWith ? '（只列有填資料的項目）' : ''}`}
             table={table}
@@ -173,11 +283,30 @@ export function CustomExportPanel() {
             emptyText={
               table.header.length === 0 ? '請至少勾選一個欄位' : table.rows.length === 0 ? '這個範圍沒有符合的項目' : null
             }
-            preview={<A4Preview testId="export-preview">{sheet}</A4Preview>}
+            preview={
+              <A4Preview testId="export-preview" landscape={layout.landscape}>
+                <ResizeCtx.Provider value={onResize}>{sheet}</ResizeCtx.Provider>
+              </A4Preview>
+            }
             sheet={sheet}
+            landscape={layout.landscape}
           />
+          {layout.fit && (
+            <div aria-hidden className="pointer-events-none fixed top-0 -left-[20000px]">
+              <div ref={measureRef}>{content}</div>
+            </div>
+          )}
         </>
       )}
+    </div>
+  );
+}
+
+function LayoutGroup({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div role="group" aria-label={label} className="inline-flex items-center gap-1.5">
+      <span className="text-sm text-slate-500">{label}</span>
+      {children}
     </div>
   );
 }
@@ -230,24 +359,65 @@ const COL_WIDTH: Record<string, string | undefined> = {
   檢錄: '4.2em',
   受眾: '7em',
   '合計（處）': '5.5em',
-  位置明細: '9em',
+  位置明細: '6.5em',
   日期: '9em',
 };
 
+/** 預設欄寬；器材總表的「器材」給固定寬度，讓「用在哪些項目」寬一點 */
+const defaultWidth = (h: string, header: string[]) =>
+  h === '器材' && header.includes('用在哪些項目') ? '8em' : COL_WIDTH[h];
+
 function SheetTable({ table }: { table: ExportTable }) {
+  const { fontPx, widths } = useContext(SheetCtx);
+  const onResize = useContext(ResizeCtx);
+  const tableRef = useRef<HTMLTableElement>(null);
+  const key = widthKey(table.header);
+  const saved = widths[key]?.length === table.header.length ? widths[key] : null;
+
+  // 拖拉第 i 欄的右邊線：第一次拖時先把目前各欄寬度換成百分比
+  const startDrag = (i: number, e: ReactPointerEvent<HTMLSpanElement>) => {
+    const t = tableRef.current;
+    if (!t || !onResize) return;
+    e.preventDefault();
+    const ths = Array.from(t.querySelectorAll<HTMLElement>('thead th'));
+    const start = saved ?? toPercents(ths.map((th) => th.getBoundingClientRect().width));
+    const tableW = t.getBoundingClientRect().width;
+    const x0 = e.clientX;
+    const handle = e.currentTarget;
+    handle.setPointerCapture(e.pointerId);
+    const move = (ev: PointerEvent) => onResize(key, resizeColumns(start, i, ((ev.clientX - x0) / tableW) * 100));
+    const end = () => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+
   return (
-    <table className="w-full table-fixed border-collapse text-[12px] leading-snug">
-      {/* 固定欄寬：每天的表格對齊；時間、檢錄等短欄位給固定寬度，其餘平分 */}
+    <table ref={tableRef} className="w-full table-fixed border-collapse leading-snug" style={{ fontSize: fontPx }}>
+      {/* 固定欄寬：每天的表格對齊；時間、檢錄等短欄位給固定寬度，其餘平分；拖拉過就用百分比 */}
       <colgroup>
-        {table.header.map((h) => (
-          <col key={h} style={{ width: COL_WIDTH[h] }} />
+        {table.header.map((h, j) => (
+          <col key={h} style={{ width: saved ? `${saved[j]}%` : defaultWidth(h, table.header) }} />
         ))}
       </colgroup>
       <thead>
         <tr className="bg-slate-100">
-          {table.header.map((h) => (
-            <th key={h} className="border border-slate-300 px-1.5 py-1 text-left font-bold whitespace-nowrap">
+          {table.header.map((h, j) => (
+            <th key={h} className="relative border border-slate-300 px-1.5 py-1 text-left font-bold whitespace-nowrap">
               {h}
+              {onResize && j < table.header.length - 1 && (
+                <span
+                  role="separator"
+                  aria-label={`調整「${h}」欄寬`}
+                  data-testid="col-resize"
+                  onPointerDown={(e) => startDrag(j, e)}
+                  className="absolute top-0 -right-1.5 z-10 h-full w-3 cursor-col-resize touch-none hover:bg-blue-400/40 print:hidden"
+                />
+              )}
             </th>
           ))}
         </tr>
@@ -259,7 +429,7 @@ function SheetTable({ table }: { table: ExportTable }) {
               <td
                 key={j}
                 className={cn(
-                  'border border-slate-300 px-1.5 py-1 break-words',
+                  'border border-slate-300 px-1.5 py-1 break-words whitespace-pre-line',
                   (table.header[j] === '時間' || table.header[j] === '檢錄') &&
                     'font-mono whitespace-nowrap tabular-nums',
                   table.header[j] === '項目' && 'font-bold',
