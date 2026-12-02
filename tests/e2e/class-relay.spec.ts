@@ -3,7 +3,7 @@ import { fixture, openAdmin, openAsAdmin, seedProject } from './helpers';
 
 // 對列接力（一、二年級）：不抽籤，在抽籤分組填各班顏色、每班人數；
 // 成績記錄表照學校紙本一個年級一張、一班一欄（欄頭「101（水綠）」），列只有成績、名次、備註；
-// 檢錄單一班一格（一個顏色、應到人數）。積分和大隊接力一樣（團體項目），見 shared/results.test.ts。
+// 檢錄單一班一格（一個顏色、應到人數）。自訂匯出的「怎麼排」「列印前檢查」（顏色沒填 → 去抽籤分組）。積分和大隊接力一樣（團體項目），見 shared/results.test.ts。
 
 const SHOTS = process.env.SHOT_DIR;
 
@@ -92,4 +92,17 @@ test('對列接力：填顏色 → 記錄表一班一欄、檢錄單一班一格
     await rec.first().scrollIntoViewIfNeeded();
     await rec.first().screenshot({ path: `${SHOTS}/d4-對列接力檢錄單-記錄表樣式.png` });
   }
+
+  // 列印前檢查：二年級顏色還沒填（一年級填好了不提醒）→「去抽籤分組」直接打開二年級
+  await expect(panel.getByTestId('print-rules')).toBeVisible();
+  const checks = panel.getByTestId('print-checks');
+  await expect(checks.getByTestId('print-check').filter({ hasText: '二年級 對列接力：顏色還沒填' })).toContainText('9 班都空白');
+  await expect(checks.getByTestId('print-check').filter({ hasText: '一年級 對列接力' })).toHaveCount(0);
+  if (SHOTS) {
+    await panel.getByTestId('print-rules').locator('summary').click();
+    await panel.getByTestId('print-rules').scrollIntoViewIfNeeded();
+    await page.screenshot({ path: `${SHOTS}/d6-列印前檢查.png`, fullPage: false });
+  }
+  await checks.getByTestId('print-check').filter({ hasText: '二年級 對列接力' }).getByTestId('print-check-fix').click();
+  await expect(page.getByTestId('draw-editor').getByRole('region', { name: '二年級 對列接力' })).toBeVisible({ timeout: 15_000 });
 });

@@ -139,6 +139,10 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 - 後台「成績公布・頒獎」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；紀錄組密碼在後台「設定」。
 - 之後（③b、④）：成績記錄表列印、頒獎名單、成績公告、總錦標。
 
+### 列印前檢查（shared/printChecks.ts、web/features/results/PrintGuide.tsx）
+自訂匯出的成績記錄表、檢錄名單上方：「怎麼排」寫一張放什麼、順序（規則改了這裡一起改）；「列印前檢查」看勾選的比賽單位，
+提醒還不能印的決賽、沒有對到賽程、沒有選手、還沒抽籤、大隊接力／對列接力顏色沒填，「去改」跳到抽籤分組（?grade=N）或成績登錄。只提醒，不擋列印。
+
 ## 清除全部成績（migration 0011_result_clears.sql、worker/resultClear.ts）
 
 預演結束、正式運動會前，管理者在後台「設定」最下面的「清除全部成績」把成績清空（練習場裡也可以用，只影響練習場）。

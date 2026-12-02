@@ -16,6 +16,7 @@ import {
   type CheckInOrder,
   type FlatTable,
 } from '@shared/sheets';
+import { printChecks, type PrintCheckResult } from '@shared/printChecks';
 import { staleFinalNotice } from '@shared/results';
 import type { Day } from '@shared/types';
 import { Segmented } from '../../components/settings/Segmented';
@@ -23,6 +24,7 @@ import { A4Preview } from '../A4Preview';
 import { ExportOutput } from '../customExport/ExportOutput';
 import { COMPETITION_TABLES, type CompetitionTableId } from './competitionTables';
 import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from './sheetData';
+import { PrintChecks, PrintRules } from './PrintGuide';
 import { PrintPicker } from './PrintPicker';
 import { isPicked, useExcluded, type PickItem } from './printPick';
 import { PrintPages } from './SheetPrint';
@@ -64,6 +66,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
     landscape?: boolean | boolean[];
     items?: PickItem[];
     notice?: string | null;
+    /** 列印前檢查（成績記錄表、檢錄名單） */
+    checks?: PrintCheckResult;
   } => {
     switch (kind) {
       case 'classRoster': {
@@ -84,9 +88,11 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         const sheets = all.filter((s) => !excluded.has(s.eventId));
         // 賽程勾了「檢錄名單要給誰」：一個對象印一份，右上角標示；沒勾印一份
         const copiesOf = (x: (typeof sheets)[number]) => (x.copies.length ? x.copies : [null]);
+        const records = recordSheets(input, null, false);
+        const pickedUnits = new Set(sheets.flatMap((x) => x.unitIds));
+        const checks = printChecks(records.filter((r) => pickedUnits.has(r.unitId)), input);
         if (checkInStyle === 'record') {
           // 成績記錄表樣式：這筆賽程的記錄表，標題「記錄表」改「檢錄單」（還不能印的決賽跳過）
-          const records = recordSheets(input, null, false);
           const pages: ReactNode[] = [];
           const landscape: boolean[] = [];
           for (const x of sheets) {
@@ -105,6 +111,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
             empty: pages.length === 0,
             landscape,
             items,
+            checks,
           };
         }
         const pages = sheets.flatMap((x) =>
@@ -120,6 +127,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           empty: sheets.length === 0,
           landscape: true,
           items,
+          checks,
         };
       }
       case 'recordSheet': {
@@ -145,6 +153,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           empty: sheets.length === 0,
           landscape,
           items,
+          checks: printChecks(sheets, input),
           // 預賽更正後決賽名單沒跟著更新（N4）的提醒放前面
           notice: [staleFinalNotice(input.defs, input.units), blockedNotice(all)].filter(Boolean).join(' ') || null,
         };
@@ -274,7 +283,9 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
 
       {picking && out.items ? (
         <div className="space-y-3">
+          <PrintRules kind={kind === 'checkIn' ? 'checkIn' : 'recordSheet'} />
           <PrintPicker items={out.items} excluded={excluded} onChange={setExcluded} days={dates} />
+          {!loading && out.checks && <PrintChecks result={out.checks} />}
           {out.notice && (
             <p
               className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900"

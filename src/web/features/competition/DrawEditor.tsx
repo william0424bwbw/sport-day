@@ -7,7 +7,7 @@
 // 「人少的組用哪幾道」存在專案設定 settings.drawLaneUsage（見 shared/draw.ts 的 lanesForSize），電腦抽籤也照這個排道。
 import { AlertTriangle, CheckCircle2, Dices, EyeOff, Lock, LockOpen, Megaphone, RotateCcw, Save, Sparkles, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
   BIG_RELAY_COLOR_MAX,
   BIG_RELAY_COUNT_MAX,
@@ -114,7 +114,12 @@ export function DrawEditor() {
   const pins = useMemo(() => heatPinsOf(settings), [settings]);
   const draws = useDraws();
   const entries = useRoster((s) => s.entries);
-  const [grade, setGrade] = useState(6);
+  // ?grade=1：從其他頁面（例如列印前檢查的「去抽籤分組」）直接打開某個年級
+  const [params] = useSearchParams();
+  const [grade, setGrade] = useState(() => {
+    const n = Number(params.get('grade'));
+    return GRADES.some((g) => g.n === n) ? n : 6;
+  });
   const [mode, setMode] = useState<'input' | 'print'>('input');
   const blocks = useDrawBlocks(grade);
   const events = useProject((s) => s.events);
