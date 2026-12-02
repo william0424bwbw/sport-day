@@ -2,9 +2,9 @@
 // 編輯草稿，按「儲存」才寫入 store；取消則捨棄
 import { Check, Plus, Star, X } from 'lucide-react';
 import { useId, useState, type ReactNode } from 'react';
-import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, hasAudience, refereeRolesOf, studentRolesOf } from '@shared/blocks';
+import { audiencesOf, equipmentPresetsOf, formatAudiences, guessAudienceIds, hasAudience, checkInCopyBlocksOf, refereeRolesOf, studentRolesOf } from '@shared/blocks';
 import { COLOR_OPTIONS } from '@shared/constants';
-import { CHECK_IN_COPIES, toggleCheckInCopy } from '@shared/checkInCopies';
+import { toggleCheckInCopy } from '@shared/checkInCopies';
 import { createEvent } from '@shared/schedule';
 import { STAFF_GROUP_LABEL, staffGroupOf, staffSourceOptions, withGroup, type StaffGroup } from '@shared/staff';
 import { formatRange } from '@shared/time';
@@ -226,6 +226,7 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
   const audiences = audiencesOf(settings);
   const roleBlocks = refereeRolesOf(settings);
   const studentBlocks = studentRolesOf(settings);
+  const copyBlocks = checkInCopyBlocksOf(settings);
   const equipmentBlocks = equipmentPresetsOf(settings);
   const [draft, setDraft] = useState<EventDraft | null>(() => initialDraft(eventId, init));
   // 新增賽程時，還沒手動點過受眾前，依標題自動建議
@@ -422,12 +423,13 @@ function EditorInner({ onClose, eventId, init, onSaved }: EventEditorModalProps)
             hint="空白 = 用場地的檢錄地點" onChange={(e) => patch({ checkInPlace: e.target.value })} />
           <div className="space-y-1.5">
             <p id={`${uid}-copies`} className="text-sm font-semibold text-slate-700">
-              檢錄名單要給誰 <span className="font-normal text-slate-400">勾幾個就印幾份，右上角標示給誰；不勾 = 印一份</span>
+              檢錄名單要給誰 <span className="font-normal text-slate-400">勾幾個就印幾份，右上角標示給誰；不勾 = 印一份。對象可在「設定 → 積木」增改</span>
             </p>
             <div role="group" aria-labelledby={`${uid}-copies`} className="flex flex-wrap gap-2" data-testid="checkin-copies">
-              {CHECK_IN_COPIES.map((c) => (
+              {/* 積木（設定可改）＋已勾但積木裡已經沒有的舊對象 */}
+              {[...copyBlocks, ...(draft.checkInCopies ?? []).filter((c) => !copyBlocks.includes(c))].map((c) => (
                 <Chip key={c} className="min-h-11" active={(draft.checkInCopies ?? []).includes(c)}
-                  onClick={() => patch({ checkInCopies: toggleCheckInCopy(draft.checkInCopies, c) })}>
+                  onClick={() => patch({ checkInCopies: toggleCheckInCopy(draft.checkInCopies, c, copyBlocks) })}>
                   {(draft.checkInCopies ?? []).includes(c) && <Check className="size-3.5" aria-hidden />}
                   {c}
                 </Chip>

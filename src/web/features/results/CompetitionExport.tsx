@@ -41,6 +41,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const [awardStyle, setAwardStyle] = useState<'plain' | 'check'>('plain');
   // 檢錄名單：依組道（一組一張小表）或依班級（一班一格）；Excel 也照這個排
   const [checkInOrder, setCheckInOrder] = useState<CheckInOrder>('heat');
+  // 檢錄單樣式：原本的（依班級一班一格／依組道小表），或和成績記錄表一樣的版面（標題改「檢錄單」）
+  const [checkInStyle, setCheckInStyle] = useState<'list' | 'record'>('list');
   const label = COMPETITION_TABLES.find((t) => t.id === kind)!.label;
 
   const picking = kind === 'checkIn' || kind === 'recordSheet';
@@ -81,9 +83,33 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         }));
         const sheets = all.filter((s) => !excluded.has(s.eventId));
         // 賽程勾了「檢錄名單要給誰」：一個對象印一份，右上角標示；沒勾印一份
-        const pages = sheets.flatMap((s) =>
-          (s.copies.length ? s.copies : [null]).map((copy) => (
-            <CheckInSheetPage key={`${s.eventId}-${copy ?? ''}`} sheet={s} order={checkInOrder} copy={copy} />
+        const copiesOf = (x: (typeof sheets)[number]) => (x.copies.length ? x.copies : [null]);
+        if (checkInStyle === 'record') {
+          // 成績記錄表樣式：這筆賽程的記錄表，標題「記錄表」改「檢錄單」（還不能印的決賽跳過）
+          const records = recordSheets(input, null, false);
+          const pages: ReactNode[] = [];
+          const landscape: boolean[] = [];
+          for (const x of sheets) {
+            const units = records.filter((r) => x.unitIds.includes(r.unitId));
+            for (const copy of copiesOf(x)) {
+              const r = recordPageNodes(units, { copy, retitle: (t) => t.replace(/記錄表/, '檢錄單') });
+              pages.push(...r.pages);
+              landscape.push(...r.landscape);
+            }
+          }
+          return {
+            table: checkInTable(sheets, checkInOrder),
+            count: `${sheets.length} 筆賽程，共 ${pages.length} 張（成績記錄表樣式）`,
+            preview: pages,
+            sheet: <PrintPages pages={pages} />,
+            empty: pages.length === 0,
+            landscape,
+            items,
+          };
+        }
+        const pages = sheets.flatMap((x) =>
+          copiesOf(x).map((copy) => (
+            <CheckInSheetPage key={`${x.eventId}-${copy ?? ''}`} sheet={x} order={checkInOrder} copy={copy} />
           )),
         );
         return {
@@ -132,7 +158,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayText 只依 dates
-  }, [kind, input, grade, filled, awardStyle, checkInOrder, excluded, dates]);
+  }, [kind, input, grade, filled, awardStyle, checkInOrder, checkInStyle, excluded, dates]);
 
   const gradeLabel = grade === null || picking ? '' : GRADES[grade - 1].label;
   const fileBase = [label, gradeLabel]
@@ -201,6 +227,20 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           </div>
         )}
         {kind === 'checkIn' && (
+          <div className="max-w-xl" data-testid="checkin-style">
+            <h3 className="mb-1.5 text-sm font-semibold text-slate-700">樣式</h3>
+            <Segmented
+              label="檢錄單樣式"
+              value={checkInStyle}
+              options={[
+                { id: 'list', label: '原本樣式（依班級／依組道）' },
+                { id: 'record', label: '成績記錄表樣式' },
+              ]}
+              onChange={setCheckInStyle}
+            />
+          </div>
+        )}
+        {kind === 'checkIn' && checkInStyle === 'list' && (
           <div className="max-w-xl" data-testid="checkin-order">
             <h3 className="mb-1.5 text-sm font-semibold text-slate-700">排列</h3>
             <Segmented

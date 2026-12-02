@@ -10,9 +10,10 @@ import {
   hasAudience,
   refereeRolesOf,
   studentRolesOf,
+  checkInCopyBlocksOf,
   type Audience,
 } from '@shared/blocks';
-import { EQUIPMENT_PRESETS, REFEREE_ROLE_PRESETS, STUDENT_ROLE_PRESETS } from '@shared/constants';
+import { EQUIPMENT_PRESETS, CHECK_IN_COPY_PRESETS, REFEREE_ROLE_PRESETS, STUDENT_ROLE_PRESETS } from '@shared/constants';
 import { countLocationUsage, DEFAULT_EQUIPMENT_LOCATIONS, equipmentLocationsOf, LOCATION_SEP } from '@shared/equipment';
 import { useProject } from '../../stores/project';
 import { Button, IconButton } from '../../ui/Button';
@@ -22,12 +23,13 @@ import { SortableList } from '../event/SortableList';
 import { Segmented } from './Segmented';
 import { BLOCK_LABEL_MAX, countAudienceUsage, newAudienceId, renameAt, renameAudience, validateBlockLabel } from './blocksUtils';
 
-type Tab = 'audiences' | 'refereeRoles' | 'studentRoles' | 'equipmentPresets' | 'equipmentLocations';
+type Tab = 'audiences' | 'refereeRoles' | 'studentRoles' | 'checkInCopyBlocks' | 'equipmentPresets' | 'equipmentLocations';
 
 const TABS: readonly { id: Tab; label: string }[] = [
   { id: 'audiences', label: '受眾' },
   { id: 'refereeRoles', label: '裁判職務' },
   { id: 'studentRoles', label: '公差職務' },
+  { id: 'checkInCopyBlocks', label: '檢錄名單對象' },
   { id: 'equipmentPresets', label: '常用器材' },
   { id: 'equipmentLocations', label: '器材位置' },
 ];
@@ -52,6 +54,10 @@ export function BlocksManager() {
       {tab === 'studentRoles' && (
         <StringBlocks kind="公差職務" settingKey="studentRoles" read={studentRolesOf} defaults={STUDENT_ROLE_PRESETS}
           placeholder="例如：接力區(一)" />
+      )}
+      {tab === 'checkInCopyBlocks' && (
+        <StringBlocks kind="檢錄名單對象" settingKey="checkInCopyBlocks" read={checkInCopyBlocksOf} defaults={CHECK_IN_COPY_PRESETS}
+          placeholder="例如：紀錄組" />
       )}
       {tab === 'equipmentPresets' && (
         <StringBlocks kind="常用器材" settingKey="equipmentPresets" read={equipmentPresetsOf} defaults={EQUIPMENT_PRESETS}
@@ -188,7 +194,7 @@ function StringBlocks({
   placeholder,
 }: {
   kind: string;
-  settingKey: 'refereeRoles' | 'studentRoles' | 'equipmentPresets';
+  settingKey: 'refereeRoles' | 'studentRoles' | 'checkInCopyBlocks' | 'equipmentPresets';
   read: typeof refereeRolesOf;
   defaults: readonly string[];
   placeholder: string;

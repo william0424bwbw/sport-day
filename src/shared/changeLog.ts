@@ -157,6 +157,7 @@ const FIELD_LABELS: Record<ChangeKind, Record<string, string>> = {
     audiences: '受眾積木',
     refereeRoles: '裁判職務積木',
     studentRoles: '公差職務積木',
+    checkInCopyBlocks: '檢錄名單對象積木',
     equipmentPresets: '常用器材積木',
     equipmentLocations: '器材位置積木',
     visibility: '顯示設定',

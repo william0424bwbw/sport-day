@@ -667,6 +667,8 @@ export interface CheckInBlock {
 export interface CheckInSheet extends EventInfo {
   /** 分組的平面名單（Excel 用） */
   groups: CheckInGroup[];
+  /** 這筆賽程包含哪些比賽單位（印「成績記錄表樣式」的檢錄單用） */
+  unitIds: string[];
   /** 紙本：一個年級＋性別一個區塊，一班一格 */
   blocks: CheckInBlock[];
   count: number;
@@ -681,7 +683,8 @@ export function checkInGridColumns(cells: number): number {
   return Math.ceil(cells / rows);
 }
 
-const GENDER_ORDER: Record<ResultGender, number> = { 男: 0, 女: 1, 全: 2 };
+/** 檢錄名單區塊順序：年級由小到大，同年級女生在前（二女、二男、三女、三男；照裁判編制） */
+const GENDER_ORDER: Record<ResultGender, number> = { 女: 0, 男: 1, 全: 2 };
 
 /** 依 key 排（穩定排序：同一隊的隊員維持棒次順序） */
 const byKey = <T extends { key: string }>(list: T[]): T[] => [...list].sort((a, b) => a.key.localeCompare(b.key));
@@ -719,7 +722,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
     if (!m) continue;
     const defs = input.defs
       .filter((d) => unitInMatch(d, m) && (opts.grade == null || d.grade === opts.grade) && eventRound(ev, hasHeatDef(d, input.defs)) === d.round)
-      .sort((a, b) => GENDER_ORDER[a.gender] - GENDER_ORDER[b.gender] || a.grade - b.grade);
+      .sort((a, b) => a.grade - b.grade || GENDER_ORDER[a.gender] - GENDER_ORDER[b.gender]);
     if (defs.length === 0) continue;
     const groups: CheckInGroup[] = [];
     const blocks: CheckInBlock[] = [];
@@ -796,6 +799,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       blocks,
       count: groups.reduce((n, g) => n + g.count, 0),
       grades: [...new Set(defs.map((d) => d.grade))].sort((a, b) => a - b),
+      unitIds: defs.map((d) => d.id),
     });
   }
   return out;

@@ -195,7 +195,8 @@ export interface UnitDef {
 
 const gradeChar = (grade: number) => GRADES.find((g) => g.n === grade)?.label[0] ?? String(grade);
 const ITEM_ORDER = new Map<string, number>(RESULT_ITEMS.map((n, i) => [n, i]));
-const GENDER_ORDER: Record<ResultGender, number> = { 男: 0, 女: 1, 全: 2 };
+/** 統一排序：年級 → 項目 → 女生 → 男生 → 預賽 → 決賽（檢錄名單、記錄表、成績登錄都一樣；見 docs/results.md） */
+const GENDER_ORDER: Record<ResultGender, number> = { 女: 0, 男: 1, 全: 2 };
 
 /** 賽程裡有沒有這個年級、項目（、性別）的預賽 */
 function hasHeatEvent(events: ScheduleEvent[], grade: number, item: string, gender: ResultGender): boolean {

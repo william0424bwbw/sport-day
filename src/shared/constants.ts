@@ -45,6 +45,8 @@ export const EQUIPMENT_PRESETS = [
 
 export const REFEREE_ROLE_PRESETS = ['裁判長', '丈量', '叫人/檢錄', '發令', '終點判定', '紀錄成績'];
 /** 公差（學生工作人員）的職務積木預設 */
+/** 檢錄名單要給誰的積木預設（見 shared/checkInCopies.ts） */
+export const CHECK_IN_COPY_PRESETS = ['檢錄', '起點', '終點', '發令', '司令台', '第一接力區', '第二接力區', '第三接力區'];
 export const STUDENT_ROLE_PRESETS = ['收發接力棒', '接力區', '協助排隊', '號碼衣整理', '舉道次牌', '協助終點'];
 
 export const COMMAND_SLOT_TYPES = [

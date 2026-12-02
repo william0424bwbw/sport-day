@@ -194,6 +194,7 @@ export const projectSettingsSchema = z.looseObject({
   audiences: list(z.looseObject({ id: z.string().min(1).max(64), label: text(40) }), 50).optional(),
   refereeRoles: blockList(LIMITS.refereeRole).optional(),
   studentRoles: blockList(LIMITS.refereeRole).optional(),
+  checkInCopyBlocks: blockList(LIMITS.refereeRole).optional(),
   equipmentPresets: blockList(LIMITS.equipmentItem).optional(),
   /** 顯示設定（見 shared/visibility.ts）：身分 → 欄位 → 是否顯示 */
   visibility: z.record(z.string().max(20), z.record(z.string().max(40), z.boolean())).optional(),

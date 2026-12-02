@@ -28,6 +28,19 @@ const head = 'border border-black bg-slate-100 px-1 py-1 text-center font-bold w
 // ---- 成績記錄表 ----
 // 照學校的紙本：徑賽 A4 橫式（同一性別一張、最多四組，欄 = 道次），田賽 A4 直式（○成 ×敗 三欄＋灰底成績欄）。資料見 shared/sheets.ts 的 recordSheet、recordPages。
 
+/** 這一份給誰（右上角大框，例「檢錄」「起點」）；沒有 = 不印 */
+function CopyLabel({ copy }: { copy: string | null }) {
+  if (!copy) return null;
+  return (
+    <span
+      className="absolute top-0 right-0 border-[3px] border-black bg-white px-3 py-0.5 text-[24px] leading-tight font-black tracking-widest"
+      data-testid="checkin-copy"
+    >
+      {copy}
+    </span>
+  );
+}
+
 /** 大會章的框 */
 function StampBox({ size }: { size: string }) {
   return (
@@ -58,7 +71,7 @@ const TRACK_BODY_MM = 190 - 10 - 7 - 7 - 18;
  * 整張一個表格：表頭道次只印一次，每一組「姓名、成績、名次、備註」往下排，左邊標組別。
  * 組數多時列高等比例縮小，四組也印在同一張。
  */
-export function TrackRecordPage({ title, heading, blocks }: { title: string; heading: string; blocks: TrackBlock[] }) {
+export function TrackRecordPage({ title, heading, blocks, copy = null }: { title: string; heading: string; blocks: TrackBlock[]; copy?: string | null }) {
   const first = blocks[0];
   const ev = first?.event ?? null;
   const laneHeads = first?.lanes ?? [];
@@ -69,14 +82,15 @@ export function TrackRecordPage({ title, heading, blocks }: { title: string; hea
   const scale = Math.min(1, space / rowsMm);
   const compact = scale < 0.85;
   return (
-    <div className="print-landscape flex flex-col text-black" data-testid="record-sheet" data-kind="track">
+    <div className="print-landscape relative flex flex-col text-black" data-testid="record-sheet" data-kind="track" data-copy={copy ?? undefined}>
+      <CopyLabel copy={copy} />
       <h2
         className="mb-1 text-center text-[20px] leading-tight font-black tracking-wide"
         data-testid="record-sheet-title"
       >
         {title}
       </h2>
-      <p className="mb-1 flex flex-wrap items-baseline justify-between gap-x-4">
+      <p className={cn('mb-1 flex flex-wrap items-baseline justify-between gap-x-4', copy && 'pr-[30mm]')}>
         <span className="text-[16px] font-black" data-testid="record-sheet-heading">
           {heading}
         </span>
@@ -227,27 +241,29 @@ const FIELD_WIDTH: Record<string, string> = {
 };
 
 /** 田賽、跳高記錄表（一個項目一張 A4 直式） */
-export function FieldRecordPage({ sheet }: { sheet: RecordSheet }) {
+export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSheet; title?: string; copy?: string | null }) {
   const cols = recordColumns(sheet);
   const h = fieldRowMm(sheet);
   const ev = sheet.event;
   const rows = sheet.groups.flatMap((g) => g.rows);
   return (
     <div
-      className="mx-auto flex w-full max-w-[186mm] flex-col text-black"
+      className="relative mx-auto flex w-full max-w-[186mm] flex-col text-black"
       data-testid="record-sheet"
       data-kind={sheet.kind}
       data-unit-id={sheet.unitId}
+      data-copy={copy ?? undefined}
     >
+      <CopyLabel copy={copy} />
       <header className="mb-2 text-center">
         <h2 className="text-[19px] leading-tight font-black tracking-wide" data-testid="record-sheet-title">
-          {sheet.title}
+          {title ?? sheet.title}
         </h2>
         <p className="mt-1 text-[14px] font-bold" data-testid="record-sheet-rules">
           {sheet.rules}
         </p>
         <p
-          className="mt-0.5 flex justify-end gap-x-3 text-[11.5px] font-semibold text-slate-700"
+          className={cn('mt-0.5 flex justify-end gap-x-3 text-[11.5px] font-semibold text-slate-700', copy && 'pr-[30mm]')}
           data-testid="record-sheet-meta"
         >
           {ev ? (
@@ -418,7 +434,7 @@ function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; headi
   );
 }
 
-/** 依組道：一組一張小表（最多一排 4 組），依道次一行一位：組-道｜班級｜姓名｜☐ */
+/** 依組道：一組一張小表（最多一排 4 組），依道次一行一位：組-道｜班級｜姓名｜☐｜備註（請假、未到、犯規、棄權等現場手寫） */
 function HeatLists({ groups }: { groups: CheckInGroup[] }) {
   const cols = Math.min(4, Math.max(1, groups.length));
   return (
@@ -428,6 +444,7 @@ function HeatLists({ groups }: { groups: CheckInGroup[] }) {
           <caption className="border border-b-0 border-black bg-slate-100 py-0.5 text-[14px] font-black">
             {g.heat === null ? '不分組' : `第 ${g.heat} 組`}
             <span className="ml-1.5 text-[12px] font-semibold text-slate-600">{g.count} 人</span>
+            <span className="ml-1.5 text-[10.5px] font-normal text-slate-500">☐ 報到・右格備註</span>
           </caption>
           <tbody>
             {g.rows.map((r, k) => (
@@ -438,6 +455,7 @@ function HeatLists({ groups }: { groups: CheckInGroup[] }) {
                 <td className="w-[8mm] border border-black text-center text-[20px] leading-none" data-testid="checkin-line-tick">
                   ☐
                 </td>
+                <td className="w-[15mm] border border-black" data-testid="checkin-line-note" />
               </tr>
             ))}
           </tbody>
@@ -486,6 +504,8 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
               {!b.bigRelay && <span className={cn('min-w-0 flex-1 truncate font-semibold', l.slot?.startsWith('候補') && 'font-normal text-slate-600')}>{l.name ?? ''}</span>}
               {b.bigRelay && <span className="flex-1" />}
               <span className="shrink-0 text-[20px] leading-none" data-testid="checkin-line-tick">☐</span>
+              {/* 備註：請假、未到、犯規、棄權等現場手寫 */}
+              <span className="h-[7mm] w-[16mm] shrink-0 border border-black" data-testid="checkin-line-note" />
             </li>
           ))}
         </ul>
@@ -524,6 +544,12 @@ function BigRelayFields({ cell: c, expected }: { cell: CheckInClassCell; expecte
         <dt className="text-[12.5px] font-semibold text-slate-700">實到</dt>
         <dd className="font-bold" data-testid="checkin-actual">
           <span className="inline-block w-[12mm] border-b border-black" /> 人
+        </dd>
+      </div>
+      <div className={row}>
+        <dt className="text-[12.5px] font-semibold text-slate-700">備註</dt>
+        <dd className="flex-1 pl-2" data-testid="checkin-line-note">
+          <span className="block h-[7mm] w-full border border-black" />
         </dd>
       </div>
     </dl>

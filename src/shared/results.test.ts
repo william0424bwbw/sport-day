@@ -199,7 +199,7 @@ describe('resultUnits', () => {
 
   it('沒有預賽：每個項目只有 final，標籤不寫輪次', () => {
     const defs = resultUnits(entries, [], {});
-    expect(defs.map((d) => d.label)).toEqual(['五女 壘球擲遠', '六男 60M', '六女 60M', '六男 跳遠', '六女 4×100接力']);
+    expect(defs.map((d) => d.label)).toEqual(['五女 壘球擲遠', '六女 60M', '六男 60M', '六男 跳遠', '六女 4×100接力']);
     expect(defs[0]).toEqual({ id: '5-壘球擲遠-女-final', grade: 5, item: '壘球擲遠', gender: '女', round: 'final', label: '五女 壘球擲遠' });
   });
 
@@ -214,16 +214,16 @@ describe('resultUnits', () => {
     expect(defs.map((d) => d.label)).toEqual([
       '三年級 大隊接力',
       '五女 壘球擲遠',
-      '六男 60M 預賽',
-      '六男 60M 決賽',
       '六女 60M 預賽',
       '六女 60M 決賽',
+      '六男 60M 預賽',
+      '六男 60M 決賽',
       '六男 跳遠',
       '六女 4×100接力 預賽',
       '六女 4×100接力 決賽',
     ]);
     expect(defs[0].id).toBe('3-大隊接力-全-final');
-    expect(defs[2].id).toBe('6-60M-男-heat');
+    expect(defs[2].id).toBe('6-60M-女-heat');
   });
 
   it('預賽只看標題的性別與年級', () => {

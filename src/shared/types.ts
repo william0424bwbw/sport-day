@@ -121,6 +121,8 @@ export interface ProjectSettings {
   refereeRoles?: string[];
   /** 公差職務積木 */
   studentRoles?: string[];
+  /** 檢錄名單要給誰的積木（見 shared/checkInCopies.ts） */
+  checkInCopyBlocks?: string[];
   /** 常用器材積木 */
   equipmentPresets?: string[];
   /** 器材的位置積木（例如發令、起點、終點；見 shared/equipment.ts） */

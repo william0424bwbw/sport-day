@@ -410,9 +410,9 @@ test('頒獎梯次：在「成績公布・頒獎」改決賽項目的頒獎梯�
 
 test('檢錄名單要給誰：勾幾個就印幾份，右上角標示；沒勾印一份', async ({ page }, testInfo) => {
   test.skip(testInfo.project.name === 'mobile', '列印頁的份數和畫面大小無關，只測電腦');
-  // 六年級 60M 預賽勾了「終點、檢錄、起點」（存的順序不影響，依固定順序印）
+  // 六年級 60M 預賽勾了「檢錄、起點、終點」（依勾選時的積木順序存、照這個順序印）
   const data = (await (await page.request.get(api(''))).json()) as { events: { id: string; checkInCopies?: string[] }[] };
-  data.events.find((e) => e.id === 'ev-60h')!.checkInCopies = ['終點', '檢錄', '起點'];
+  data.events.find((e) => e.id === 'ev-60h')!.checkInCopies = ['檢錄', '起點', '終點'];
   await seedProject(page, { ...data, settings: { classCounts: { 6: 3 } } });
 
   await openAsAdmin(page);
@@ -427,4 +427,10 @@ test('檢錄名單要給誰：勾幾個就印幾份，右上角標示；沒勾�
   // 其他賽程沒勾：一份、沒有標示
   await expect(preview.locator('[data-testid="checkin-sheet"]:not([data-event-id="ev-60h"])').getByTestId('checkin-copy')).toHaveCount(0);
   await expect(panel.getByTestId('export-count')).toContainText('共 6 張');
+
+  // 成績記錄表樣式：一樣的份數與標示，標題「記錄表」改成「檢錄單」
+  await panel.getByTestId('checkin-style').getByRole('radio', { name: '成績記錄表樣式' }).click();
+  const recs = preview.locator('[data-testid="record-sheet"][data-copy]');
+  await expect(recs.getByTestId('checkin-copy')).toHaveText(['檢錄', '起點', '終點']);
+  await expect(recs.first().getByTestId('record-sheet-title')).toHaveText('60公尺預賽檢錄單');
 });
