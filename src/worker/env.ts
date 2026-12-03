@@ -12,6 +12,9 @@ export interface Env {
   LOGIN_GUARD: DurableObjectNamespace<LoginGuard>;
   /** 管理者密碼（只放在 .dev.vars／Secrets，不進版控） */
   ADMIN_TOKEN: string;
+  /** 後台「用量」頁查 Cloudflare 統計用（權限只有 Account Analytics: Read；bash scripts/usage-token.sh 設定）。沒設定時用量頁只顯示線上人數 */
+  CF_ANALYTICS_TOKEN?: string;
+  CF_ACCOUNT_ID?: string;
 }
 
 /** Worker 轉交 WebSocket 升級請求給 ProjectRoom 時，用這個標頭帶入目前版本號 */

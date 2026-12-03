@@ -65,6 +65,8 @@ import { jobOwner, jobsOfGroup, settingsKeysOf, settingsPatchSchema, type StaffC
 import { patchSettings } from './settingsPatch.ts';
 import { applyAwardOp, readAwardProgress } from './awardProgress.ts';
 import { awardOpSchema } from '../shared/awardProgress.ts';
+import { cachedMetrics } from './usage.ts';
+import type { UsageReport } from '../shared/usage.ts';
 import {
   deleteBaseMap,
   deleteImage,
@@ -104,7 +106,7 @@ const deviceOf = (request: Request): string | null => cleanLabel(request.headers
 /** 管理者做的動作（目前寫異動紀錄的動作都限管理者） */
 const adminChange = (request: Request) => adminWho(deviceOf(request));
 
-/** 紀錄組密碼的標頭；前端用 encodeURIComponent 編碼（標頭只能放 ASCII） */
+/** 記錄組密碼的標頭；前端用 encodeURIComponent 編碼（標頭只能放 ASCII） */
 const RECORD_PASSWORD_HEADER = 'X-Record-Password';
 
 function recordPasswordOf(request: Request): string {
@@ -116,10 +118,10 @@ function recordPasswordOf(request: Request): string {
   }
 }
 
-/** 同一個請求的紀錄組密碼只查一次 D1（密碼猜測限制和各路由都會用到） */
+/** 同一個請求的記錄組密碼只查一次 D1（密碼猜測限制和各路由都會用到） */
 const recordCheckCache = new WeakMap<Request, Promise<boolean>>();
 
-/** 帶的紀錄組密碼是否正確（沒帶 = false） */
+/** 帶的記錄組密碼是否正確（沒帶 = false） */
 function recordPasswordOk(request: Request, env: Env, projectId: string): Promise<boolean> {
   let cached = recordCheckCache.get(request);
   if (!cached) {
@@ -168,8 +170,8 @@ function prepPasswordOk(request: Request, env: Env, projectId: string): Promise<
 
 /**
  * 賽前準備：誰在看。null = 沒有權限（導師、工作人員、裁判看不到）。
- * who = 'admin'（管理者）、組別 id（組別密碼；紀錄組密碼 = 紀錄組，前提是設定裡還有紀錄組）、
- * 或 null（紀錄組密碼但設定裡已經沒有紀錄組：只能看）。
+ * who = 'admin'（管理者）、組別 id（組別密碼；記錄組密碼 = 記錄組，前提是設定裡還有記錄組）、
+ * 或 null（記錄組密碼但設定裡已經沒有記錄組：只能看）。
  */
 async function prepViewer(request: Request, env: Env, projectId: string): Promise<{ who: PrepActor | null } | null> {
   if (isAdmin(request, env)) return { who: ADMIN_ACTOR };
@@ -184,8 +186,8 @@ async function prepViewer(request: Request, env: Env, projectId: string): Promis
 // ---- P6 分工：各組依管理者的分工設定使用後台的工作（見 shared/staffJobs.ts） ----
 
 /**
- * 用組別密碼登入的組別 id：組別密碼（X-Prep-Group／X-Prep-Password；紀錄組可以用紀錄組密碼）
- * 或舊的紀錄組密碼標頭（X-Record-Password = 紀錄組）；都沒有 = null
+ * 用組別密碼登入的組別 id：組別密碼（X-Prep-Group／X-Prep-Password；記錄組可以用記錄組密碼）
+ * 或舊的記錄組密碼標頭（X-Record-Password = 記錄組）；都沒有 = null
  */
 async function staffGroupOf(request: Request, env: Env, projectId: string): Promise<string | null> {
   if (await prepPasswordOk(request, env, projectId)) return prepCredentialOf(request)!.groupId;
@@ -250,10 +252,10 @@ function guardProjectOf(url: URL): [string, string] | null {
 }
 
 /**
- * N6 密碼猜測限制：請求帶了管理者密碼（Authorization）或紀錄組密碼（X-Record-Password）時，
+ * N6 密碼猜測限制：請求帶了管理者密碼（Authorization）或記錄組密碼（X-Record-Password）時，
  *   密碼錯 → 記一次失敗（IP＋範圍；10 分鐘內錯 20 次鎖 10 分鐘）；
  *   鎖定中 → 不論密碼對錯一律 429（不然猜對時回應會不同，等於沒鎖）。
- * 範圍：管理者密碼全站一組 → admin（含 /api/auth；換專案代碼也不能多猜）；紀錄組密碼每個專案一組 → p:<專案代碼>。
+ * 範圍：管理者密碼全站一組 → admin（含 /api/auth；換專案代碼也不能多猜）；記錄組密碼每個專案一組 → p:<專案代碼>。
  * 沒帶密碼的請求不會呼叫 Durable Object；只有密碼錯誤才會寫入（不寫 D1）。
  * 回傳 429 回應，或 null = 繼續處理。
  */
@@ -271,7 +273,7 @@ async function guardCredentials(request: Request, env: Env, url: URL): Promise<R
     scope = `p:${pm[1]}`;
     ok = await recordPasswordOk(request, env, pm[1]);
   } else {
-    // 賽前準備的組別密碼：自己的範圍，錯的次數不和紀錄組密碼混在一起；同一個錯密碼重複送只算一次
+    // 賽前準備的組別密碼：自己的範圍，錯的次數不和記錄組密碼混在一起；同一個錯密碼重複送只算一次
     const cred = prepCredentialOf(request);
     if (!cred) return null;
     const pm = guardProjectOf(url);
@@ -374,6 +376,21 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     return handleAttachmentAdmin(request, deps, url.pathname.endsWith('/cleanup'), url);
   }
 
+  // 後台「系統 → 用量」（限管理者）：Cloudflare 免費額度用了多少＋這個專案的線上人數。不讀 D1（src/worker/usage.ts）
+  const us = url.pathname.match(/^\/api\/projects\/([^/]+)\/usage$/);
+  if (us && request.method === 'GET') {
+    if (!ID_RE.test(us[1])) return json({ error: 'not_found' }, 404);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    const [metrics, online] = await Promise.all([
+      cachedMetrics(env),
+      roomFor(env, us[1])
+        .presence()
+        .catch(() => null),
+    ]);
+    const report: UsageReport = { ...metrics, online };
+    return json(report);
+  }
+
   // /api/projects/:id/roster（選手名單）、/api/projects/:id/roster/undo（復原上一次匯入）
   const r = url.pathname.match(/^\/api\/projects\/([^/]+)\/roster(\/undo)?$/);
   if (r) {
@@ -449,7 +466,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     return handleImage(request, env, ei[1], 'event', ei[2], ei[3]);
   }
 
-  // 清除全部成績（docs/results.md；限管理者，紀錄組密碼不行）：
+  // 清除全部成績（docs/results.md；限管理者，記錄組密碼不行）：
   //  GET  /api/projects/:id/results/clear       目前的筆數、上一次清除
   //  POST /api/projects/:id/results/clear       { confirm: '清除全部成績' } → 封存後刪除全部成績與成績單照片
   //  POST /api/projects/:id/results/clear/undo  復原上一次清除
@@ -677,7 +694,7 @@ async function handlePrep(
   if (param !== undefined) return json({ error: 'not_found' }, 404);
   if (method !== 'GET' && method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
   const viewer = await prepViewer(request, env, id);
-  if (!viewer) return json({ error: 'unauthorized', message: '需要管理者密碼、紀錄組密碼或各組的密碼' }, 401);
+  if (!viewer) return json({ error: 'unauthorized', message: '需要管理者密碼、記錄組密碼或各組的密碼' }, 401);
   if (method === 'GET') return json({ todos: await readPrepTodos(env.DB, id), who: viewer.who });
 
   if (viewer.who === null) return json({ error: 'forbidden', message: '只能看，不能修改' }, 403);
@@ -930,9 +947,9 @@ const snapshotNameSchema = z.object({ name: z.string().trim().min(1).max(MAX_SNA
 
 /**
  * 成績登錄（見 docs/results.md）
- *   負責「成績登錄」的組別（組別密碼或紀錄組密碼）或管理者：寫成績、上傳／刪除照片，但已公布的單位只有管理者能改
+ *   負責「成績登錄」的組別（組別密碼或記錄組密碼）或管理者：寫成績、上傳／刪除照片，但已公布的單位只有管理者能改
  *   負責「成績公布・頒獎」的組別或管理者：公布成績、公布決賽道次
- *   管理者：設定紀錄組密碼（= 紀錄組的組別密碼）
+ *   管理者：設定記錄組密碼（= 記錄組的組別密碼）
  *   所有人：讀已公布的成績與照片
  */
 async function handleResults(
@@ -947,7 +964,7 @@ async function handleResults(
   const admin = isAdmin(request, env);
   const method = request.method;
 
-  // 紀錄組密碼：管理者查看是否設定、設定或停用
+  // 記錄組密碼：管理者查看是否設定、設定或停用
   if (route === 'record-password') {
     if (param !== undefined) return json({ error: 'not_found' }, 404);
     if (method !== 'GET' && method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
@@ -959,12 +976,12 @@ async function handleResults(
     return json({ ok: true, ...(await getRecordPasswordMeta(env.DB, id)) });
   }
 
-  // 檢查紀錄組密碼（不寫入任何資料）
+  // 檢查記錄組密碼（不寫入任何資料）
   if (route === 'record-check') {
     if (param !== undefined) return json({ error: 'not_found' }, 404);
     if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     if (!(await recordPasswordOk(request, env, id))) {
-      return json({ error: 'unauthorized', message: '紀錄組密碼不對，或管理者還沒有設定' }, 401);
+      return json({ error: 'unauthorized', message: '記錄組密碼不對，或管理者還沒有設定' }, 401);
     }
     return json({ ok: true });
   }
@@ -974,7 +991,7 @@ async function handleResults(
     if (!param || action || !PHOTO_ID_RE.test(param)) return json({ error: 'not_found' }, 404);
     if (method === 'GET') {
       const photo = await readPhoto(env.DB, id, param);
-      // 還沒公布的照片：不是紀錄組就當作不存在
+      // 還沒公布的照片：不是記錄組就當作不存在
       if (!photo || (photo.status !== 'published' && !(await hasAnyJob(request, env, id, DRAFT_JOBS)))) return json({ error: 'not_found' }, 404);
       return new Response(photo.data, {
         headers: {
@@ -1033,12 +1050,12 @@ async function handleResults(
         : json({ error: 'not_found', message: '這個決賽還沒有名單，請先抽籤並儲存' }, 404);
     }
     await logChange(env.DB, id, await changeActorOf(request, env, id), { type: 'final-lanes', unitId: unit.unitId, published });
-    // 預賽已公布：導師的年級賽程（finalLanes）會變，一般人也要重新讀取；不然只通知紀錄組、管理者
+    // 預賽已公布：導師的年級賽程（finalLanes）會變，一般人也要重新讀取；不然只通知記錄組、管理者
     notifyData(env, ctx, id, 'results', !res.affectsPublic);
     return json({ ok: true, unit: res.unit });
   }
 
-  // 寫成績、上傳照片：紀錄組；已公布只有管理者
+  // 寫成績、上傳照片：記錄組；已公布只有管理者
   const expectedMethod = action === 'photos' ? 'POST' : 'PUT';
   if (method !== expectedMethod) return json({ error: 'method_not_allowed' }, 405);
   if (!(await isRecorder(request, env, id))) return json({ error: 'unauthorized' }, 401);
@@ -1057,7 +1074,7 @@ async function handleResults(
     if (data.byteLength === 0) return json({ error: 'empty', message: '沒有照片內容' }, 400);
     const result = await addPhoto(env.DB, id, unit.unitId, type, data, by);
     if ('error' in result) return json({ error: 'too_many_photos', message: '這個單位的照片太多了，請先刪掉不要的' }, 400);
-    // 紀錄組只能傳到未公布的單位；管理者可能傳到已公布的，當作一般人也要更新
+    // 記錄組只能傳到未公布的單位；管理者可能傳到已公布的，當作一般人也要更新
     notifyData(env, ctx, id, 'results', !admin);
     return json({ ok: true, id: result.id, unitUpdatedAt: result.unitUpdatedAt });
   }
@@ -1069,7 +1086,7 @@ async function handleResults(
   if (base === 'invalid') return json({ error: 'bad_base_version', message: 'X-Base-Version 格式不對' }, 400);
   const written = await writeUnit(env.DB, id, unit.unitId, parsed.data, by, base);
   if (written.ok) {
-    // 草稿只通知紀錄組、管理者；但預賽已公布、道次也已公布的決賽（組道公開在 finalLanes）一般人也要更新
+    // 草稿只通知記錄組、管理者；但預賽已公布、道次也已公布的決賽（組道公開在 finalLanes）一般人也要更新
     const draft = written.unit.status !== 'published' && !(await draftAffectsPublic(env.DB, id, unit.unitId));
     notifyData(env, ctx, id, 'results', draft);
     return json({ ok: true, unit: written.unit });

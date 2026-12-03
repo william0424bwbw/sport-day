@@ -1,6 +1,14 @@
 import { DurableObject } from 'cloudflare:workers';
 import { PING, PONG, type DataKind, type ServerMessage } from '../shared/realtime.ts';
+import { taipeiDate } from '../shared/usage.ts';
 import { UPDATED_AT_HEADER, type Env } from './env.ts';
+
+const PEAK_KEY = 'peak';
+interface Peak {
+  date: string;
+  count: number;
+  at: number;
+}
 
 // 每場運動會（projectId）一個實例，負責 WebSocket 連線與「有新版本」廣播（§J）。
 // 使用 WebSocket Hibernation API：沒有訊息時 Durable Object 會休眠，不計執行時間。
@@ -28,6 +36,7 @@ export class ProjectRoom extends DurableObject<Env> {
     const online = this.openSockets().length;
     this.send(server, { type: 'hello', updatedAt, online });
     this.broadcast({ type: 'presence', online });
+    await this.recordPeak(online);
 
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -43,6 +52,23 @@ export class ProjectRoom extends DurableObject<Env> {
    */
   async notifyData(updatedAt: number | null, kind: DataKind, draft = false): Promise<void> {
     this.broadcast({ type: 'updated', updatedAt, kind, ...(draft ? { draft: true } : {}) });
+  }
+
+  /** RPC：後台「用量」頁的線上人數（現在幾台、今天最多同時幾台） */
+  async presence(): Promise<{ now: number; peakToday: number; peakAt: number | null }> {
+    const now = this.openSockets().length;
+    const peak = await this.ctx.storage.get<Peak>(PEAK_KEY);
+    if (!peak || peak.date !== taipeiDate(Date.now())) return { now, peakToday: now, peakAt: null };
+    return { now, peakToday: Math.max(peak.count, now), peakAt: peak.at };
+  }
+
+  /** 今天（台灣日期）最多同時幾台：只有破紀錄時才寫（Durable Object 自己的儲存，不寫 D1） */
+  private async recordPeak(online: number): Promise<void> {
+    const at = Date.now();
+    const date = taipeiDate(at);
+    const peak = await this.ctx.storage.get<Peak>(PEAK_KEY);
+    if (peak && peak.date === date && peak.count >= online) return;
+    await this.ctx.storage.put<Peak>(PEAK_KEY, { date, count: online, at });
   }
 
   // 前端目前只會送心跳（已由 setWebSocketAutoResponse 處理），其他訊息一律忽略

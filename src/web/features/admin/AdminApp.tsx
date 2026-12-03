@@ -1,7 +1,7 @@
-// 後台（/admin/<區塊>）：競賽組、紀錄組用的獨立頁面，不放在前台的底部分頁。
+// 後台（/admin/<區塊>）：競賽組、記錄組用的獨立頁面，不放在前台的底部分頁。
 // 選單分四區（sections.ts）：賽前（賽前準備、班級、選手名單、抽籤分組）、比賽當天（成績登錄、成績公布・頒獎、頒獎・司令台）、
 // 列印・匯出、系統（一鍵備份、練習場、規則…，只有管理者）。管理者頂部有「備份」捷徑。
-// 管理者（管理者密碼已確認）看全部；各組（組別密碼，紀錄組也可以用紀錄組密碼）看「賽前準備」和分工分給自己這一組的頁面（P6）。
+// 管理者（管理者密碼已確認）看全部；各組（組別密碼，記錄組也可以用記錄組密碼）看「賽前準備」和分工分給自己這一組的頁面（P6）。
 // 電腦（≥1024px）：左側選單＋寬的內容區；手機：頂部列下方一排可以左右滑的區塊按鈕。
 import {
   ArrowLeft,
@@ -49,6 +49,7 @@ import { CompetitionTables } from './CompetitionTables';
 import { BackupCard } from './BackupCard';
 import { PrepPage } from './PrepPage';
 import { PracticeCard } from '../practice/PracticeCard';
+import { UsageCard } from './UsageCard';
 import { PrepSummary } from './PrepSummary';
 import { ADMIN_GROUPS, ADMIN_SECTIONS, adminPath, canOpenSection, isAdminSection, type AdminSectionId } from './sections';
 import { prepGroupsOf, RECORD_GROUP_ID } from '@shared/prepTodos';
@@ -88,10 +89,10 @@ export function AdminApp() {
   const isGroup = !isAdmin && staff.groupId !== null;
   const signedIn = isAdmin || isGroup;
   const settings = useProject((s) => s.settings);
-  const groupName = prepGroupsOf(settings).find((g) => g.id === staff.groupId)?.name ?? (staff.groupId === RECORD_GROUP_ID ? '紀錄組' : '各組');
+  const groupName = prepGroupsOf(settings).find((g) => g.id === staff.groupId)?.name ?? (staff.groupId === RECORD_GROUP_ID ? '記錄組' : '各組');
   const identity = { admin: isAdmin, group: isGroup, jobs: staff.jobs };
   const visible = ADMIN_SECTIONS.filter((s) => canOpenSection(s.access, identity));
-  // 各組的第一頁：分到的第一個工作（例如紀錄組 → 成績登錄）；沒有分到工作 → 賽前準備
+  // 各組的第一頁：分到的第一個工作（例如記錄組 → 成績登錄）；沒有分到工作 → 賽前準備
   const home: AdminSectionId = visible.find((s) => s.access !== 'prep')?.id ?? 'prep';
 
   useEffect(() => {
@@ -351,6 +352,7 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
         <div className="space-y-6">
           {token && <BackupCard token={token} />}
           {token && <PracticeCard token={token} />}
+          {token && <UsageCard token={token} />}
           <section
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
             aria-label="活動名稱"

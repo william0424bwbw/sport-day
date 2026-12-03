@@ -8,6 +8,7 @@ import type { RosterEntry } from '@shared/roster';
 import type { PrepActor, PrepOp, PrepTodo } from '@shared/prepTodos';
 import type { AwardOp, AwardProgress } from '@shared/awardProgress';
 import type { IntegrityIssue, ProjectData, ProjectResponse } from '@shared/types';
+import type { UsageReport } from '@shared/usage';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
 import { CHANGE_LOG_PAGE, cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, RESTORE_FROM_HEADER, type ChangeLogPage } from '@shared/changeLog';
 import { KEYS, readString, writeString } from './storage';
@@ -193,10 +194,10 @@ export interface SnapshotMeta {
 /** 管理者密碼（加上裝置名稱，異動紀錄用） */
 const authHeader = (token: string): Record<string, string> => ({ Authorization: `Bearer ${token}`, ...deviceHeader() });
 
-/** 紀錄組密碼的標頭（值用 encodeURIComponent 編碼，標頭只能放 ASCII） */
+/** 記錄組密碼的標頭（值用 encodeURIComponent 編碼，標頭只能放 ASCII） */
 export const RECORD_PASSWORD_HEADER = 'X-Record-Password';
 
-/** 身分：管理者密碼、紀錄組密碼（可以都不帶 = 一般人） */
+/** 身分：管理者密碼、記錄組密碼（可以都不帶 = 一般人） */
 export interface Auth {
   admin?: string;
   record?: string;
@@ -211,7 +212,7 @@ export const PREP_PASSWORD_HEADER = 'X-Prep-Password';
 /** 字串 = 管理者密碼（舊的呼叫方式）；Auth = 管理者或各組 */
 export const asAuth = (auth: string | Auth | undefined): Auth => (typeof auth === 'string' ? { admin: auth } : (auth ?? {}));
 
-/** 依身分產生標頭；有管理者密碼就不帶紀錄組密碼 */
+/** 依身分產生標頭；有管理者密碼就不帶記錄組密碼 */
 export function authHeaders(auth?: Auth): Record<string, string> {
   if (auth?.admin) return authHeader(auth.admin);
   if (auth?.record) return { [RECORD_PASSWORD_HEADER]: encodeURIComponent(auth.record), ...deviceHeader() };
@@ -270,7 +271,7 @@ export interface RosterResponse {
   lastImport?: RosterImportMeta | null;
 }
 
-/** 讀名單；帶管理者或紀錄組密碼看全名，其他人依「姓名顯示方式」由伺服器先遮好（字串 = 管理者密碼） */
+/** 讀名單；帶管理者或記錄組密碼看全名，其他人依「姓名顯示方式」由伺服器先遮好（字串 = 管理者密碼） */
 export async function fetchRoster(id: string, auth?: string | Auth): Promise<RosterResponse> {
   const a = typeof auth === 'string' ? { admin: auth } : auth;
   return request(`${projectPath(id)}/roster`, { headers: authHeaders(a) });
@@ -360,13 +361,13 @@ export interface ResultsResponse {
   units: ResultUnit[];
   /** 預賽已公布的決賽組道（只有 key、組、道；舊版伺服器沒有） */
   finalLanes?: Record<string, FinalLane[]>;
-  /** 一般人只看得到前幾名（伺服器已拿掉後面的成績；null、沒有 = 全部；紀錄組、管理者一律 null） */
+  /** 一般人只看得到前幾名（伺服器已拿掉後面的成績；null、沒有 = 全部；記錄組、管理者一律 null） */
   publicPlaces?: number[] | number | null;
 }
 
 const unitPath = (id: string, unitId: string) => `${projectPath(id)}/results/${encodeURIComponent(unitId)}`;
 
-/** 全部成績；一般人只拿到已公布的，紀錄組、管理者拿到全部 */
+/** 全部成績；一般人只拿到已公布的，記錄組、管理者拿到全部 */
 export async function fetchResults(id: string, auth?: Auth): Promise<ResultsResponse> {
   return request(`${projectPath(id)}/results`, { headers: authHeaders(auth) });
 }
@@ -455,7 +456,7 @@ export async function deleteResultPhoto(id: string, photoId: string, auth: Auth)
 /** 已公布單位的照片網址（可以直接放進 <img>）；未公布的要用 fetchPhotoBlob 帶密碼讀 */
 export const photoUrl = (id: string, photoId: string) => `${projectPath(id)}/photos/${encodeURIComponent(photoId)}`;
 
-/** 讀照片內容（未公布的照片要帶紀錄組或管理者密碼） */
+/** 讀照片內容（未公布的照片要帶記錄組或管理者密碼） */
 export async function fetchPhotoBlob(id: string, photoId: string, auth?: Auth): Promise<Blob> {
   const res = await apiFetch(photoUrl(id, photoId), { headers: authHeaders(auth) });
   if (res.status === 429) throw await responseError(res);
@@ -511,12 +512,12 @@ export function undoClearResults(
   return request(`${projectPath(id)}/results/clear/undo`, { method: 'POST', headers: authHeader(token) });
 }
 
-/** 紀錄組密碼是否已設定（管理者） */
+/** 記錄組密碼是否已設定（管理者） */
 export async function getRecordPasswordMeta(id: string, token: string): Promise<{ set: boolean; updatedAt: number | null }> {
   return request(`${projectPath(id)}/record-password`, { headers: authHeader(token) });
 }
 
-/** 設定紀錄組密碼（6～64 字）；null = 停用（管理者） */
+/** 設定記錄組密碼（6～64 字）；null = 停用（管理者） */
 export async function setRecordPassword(id: string, password: string | null, token: string): Promise<{ set: boolean; updatedAt: number | null }> {
   return request(`${projectPath(id)}/record-password`, {
     method: 'PUT',
@@ -552,7 +553,7 @@ export function fetchAwardList(id: string, awardToken: string): Promise<AwardLis
   return request(`${projectPath(id)}/award-list`, { headers: { [AWARD_TOKEN_HEADER]: awardToken } });
 }
 
-/** 檢查紀錄組密碼；對 → true，錯 → false（連不上等其他錯誤照樣丟出） */
+/** 檢查記錄組密碼；對 → true，錯 → false（連不上等其他錯誤照樣丟出） */
 export async function checkRecordPassword(id: string, password: string): Promise<boolean> {
   if (!password) return false;
   try {
@@ -647,6 +648,11 @@ export async function deleteBaseMap(projectId: string, mapId: string, token: str
 /** 新的校園地圖 id */
 export const newMapId = () => `map-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
+/** 後台「系統 → 用量」：Cloudflare 免費額度用了多少、線上人數（管理者；Worker 快取 5 分鐘） */
+export function fetchUsage(projectId: string, token: string): Promise<UsageReport> {
+  return request(`${projectPath(projectId)}/usage`, { headers: authHeader(token) });
+}
+
 // ---- 練習場（正式專案的副本，見 src/worker/practice.ts） ----
 
 export interface PracticeInfo {
@@ -712,7 +718,7 @@ export interface PrepTodosResponse {
   who: PrepActor | null;
 }
 
-/** 各組待辦（要管理者、紀錄組或組別密碼；密碼不對丟出 ApiError(401)） */
+/** 各組待辦（要管理者、記錄組或組別密碼；密碼不對丟出 ApiError(401)） */
 export async function fetchPrepTodos(id: string, auth: Auth): Promise<PrepTodosResponse> {
   return request(`${projectPath(id)}/prep-todos`, { headers: authHeaders(auth) });
 }
