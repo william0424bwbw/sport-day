@@ -66,7 +66,7 @@
 - 需要新的 Cloudflare API Token，權限只開「Account Analytics: Read」，用 `wrangler secret put` 存成 Worker secret（不要用部署用的 token）；使用者要登入 Cloudflare 建立一次，Claude 寫步驟。
 
 **期程**
-- [ ] 12/3（三）後台「用量」卡片（12/3 已 commit 13ea66e、部署；等統計 token）：放在「系統」頁（一鍵備份、練習場下面，不加新分頁）；每項一條進度條＋過去 7 天小長條，超過 70% 變紅提醒升級；總數是全帳號（含 nice-family），另列本系統用了多少；現在連線台數＋今天最多同時幾台（Durable Object 儲存，不寫 D1）。程式：shared/usage.ts、worker/usage.ts、admin/UsageCard.tsx。**還要**：使用者建唯讀統計 token → 貼進 .env 的 CF_ANALYTICS_TOKEN → `bash scripts/usage-token.sh`（先試查，再存成 Worker secret）→ 部署後確認 R2 那一類查得到（GraphQL 欄位還沒用真的 token 驗證過）。
+- [x] 12/3（三）後台「用量」卡片（13ea66e，已部署；12/3 統計 token 已設定，D1／Worker／R2 五項都查得到）：放在「系統」頁（一鍵備份、練習場下面，不加新分頁）；每項一條進度條＋過去 7 天小長條，超過 70% 變紅提醒升級；總數是全帳號（含 nice-family），另列本系統用了多少；現在連線台數＋今天最多同時幾台（Durable Object 儲存，不寫 D1）。程式：shared/usage.ts、worker/usage.ts、admin/UsageCard.tsx。**還要**：使用者建唯讀統計 token → 貼進 .env 的 CF_ANALYTICS_TOKEN → `bash scripts/usage-token.sh`（先試查，再存成 Worker secret）→ 部署後確認 R2 那一類查得到（GraphQL 欄位還沒用真的 token 驗證過）。
 - [ ] 12/3（三）壓力測試腳本 `scripts/load-test.sh`（本機 20 台試跑通過：0 錯誤、中位 28ms；結束會取消公布並清空假成績）：只打 `-practice`，抽籤日、12/7、12/14～12/19 拒跑（FORCE=1 才跑）；前後用 `wrangler d1 info` 的 rows_read_24h 量列數並推算 75／150／400 台一天用量。12/3 正式版練習場 20 台 5 分鐘：0 錯誤、0 斷線，讀成績中位 0.1 秒、最慢 0.43 秒；每台每次推送剛好讀 1 次（200 則推送 → 200 次讀）；用了約 2,900 列（練習場成績少，每次約 13 列；正式後段約 150 列，所以 TODO 上面的估算表仍然適用）。
 - [ ] 12/3～12/4 做上面的 2、3 項（使用者同意後才做；只給導師看時可能不需要），截圖、部署。
 - [ ] 12/5（五）正式壓測：150 台、30 分鐘，用實測列數推算整天用量。壓測本身約用 20～50 萬列，不要排在 12/2 抽籤、12/7 總預演、12/14～12/19 運動會期間。
