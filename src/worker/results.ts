@@ -12,7 +12,7 @@ export type ResultWriter = 'record' | 'admin';
 /** 一個單位最多幾張照片 */
 export const MAX_PHOTOS_PER_UNIT = 20;
 
-/** 紀錄組密碼在 project_secrets 的名稱 */
+/** 記錄組密碼在 project_secrets 的名稱 */
 const RECORD_PASSWORD = 'record_password';
 
 // 用固定時間比較，避免 timing attack
@@ -115,7 +115,7 @@ const UNIT_COLS = 'unit_id, status, rule_id, qualify_n, "rows" AS rows, updated_
 /**
  * 全部單位；includeDrafts = false 時只有已公布的（照片也只列已公布單位的）。
  * finalLanes：預賽已公布、管理者按了「公布決賽道次」的草稿決賽的組道（只有 key、組、道；
- * 導師的年級賽程顯示本班晉級者的決賽道次），所有人都一樣（管理者、紀錄組也是；他們在成績登錄看完整的單位）。
+ * 導師的年級賽程顯示本班晉級者的決賽道次），所有人都一樣（管理者、記錄組也是；他們在成績登錄看完整的單位）。
  */
 export async function readResults(
   db: D1Database,
@@ -155,7 +155,7 @@ async function readSettings(db: D1Database, projectId: string): Promise<ProjectS
 
 /**
  * GET /results 的內容：
- *   紀錄組、管理者（staff）：全部單位（含草稿），publicPlaces = null。
+ *   記錄組、管理者（staff）：全部單位（含草稿），publicPlaces = null。
  *   一般人（導師）：只有已公布的單位，而且依 settings.resultsPublicPlaces 拿掉第 N 名以後的成績（capPublicUnits）；
  *   publicPlaces = 看得到的名次（null = 全部），成績公告用來顯示「只公布前 N 名」或「只公布第 1、2、3 名」。
  * 只讀不寫。
@@ -454,7 +454,7 @@ export async function deletePhoto(db: D1Database, projectId: string, photoId: st
   return (res.meta.changes ?? 0) > 0;
 }
 
-// ---- 紀錄組密碼（存 SHA-256(`{projectId}:{密碼}`) 的 hex） ----
+// ---- 記錄組密碼（存 SHA-256(`{projectId}:{密碼}`) 的 hex） ----
 
 export async function hashRecordPassword(projectId: string, password: string): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${projectId}:${password}`));
@@ -469,7 +469,7 @@ export async function getRecordPasswordMeta(db: D1Database, projectId: string): 
   return { set: Boolean(row), updatedAt: row?.updated_at ?? null };
 }
 
-/** 設定紀錄組密碼；null = 停用 */
+/** 設定記錄組密碼；null = 停用 */
 export async function setRecordPassword(db: D1Database, projectId: string, password: string | null): Promise<void> {
   if (password === null) {
     await db.prepare('DELETE FROM project_secrets WHERE project_id = ?1 AND name = ?2').bind(projectId, RECORD_PASSWORD).run();
@@ -484,7 +484,7 @@ export async function setRecordPassword(db: D1Database, projectId: string, passw
     .run();
 }
 
-/** 紀錄組密碼是否正確（沒設定密碼 = 一律不對） */
+/** 記錄組密碼是否正確（沒設定密碼 = 一律不對） */
 export async function checkRecordPassword(db: D1Database, projectId: string, given: string): Promise<boolean> {
   if (!given) return false;
   const row = await db
@@ -493,7 +493,7 @@ export async function checkRecordPassword(db: D1Database, projectId: string, giv
     .first<{ value: string }>();
   if (!row) return false;
   if (safeEqual(await hashRecordPassword(projectId, given), row.value)) return true;
-  // 練習場的密碼是從正式專案複製過去的（用正式專案代碼算的），紀錄組用同一個密碼就能登入
+  // 練習場的密碼是從正式專案複製過去的（用正式專案代碼算的），記錄組用同一個密碼就能登入
   return isPracticeId(projectId) && safeEqual(await hashRecordPassword(officialIdOf(projectId), given), row.value);
 }
 

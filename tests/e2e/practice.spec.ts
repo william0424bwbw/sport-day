@@ -49,7 +49,7 @@ test('建立練習場、進入後登錄成績、回到正式版看不到、重�
   await expect(page.getByTestId('practice-banner')).toHaveCount(0);
   const card = await resetPracticeFromCard(page);
   await expect(card.getByTestId('practice-url')).toHaveText(new RegExp(`/\\?project=${PRACTICE_ID}$`));
-  // 各組（含紀錄組）的練習場連結統一在賽前準備，這裡只指過去
+  // 各組（含記錄組）的練習場連結統一在賽前準備，這裡只指過去
   await expect(card.getByTestId('practice-group-links')).toContainText('管理組別與各組密碼');
 
   // 2. 進入練習場：提示條、分頁標題

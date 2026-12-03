@@ -241,7 +241,7 @@ describe('賽前檢查清單', () => {
     expect(find(ready(), 'bigRelay').state).toBe('skip');
   });
 
-  it('紀錄組密碼、積分規則', () => {
+  it('記錄組密碼、積分規則', () => {
     const input = ready();
     input.recordPasswordSet = false;
     expect(find(input, 'recordPassword').state).toBe('todo');
@@ -300,7 +300,7 @@ describe('賽前檢查清單', () => {
     expect(find({ ...input, results: {} }, 'testResults').state).toBe('ok');
   });
 
-  it('紀錄組打開：版本紀錄、雲端資料檢查顯示「只有管理者看得到」，不算待處理', () => {
+  it('記錄組打開：版本紀錄、雲端資料檢查顯示「只有管理者看得到」，不算待處理', () => {
     const input = { ...ready(), viewer: 'recorder' as const, snapshots: null, integrityIssues: null };
     for (const id of ['namedVersion', 'dbIntegrity'] as const) {
       expect(find(input, id).state).toBe('hidden');
@@ -310,7 +310,7 @@ describe('賽前檢查清單', () => {
     expect(find(input, 'roster').state).toBe('ok');
   });
 
-  it('各組（組別密碼）打開：紀錄組密碼狀態、測試成績也顯示「只有管理者看得到」', () => {
+  it('各組（組別密碼）打開：記錄組密碼狀態、測試成績也顯示「只有管理者看得到」', () => {
     const input = { ...ready(), viewer: 'group' as const, snapshots: null, integrityIssues: null, recordPasswordSet: null, results: null };
     for (const id of ['namedVersion', 'dbIntegrity', 'recordPassword', 'testResults'] as const) expect(find(input, id).state).toBe('hidden');
     expect(todoCount(buildChecklist(input))).toBe(0);

@@ -1,7 +1,7 @@
 // 賽前準備的「管理組別」（只有管理者看得到）：各組的名稱、組長、權責，以及各組登入用的密碼。
 // 名稱、組長、權責存在專案設定 settings.prepGroups（按「儲存組別」才存）；
 // 密碼存在雲端的機密資料（不放在大家都讀得到的設定裡），按「設定密碼」立刻生效。
-// 紀錄組（預設的那一組）也可以直接用紀錄組密碼登入。
+// 記錄組（預設的那一組）也可以直接用記錄組密碼登入。
 // 每一組有「複製連結」（正式版、練習場各一條）：打開就是後台登入、已經選好這一組，只要輸入密碼。
 import { ChevronDown, ChevronRight, Copy, KeyRound, Link2, Plus, Trash2, Users } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
@@ -167,7 +167,7 @@ export function PrepGroupEditor() {
       {open && (
         <div className="space-y-3 px-4 pb-4">
           <p className="text-sm text-slate-600">
-每一組設一個密碼，再按「複製連結」，把連結和密碼一起傳給組長。組員打開連結、輸入密碼，就會進到自己這一組的後台。紀錄組也可以用紀錄組密碼。
+每一組設一個密碼，再按「複製連結」，把連結和密碼一起傳給組長。組員打開連結、輸入密碼，就會進到自己這一組的後台。記錄組也可以用記錄組密碼。
           </p>
           <ul className="space-y-3">
             {list.map((g) => (
@@ -209,7 +209,7 @@ export function PrepGroupEditor() {
                   <KeyRound className="size-4 shrink-0 text-slate-400" aria-hidden />
                   <span className="text-sm font-semibold text-slate-700" data-testid="prep-group-password-state">
                     {passwords[g.id]?.set ? '已設定密碼' : '還沒設定密碼'}
-                    {g.id === RECORD_GROUP_ID ? '（也可以用紀錄組密碼）' : ''}
+                    {g.id === RECORD_GROUP_ID ? '（也可以用記錄組密碼）' : ''}
                   </span>
                   {saved.some((x) => x.id === g.id) ? (
                     <form

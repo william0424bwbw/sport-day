@@ -1,6 +1,6 @@
 // 後台「成績登錄」：選年級 → 項目清單（未登錄／輸入中／已公布）→ 照紙本輸入成績、拍照上傳 → 儲存。
 // 網址 /admin/record?unit=<項目> 直接打開這個項目（舊的 /record?unit= 會轉到這裡）。
-// 管理者、紀錄組都能用；身分由 recordAuth() 決定（管理者優先）。
+// 管理者、記錄組都能用；身分由 recordAuth() 決定（管理者優先）。
 import { Camera, ChevronRight, RefreshCw } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';

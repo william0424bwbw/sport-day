@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import type { ProjectSettings } from './types';
 
-/** 誰做的：'admin' = 管理者；其他 = 組別 id（用那一組的密碼登入；紀錄組密碼 = record） */
+/** 誰做的：'admin' = 管理者；其他 = 組別 id（用那一組的密碼登入；記錄組密碼 = record） */
 export type PrepActor = string;
 export const ADMIN_ACTOR = 'admin';
 
@@ -51,7 +51,7 @@ export const PREP_GROUPS_MAX = 20;
 export const PREP_GROUP_NAME_MAX = 20;
 export const PREP_GROUP_LEADER_MAX = 20;
 export const PREP_GROUP_DUTY_MAX = 60;
-/** 組別密碼的長度（和紀錄組密碼相同） */
+/** 組別密碼的長度（和記錄組密碼相同） */
 export const PREP_PASSWORD_MIN = 6;
 export const PREP_PASSWORD_MAX = 64;
 
@@ -60,14 +60,14 @@ export const ADMIN_GROUP_NAME = '管理組';
 /** 管理組的權責（固定，不能改） */
 export const ADMIN_GROUP_DUTY = '整體設定與最後確認';
 
-/** 紀錄組的預設 id：紀錄組密碼也可以當這一組的密碼 */
+/** 記錄組的預設 id：記錄組密碼也可以當這一組的密碼 */
 export const RECORD_GROUP_ID = 'record';
 
 /** 預設的組別（沒設定過時用；改過才存） */
-// 一環扣一環：競賽組把比賽跑起來 → 紀錄組登錄名次 → 成績組算成績、頒獎 → 公告組對外說
+// 一環扣一環：競賽組把比賽跑起來 → 記錄組登錄名次 → 成績組算成績、頒獎 → 公告組對外說
 export const DEFAULT_PREP_GROUPS: readonly PrepGroup[] = [
   { id: 'competition', name: '競賽組', duty: '比賽怎麼跑：賽程與場地、裁判分工、器材、檢錄、催各班交名單' },
-  { id: RECORD_GROUP_ID, name: '紀錄組', duty: '名單和名次：匯入名單、抽籤分組、登錄成績、核對名次' },
+  { id: RECORD_GROUP_ID, name: '記錄組', duty: '名單和名次：匯入名單、抽籤分組、登錄成績、核對名次' },
   { id: 'results', name: '成績組', duty: '成績算出來之後：積分規則、晉級與決賽道次、成績公布、總錦標、頒獎名單' },
   { id: 'announce', name: '公告組（司令台）', duty: '對外說的話：公告、廣播稿、司令台流程、頒獎唱名' },
 ];

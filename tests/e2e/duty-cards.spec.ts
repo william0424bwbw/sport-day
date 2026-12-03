@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { openAdmin, PROJECT_ID, seedProject } from './helpers';
 
 // 後台「表格列印・匯出」→「當天操作卡」：選一張或全部三張 → A4 直式預覽（一張一頁）→ 列印／PDF、存成圖片。
-// 內容來自 docs/guide/card-*.md；網址換成目前網站，紀錄組網址帶 ?project=；不印密碼。
+// 內容來自 docs/guide/card-*.md；網址換成目前網站，記錄組網址帶 ?project=；不印密碼。
 
 test.beforeEach(async ({ page }) => {
   await seedProject(page);
@@ -16,12 +16,12 @@ test('當天操作卡：預覽、切換、全部、網址帶專案', async ({ pa
 
   const panel = app.getByTestId('duty-cards');
   const preview = panel.getByTestId('duty-card-preview');
-  // 預設紀錄組：一張 A4 直式
+  // 預設記錄組：一張 A4 直式
   await expect(preview.getByTestId('a4-page')).toHaveCount(1);
   await expect(preview.getByTestId('a4-page')).toHaveAttribute('data-orientation', 'portrait');
   const card = preview.getByTestId('duty-card');
   await expect(card).toHaveAttribute('data-card', 'recorder');
-  await expect(card.getByRole('heading', { level: 1 })).toHaveText('當天操作卡：紀錄組');
+  await expect(card.getByRole('heading', { level: 1 })).toHaveText('當天操作卡：記錄組');
   const origin = new URL(page.url()).origin;
   await expect(card.getByTestId('duty-card-url')).toHaveText(`${origin}/admin/record?project=${PROJECT_ID}`);
   // md 語法不會原樣出現；步驟裡的網址也換成目前網站
@@ -44,7 +44,7 @@ test('當天操作卡：預覽、切換、全部、網址帶專案', async ({ pa
   await expect(preview.getByTestId('duty-card')).toHaveAttribute('data-card', 'command');
   await expect(preview.getByTestId('duty-card-url')).toHaveText(origin);
 
-  // 全部（紀錄組、司令台、競賽組、練習場演練）：至少四頁，張數和預覽一樣
+  // 全部（記錄組、司令台、競賽組、練習場演練）：至少四頁，張數和預覽一樣
   await panel.getByRole('radio', { name: '全部', exact: true }).click();
   await expect.poll(() => preview.getByTestId('a4-page').count()).toBeGreaterThanOrEqual(4);
   const pages = await preview.getByTestId('a4-page').count();

@@ -103,7 +103,7 @@ test('各組的分享連結 ?as=：打開就選好那一組', async ({ page }) =
   await seedProject(page);
   await page.goto('/admin?as=record');
   const card = page.getByTestId('admin-login-card');
-  await expect(card.getByTestId('group-login')).toContainText('紀錄組登入', { timeout: 15_000 });
+  await expect(card.getByTestId('group-login')).toContainText('記錄組登入', { timeout: 15_000 });
   // 換身分回到五格
   await card.getByTestId('login-change-identity').click();
   await expect(card.getByTestId('login-identity')).toHaveCount(5);

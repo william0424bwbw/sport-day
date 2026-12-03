@@ -53,7 +53,7 @@ function initialState(): Pick<SessionStore, 'role' | 'projectId' | 'adminToken' 
   const savedRole = readString(KEYS.role);
   const savedProject = readString(KEYS.projectId);
   const savedSim = Number(readString(KEYS.simMin));
-  // 網址帶了 ?project=（例如給紀錄組的網址、練習場網址）：記下來，之後直接打開首頁也留在同一個專案
+  // 網址帶了 ?project=（例如給記錄組的網址、練習場網址）：記下來，之後直接打開首頁也留在同一個專案
   if (isProjectId(urlProject)) writeString(KEYS.projectId, urlProject);
   return {
     role: isRole(urlRole) ? urlRole : isRole(savedRole) ? savedRole : 'teacher',

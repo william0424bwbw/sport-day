@@ -103,7 +103,7 @@ function PrintPanel({
   );
 }
 
-/** 成績記錄表：一個項目（紀錄組）或一個年級的全部項目（管理者） */
+/** 成績記錄表：一個項目（記錄組）或一個年級的全部項目（管理者） */
 export function RecordSheetPrint({ defs, title, onClose }: { defs: UnitDef[]; title: string; onClose: () => void }) {
   const input = useSheetInput();
   const [filled, setFilled] = useState<'blank' | 'filled'>('blank');

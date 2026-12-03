@@ -1,5 +1,5 @@
 // 後台（/admin）的各區塊：網址 /admin/<區塊>，例如 /admin/draw、/admin/record?unit=…
-// 管理者看全部；各組（組別密碼，紀錄組也可以用紀錄組密碼）看「賽前準備」，以及分工設定裡分給自己這一組的工作頁面。
+// 管理者看全部；各組（組別密碼，記錄組也可以用記錄組密碼）看「賽前準備」，以及分工設定裡分給自己這一組的工作頁面。
 // access：admin = 只有管理者；prep = 管理者、所有組別；其他 = 工作（shared/staffJobs.ts），負責這個工作的那一組
 import type { StaffJobId } from '@shared/staffJobs';
 
@@ -22,7 +22,7 @@ export const ADMIN_SECTIONS = [
   // 頒獎・司令台：司儀（ceremony）和點名的人（awardCall）用同一頁
   { id: 'ceremony', label: '頒獎・司令台', access: ['ceremony', 'awardCall'], group: 'day' },
   { id: 'tables', label: '表格列印・匯出', access: 'tables', group: 'print' },
-  // 系統：一鍵備份、練習場、活動名稱與規則、紀錄組密碼、清除成績（網址仍是 /admin/settings）
+  // 系統：一鍵備份、練習場、活動名稱與規則、記錄組密碼、清除成績（網址仍是 /admin/settings）
   { id: 'settings', label: '系統', access: 'admin', group: 'system' },
 ] as const satisfies readonly {
   id: string;
@@ -39,7 +39,7 @@ export const isAdminSection = (id: string | undefined): id is AdminSectionId => 
 /** 目前登入的身分 */
 export interface AdminIdentity {
   admin: boolean;
-  /** 用組別密碼（或紀錄組密碼）登入了某一組 */
+  /** 用組別密碼（或記錄組密碼）登入了某一組 */
   group: boolean;
   /** 這一組負責的工作 */
   jobs: readonly StaffJobId[];
@@ -58,7 +58,7 @@ export function canOpenSection(access: SectionAccess, who: AdminIdentity): boole
 export const sectionsForJobs = (jobs: readonly StaffJobId[]) =>
   ADMIN_SECTIONS.filter((s) => canOpenSection(s.access, { admin: false, group: true, jobs }));
 
-/** 後台某個區塊的網址（unit = 成績登錄直接打開這個項目；project = 指定專案，給紀錄組的網址用） */
+/** 後台某個區塊的網址（unit = 成績登錄直接打開這個項目；project = 指定專案，給記錄組的網址用） */
 export function adminPath(section: AdminSectionId, opts: { unit?: string; project?: string } = {}): string {
   const q = new URLSearchParams();
   if (opts.project) q.set('project', opts.project);

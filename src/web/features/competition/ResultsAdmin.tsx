@@ -1,5 +1,5 @@
 // 後台「成績公布・頒獎」（管理者、負責成績公布的組別）：看各項目的登錄進度與蓋章成績單照片、公布成績。
-// 紀錄組在後台「成績登錄」輸入成績（見 features/results/RecordWorkspace.tsx）。也可以印整個年級的成績記錄表、頒獎名單。
+// 記錄組在後台「成績登錄」輸入成績（見 features/results/RecordWorkspace.tsx）。也可以印整個年級的成績記錄表、頒獎名單。
 // 決賽項目可以手動改「頒獎梯次」（存在 settings.awardSlots，沒指定就自動對）。
 import { Camera, Eye, Link2, Printer, RefreshCw, Trophy } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';

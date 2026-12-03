@@ -97,7 +97,7 @@ describe('網址', () => {
     expect(inlineText(list.items[0].text)).toBe('打開 https://x.dev/admin?project=p+1');
   });
 
-  it('卡片頂端的網址：紀錄組帶 ?project=（同紀錄組密碼的網址）', () => {
+  it('卡片頂端的網址：記錄組帶 ?project=（同記錄組密碼的網址）', () => {
     expect(cardUrl('recorder', 'https://x.dev', 'school-1')).toBe('https://x.dev/admin/record?project=school-1');
     expect(cardUrl('command', 'https://x.dev', 'school-1')).toBe('https://x.dev');
     expect(isDutyCardChoice('all')).toBe(true);

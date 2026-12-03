@@ -1,4 +1,4 @@
-// 後台「系統」→ 紀錄組密碼：管理者設定／更換／停用。給紀錄組的連結統一在「賽前準備 → 管理組別與各組密碼」（不在這裡重複）。
+// 後台「系統」→ 記錄組密碼：管理者設定／更換／停用。給記錄組的連結統一在「賽前準備 → 管理組別與各組密碼」（不在這裡重複）。
 import { ArrowRight, KeyRound } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
@@ -38,7 +38,7 @@ export function RecordPasswordCard({ token }: { token: string }) {
       const m = await setRecordPassword(projectId, value, token);
       setMeta(m);
       setPassword('');
-      toast(value === null ? '已停用紀錄組密碼' : '已儲存紀錄組密碼', 'success');
+      toast(value === null ? '已停用記錄組密碼' : '已儲存記錄組密碼', 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : '儲存失敗', 'error');
     } finally {
@@ -48,8 +48,8 @@ export function RecordPasswordCard({ token }: { token: string }) {
 
   const disable = async () => {
     const ok = await confirmDialog({
-      title: '停用紀錄組密碼',
-      message: '停用後，紀錄組就不能再登錄成績（已登錄的成績不會不見）。之後可以再設定新密碼。',
+      title: '停用記錄組密碼',
+      message: '停用後，記錄組就不能再登錄成績（已登錄的成績不會不見）。之後可以再設定新密碼。',
       confirmText: '停用',
       danger: true,
     });
@@ -59,10 +59,10 @@ export function RecordPasswordCard({ token }: { token: string }) {
   const valid = password.trim().length >= 6 && password.trim().length <= 64;
 
   return (
-    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-3" data-testid="record-password-card" aria-label="紀錄組密碼設定">
+    <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-3" data-testid="record-password-card" aria-label="記錄組密碼設定">
       <div className="flex flex-wrap items-center gap-2">
         <KeyRound className="size-4 text-slate-500" aria-hidden />
-        <h3 className="text-sm font-bold text-slate-800">紀錄組密碼</h3>
+        <h3 className="text-sm font-bold text-slate-800">記錄組密碼</h3>
         <span
           data-testid="record-password-status"
           className={cn('rounded-full px-2 py-0.5 text-xs font-bold', meta?.set ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-500')}
@@ -81,7 +81,7 @@ export function RecordPasswordCard({ token }: { token: string }) {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder={meta?.set ? '輸入新密碼（6 個字以上）' : '設定密碼（6 個字以上）'}
-          aria-label="紀錄組密碼"
+          aria-label="記錄組密碼"
           autoComplete="off"
           maxLength={64}
           className="min-h-11 min-w-0 flex-1 basis-full rounded-xl sm:basis-48 border border-slate-300 bg-white px-3 text-base"
@@ -96,13 +96,13 @@ export function RecordPasswordCard({ token }: { token: string }) {
         )}
       </form>
       <div className="space-y-2 rounded-lg bg-slate-50 p-2.5 text-sm text-slate-600">
-        <p>這個密碼也就是「賽前準備 → 管理組別」裡紀錄組的密碼，改哪一邊都一樣；紀錄組登入後台時，看得到「分工」分給紀錄組的頁面（預設是「成績登錄」）。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
+        <p>這個密碼也就是「賽前準備 → 管理組別」裡記錄組的密碼，改哪一邊都一樣；記錄組登入後台時，看得到「分工」分給記錄組的頁面（預設是「成績登錄」）。成績要按「公布」後大家才看得到。密碼至少 6 個字；同一個網路 10 分鐘內輸錯 20 次，會暫停 10 分鐘不能登入。</p>
         <Link
           to={adminPath('prep')}
           className="inline-flex min-h-8 items-center gap-1 rounded-xl bg-blue-600 px-2.5 text-xs font-semibold text-white hover:bg-blue-700"
         >
           <ArrowRight className="size-3.5" aria-hidden />
-          給紀錄組的連結：到「賽前準備 → 管理組別與各組密碼」複製
+          給記錄組的連結：到「賽前準備 → 管理組別與各組密碼」複製
         </Link>
       </div>
     </section>

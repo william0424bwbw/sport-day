@@ -1,4 +1,4 @@
-// 練習場：正式專案的副本（<正式代碼>-practice），讓管理者、紀錄組演練整個流程，不會動到正式資料。
+// 練習場：正式專案的副本（<正式代碼>-practice），讓管理者、記錄組演練整個流程，不會動到正式資料。
 // 只能由正式專案複製到練習場（POST /api/projects/:id/practice），沒有反方向。
 
 export const PRACTICE_SUFFIX = '-practice';

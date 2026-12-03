@@ -1,8 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, PROJECT_ID, seedProject } from './helpers';
 
-// 成績登錄：管理者設定紀錄組密碼 → 紀錄組在後台「成績登錄」登入、照道次輸入 60M 預賽成績（自動排名、同分、晉級）→ 儲存
-// → 管理者公布 → 紀錄組只能看。姓名都是假的。
+// 成績登錄：管理者設定記錄組密碼 → 記錄組在後台「成績登錄」登入、照道次輸入 60M 預賽成績（自動排名、同分、晉級）→ 儲存
+// → 管理者公布 → 記錄組只能看。姓名都是假的。
 
 const UNIT = '6-60M-男-heat';
 const RECORD_PASSWORD = 'track-2026';
@@ -42,7 +42,7 @@ test.beforeEach(async ({ page }) => {
   const codes = Object.fromEntries(RUNNERS.map((r) => [r.e.id, r.code]));
   expect((await page.request.put(api('/draws'), { headers: admin, data: { grade: 6, codes } })).ok()).toBe(true);
 
-  // 成績：取消公布、清空、刪照片；紀錄組密碼停用
+  // 成績：取消公布、清空、刪照片；記錄組密碼停用
   const res = (await (await page.request.get(api('/results'), { headers: admin })).json()) as {
     units: { id: string; status: string; photos: { id: string }[] }[];
   };
@@ -57,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 
 /**
  * 用管理者身分打開後台的某個區塊。
- * 不用 openAsAdmin（addInitScript 每次換頁都會再寫入密碼），之後才能拿掉密碼、改用紀錄組身分。
+ * 不用 openAsAdmin（addInitScript 每次換頁都會再寫入密碼），之後才能拿掉密碼、改用記錄組身分。
  */
 async function openAdminSection(page: Page, section: 'awards' | 'settings') {
   await page.goto(`/admin/${section}?role=admin`);
@@ -75,26 +75,26 @@ async function openResultsAdmin(page: Page) {
   return results;
 }
 
-test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布後紀錄組只能看', async ({ page }) => {
-  // 1. 管理者在後台「設定」設定紀錄組密碼
+test('記錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布後記錄組只能看', async ({ page }) => {
+  // 1. 管理者在後台「設定」設定記錄組密碼
   const settings = await openAdminSection(page, 'settings');
   const card = settings.getByTestId('record-password-card');
   await expect(card.getByTestId('record-password-status')).toHaveText('未設定');
-  await card.getByLabel('紀錄組密碼').fill(RECORD_PASSWORD);
+  await card.getByLabel('記錄組密碼').fill(RECORD_PASSWORD);
   await card.getByRole('button', { name: '儲存', exact: true }).click();
   await expect(card.getByTestId('record-password-status')).toContainText('已設定');
 
-  // 2. 紀錄組（這台裝置沒有管理者密碼）打開舊網址 /record → 轉到後台「成績登錄」登入
+  // 2. 記錄組（這台裝置沒有管理者密碼）打開舊網址 /record → 轉到後台「成績登錄」登入
   await page.evaluate(() => localStorage.removeItem('sport-day:v1:adminToken'));
   await page.goto('/record');
   await expect(page).toHaveURL(/\/admin\/record$/);
   await page.locator('[data-testid="login-identity"][data-id="record"]').click();
   const login = page.getByTestId('group-login');
-  await expect(login).toContainText('紀錄組登入');
-  await login.getByLabel('紀錄組的密碼').fill('wrong-pass');
+  await expect(login).toContainText('記錄組登入');
+  await login.getByLabel('記錄組的密碼').fill('wrong-pass');
   await login.getByRole('button', { name: '登入' }).click();
   await expect(login.getByRole('alert')).toContainText('密碼不對');
-  await login.getByLabel('紀錄組的密碼').fill(RECORD_PASSWORD);
+  await login.getByLabel('記錄組的密碼').fill(RECORD_PASSWORD);
   await login.getByRole('button', { name: '登入' }).click();
 
   const list = page.getByTestId('record-list');
@@ -184,7 +184,7 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   await expect(adminUnit.getByTestId('unit-status')).toHaveText('已公布');
   await expect(adminUnit.getByRole('button', { name: '取消公布' })).toBeVisible();
 
-  // 5. 紀錄組再打開：只能看
+  // 5. 記錄組再打開：只能看
   await page.evaluate(() => localStorage.removeItem('sport-day:v1:adminToken'));
   await page.goto(`/record?unit=${encodeURIComponent(UNIT)}`);
   const view = page.getByTestId('unit-editor');
@@ -194,7 +194,7 @@ test('紀錄組登錄 60M 預賽成績、自動排名與晉級，管理者公布
   await expect(view.getByRole('button', { name: /拍照上傳/ })).toHaveCount(0);
 });
 
-test('紀錄組上傳、刪除蓋章成績單照片（還沒打成績也可以）', async ({ page }) => {
+test('記錄組上傳、刪除蓋章成績單照片（還沒打成績也可以）', async ({ page }) => {
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   await page.addInitScript((pw) => localStorage.setItem('sport-day:v1:recordPassword:school-sports-115', pw), RECORD_PASSWORD);
   await page.goto(`/record?unit=${encodeURIComponent(UNIT)}`);

@@ -9,7 +9,7 @@
 | 防覆蓋 | 兩台裝置同時編輯時，後存的那台不會蓋掉先存的 | Worker（`X-Base-Version` 檢查） | — |
 | 雲端資料檢查 | 賽程指到已刪除的比賽日、場地時，後台「賽前檢查清單」的「雲端資料完整」會列出來（只讀，不寫入） | D1 view `v_integrity_issues`；`GET /api/projects/:id/integrity`（管理者） | — |
 | 版本紀錄 | 每次存檔的完整資料；被擋下的修改也另存 | D1 `project_snapshots` | 最近 100 筆；14 天內每小時 1 筆；更早的每天 1 筆；被擋下的修改 180 天；**有取名的（命名版本）永久保留** |
-| 異動紀錄 | 誰（管理者／紀錄組／某一組＋裝置名稱）、什麼時候、改了什麼：存檔的差異摘要（哪幾筆賽程、場地、比賽日、哪些欄位，最多 50 筆明細）、公布／取消公布成績與決賽道次、匯入／復原名單、儲存／復原抽籤、還原版本、清除／復原成績。只記摘要，不能用來還原（還原用版本紀錄） | D1 `change_log`（migration 0016）；網頁「設定 → 異動紀錄」；`GET /api/projects/:id/changes?before=&limit=`（管理者） | 每個專案最新約 500 筆（重設練習場不複製） |
+| 異動紀錄 | 誰（管理者／記錄組／某一組＋裝置名稱）、什麼時候、改了什麼：存檔的差異摘要（哪幾筆賽程、場地、比賽日、哪些欄位，最多 50 筆明細）、公布／取消公布成績與決賽道次、匯入／復原名單、儲存／復原抽籤、還原版本、清除／復原成績。只記摘要，不能用來還原（還原用版本紀錄） | D1 `change_log`（migration 0016）；網頁「設定 → 異動紀錄」；`GET /api/projects/:id/changes?before=&limit=`（管理者） | 每個專案最新約 500 筆（重設練習場不複製） |
 | D1 Time Travel | 整個資料庫任一時間點 | Cloudflare | 最多 30 天（依方案） |
 | 部署前備份 | SQL + 每個專案的賽程 JSON，以及名單、抽籤、成績 JSON（管理者讀的全名、含未公布成績） | `backups/`，並複製到 `BACKUP_MIRROR_DIR`（OneDrive） | 永久（手動清理） |
 | 部署前預演 | 資料庫改版先在正式資料的副本上跑過，筆數減少就停止部署 | `scripts/deploy.sh` | — |
@@ -106,7 +106,7 @@ node -e "const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync('
 | 賽程改錯、被蓋掉 | 網頁「設定 → 版本紀錄」還原 | `bash scripts/import-json.sh <賽程.json> <專案>` |
 | 名單匯錯班級 | 網頁名單頁「復原上一次匯入」（只能復原最近一次） | `bash scripts/import-competition.sh <專案> roster <roster.json>` |
 | 抽籤存錯 | 網頁抽籤頁「復原上一次儲存」（只能復原最近一次） | `bash scripts/import-competition.sh <專案> draws <draws.json>` |
-| 某一項成績打錯 | 紀錄組／管理者直接在成績頁改（已公布的只有管理者能改） | `bash scripts/import-competition.sh <專案> results <results.json>` |
+| 某一項成績打錯 | 記錄組／管理者直接在成績頁改（已公布的只有管理者能改） | `bash scripts/import-competition.sh <專案> results <results.json>` |
 | 誤按「清除全部成績」 | 「設定 → 清除全部成績 → 復原上一次清除」（含照片，見 `docs/results.md`） | `import-competition.sh … results`（照片要另外處理） |
 | 很多東西一起壞、不知道從哪裡壞 | `bash scripts/restore-time.sh <出事前的時間>`（整個資料庫回到那個時間，之後所有人的修改都會不見） | — |
 

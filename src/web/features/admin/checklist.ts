@@ -16,7 +16,7 @@ import { formatRange } from '@shared/time';
 import type { Day, IntegrityIssue, ProjectSettings, ScheduleEvent, Venue } from '@shared/types';
 import { adminPath } from './sections';
 
-/** ok = 完成；todo = 待處理；loading = 資料還在讀（或讀不到）；skip = 不適用；hidden = 只有管理者看得到（紀錄組打開時） */
+/** ok = 完成；todo = 待處理；loading = 資料還在讀（或讀不到）；skip = 不適用；hidden = 只有管理者看得到（記錄組打開時） */
 export type CheckState = 'ok' | 'todo' | 'loading' | 'skip' | 'hidden';
 
 export interface CheckItem {
@@ -51,7 +51,7 @@ export const CHECK_LABELS: Readonly<Record<CheckId, string>> = {
   roster: '各班選手名單已匯入',
   draws: '抽籤分組已完成',
   bigRelay: '大隊接力顏色、人數已填',
-  recordPassword: '紀錄組密碼已設定',
+  recordPassword: '記錄組密碼已設定',
   scoring: '積分規則已設定',
   awardSlots: '每個決賽項目都有頒獎梯次',
   namedVersion: '已存成正式版本（定稿）',
@@ -78,13 +78,13 @@ export interface ChecklistInput {
   drawCodes: Record<string, string> | null;
   /** 成績（管理者讀到的全部單位）；null = 還沒讀到 */
   results: Record<string, ResultUnit> | null;
-  /** 紀錄組密碼是否已設定；null = 還沒讀到 */
+  /** 記錄組密碼是否已設定；null = 還沒讀到 */
   recordPasswordSet: boolean | null;
   /** 版本紀錄；null = 還沒讀到 */
   snapshots: SnapshotLike[] | null;
   /** 資料庫檢查出的問題（賽程指到已刪除的比賽日、場地）；null = 還沒讀到或讀不到 */
   integrityIssues: IntegrityIssue[] | null;
-  /** 誰在看：紀錄組、各組讀不到版本紀錄、雲端資料檢查（只有管理者能讀）；各組也讀不到紀錄組密碼狀態、還沒公布的成績。這些項目顯示「只有管理者看得到」。沒填 = 管理者 */
+  /** 誰在看：記錄組、各組讀不到版本紀錄、雲端資料檢查（只有管理者能讀）；各組也讀不到記錄組密碼狀態、還沒公布的成績。這些項目顯示「只有管理者看得到」。沒填 = 管理者 */
   viewer?: 'admin' | 'recorder' | 'group';
 }
 
@@ -115,7 +115,7 @@ function item(
 }
 
 const loadingItem = (id: CheckId, label: string, to: string, linkLabel: string) => item(id, label, to, linkLabel, 'loading', '讀取中…');
-/** 紀錄組讀不到的項目顯示的說明 */
+/** 記錄組讀不到的項目顯示的說明 */
 export const HIDDEN_SUMMARY = '只有管理者看得到';
 const hiddenItem = (id: CheckId, label: string, to: string, linkLabel: string) => item(id, label, to, linkLabel, 'hidden', HIDDEN_SUMMARY);
 
@@ -378,7 +378,7 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
     }
   }
 
-  // 紀錄組密碼
+  // 記錄組密碼
   {
     const label = CHECK_LABELS.recordPassword;
     if (group) out.push(hiddenItem('recordPassword', label, settingsPath, '到設定'));
@@ -386,8 +386,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
     else
       out.push(
         input.recordPasswordSet
-          ? item('recordPassword', label, settingsPath, '到設定', 'ok', '紀錄組可以登錄成績')
-          : item('recordPassword', label, settingsPath, '到設定', 'todo', '還沒設定，紀錄組老師沒辦法登錄成績', [], 1),
+          ? item('recordPassword', label, settingsPath, '到設定', 'ok', '記錄組可以登錄成績')
+          : item('recordPassword', label, settingsPath, '到設定', 'todo', '還沒設定，記錄組老師沒辦法登錄成績', [], 1),
       );
   }
 

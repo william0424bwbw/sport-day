@@ -1,5 +1,5 @@
 // 後台「表格列印・匯出」：各班參賽名單、檢錄名單、成績記錄表、頒獎名單（內容見 features/results/CompetitionExport.tsx），
-// 以及當天操作卡（紀錄組、司令台、競賽組，見 features/dutyCards/DutyCards.tsx）。
+// 以及當天操作卡（記錄組、司令台、競賽組，見 features/dutyCards/DutyCards.tsx）。
 // 選哪一種表格記在網址 ?table=，重新整理或分享網址時不會跑掉。
 import { useSearchParams } from 'react-router';
 import { useProject } from '../../stores/project';

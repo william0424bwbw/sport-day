@@ -86,7 +86,7 @@ test('對列接力：填顏色 → 記錄表一班一欄、檢錄單一班一格
 
   // 成績記錄表樣式的檢錄單：標題改「檢錄單」
   await panel.getByTestId('checkin-style').getByRole('radio', { name: '成績記錄表樣式' }).click();
-  const rec = panel.getByTestId('export-preview').getByTestId('record-sheet');
+  const rec = panel.getByTestId('export-preview').getByTestId('record-sheet').filter({ hasText: '對列接力' });
   await expect(rec.first().getByTestId('record-sheet-title')).toContainText('對列接力競賽檢錄單');
   if (SHOTS) {
     await rec.first().scrollIntoViewIfNeeded();

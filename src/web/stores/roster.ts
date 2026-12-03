@@ -15,7 +15,7 @@ interface RosterStore {
   loaded: boolean;
   loading: boolean;
   error: string | null;
-  /** 讀名單（管理者帶密碼；成績登錄頁沒有管理者密碼時改帶紀錄組密碼） */
+  /** 讀名單（管理者帶密碼；成績登錄頁沒有管理者密碼時改帶記錄組密碼） */
   load: (auth?: Auth) => Promise<void>;
   /** 依班級整份取代，完成後重新讀取 */
   replace: (classes: string[], entries: RosterEntry[]) => Promise<{ replaced: number; inserted: number }>;
@@ -23,7 +23,7 @@ interface RosterStore {
   undo: () => Promise<{ restored: number; classes: string[] }>;
 }
 
-/** 上次讀取用的身分（推送後重新讀取時沿用，例如成績登錄頁的紀錄組密碼） */
+/** 上次讀取用的身分（推送後重新讀取時沿用，例如成績登錄頁的記錄組密碼） */
 let lastAuth: Auth | undefined;
 
 /** 管理者、各組的身分（有分到後台工作的組別看全名；伺服器依分工決定能不能匯入） */

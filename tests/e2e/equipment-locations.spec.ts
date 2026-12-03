@@ -132,5 +132,8 @@ test('器材總表：同一器材跨位置合計，附位置明細', async ({ pa
   await panel.getByTestId('export-presets').getByRole('button', { name: '器材總表（依器材整理）' }).click();
   const preview = panel.getByTestId('export-preview');
   await expect(preview).toContainText('合計（處）');
-  await expect(preview.getByRole('row').filter({ hasText: '不分位置 1、發令 1、終點 1' })).toContainText('3');
+  // 位置明細一個一行（12/2 起格子裡多個項目分行列）
+  const flag = preview.getByRole('row').filter({ hasText: /^旗子/ });
+  await expect(flag.getByRole('cell').nth(1)).toHaveText('3');
+  await expect(flag.getByRole('cell').nth(2)).toHaveText(/不分位置 1\s*發令 1\s*終點 1/);
 });

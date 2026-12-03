@@ -57,7 +57,7 @@ export function BlocksManager() {
       )}
       {tab === 'checkInCopyBlocks' && (
         <StringBlocks kind="檢錄名單對象" settingKey="checkInCopyBlocks" read={checkInCopyBlocksOf} defaults={CHECK_IN_COPY_PRESETS}
-          placeholder="例如：紀錄組" />
+          placeholder="例如：記錄組" />
       )}
       {tab === 'equipmentPresets' && (
         <StringBlocks kind="常用器材" settingKey="equipmentPresets" read={equipmentPresetsOf} defaults={EQUIPMENT_PRESETS}

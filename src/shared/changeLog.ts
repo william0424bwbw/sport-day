@@ -1,6 +1,6 @@
 // 異動紀錄（「誰、什麼時候、改了什麼」）：前端和 Worker 共用的型別、上限與文字說明（純函式）。
 // 存在 D1 的 change_log（migrations/0016_change_log.sql）：一次存檔、公布成績、匯入名單…只寫 1 列，內容是精簡的差異摘要。
-// 「誰」：管理者密碼只有一組，所以記的是身分（管理者／紀錄組／某一組）加上裝置名稱（使用者在設定頁自己取，沒取 = 未命名裝置）。
+// 「誰」：管理者密碼只有一組，所以記的是身分（管理者／記錄組／某一組）加上裝置名稱（使用者在設定頁自己取，沒取 = 未命名裝置）。
 // 摘要怎麼算：src/worker/changeLog.ts；畫面：src/web/components/settings/ChangeLog.tsx。
 import { GRADES } from './competition';
 import { parseUnitId } from './resultTypes';
@@ -282,10 +282,10 @@ export function describeDetails(summary: ChangeSummary): string[] {
   return lines;
 }
 
-/** 身分的說明：管理者／紀錄組／某一組（組別名稱從設定找；找不到 = 「某一組」） */
+/** 身分的說明：管理者／記錄組／某一組（組別名稱從設定找；找不到 = 「某一組」） */
 export function actorLabel(actor: string, groups: readonly { id: string; name: string }[] = []): string {
   if (actor === ADMIN_CHANGE_ACTOR) return '管理者';
-  if (actor === RECORD_CHANGE_ACTOR) return '紀錄組';
+  if (actor === RECORD_CHANGE_ACTOR) return '記錄組';
   if (actor.startsWith('prep:')) {
     const id = actor.slice(5);
     return groups.find((g) => g.id === id)?.name ?? '某一組';

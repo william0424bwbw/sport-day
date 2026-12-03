@@ -180,7 +180,7 @@ function toItem(m: RegExpExecArray): ListItem {
 
 /**
  * 把文件裡寫死的網址換成目前網站（origin）；後台網址（/admin…）帶 ?project=，
- * 紀錄組、管理者打開時直接進到這個專案（同後台「系統」→ 紀錄組密碼的網址）。
+ * 記錄組、管理者打開時直接進到這個專案（同後台「系統」→ 記錄組密碼的網址）。
  */
 export function localizeUrl(url: string, origin: string, projectId: string | null): string {
   if (!url.startsWith(DOC_ORIGIN)) return url;

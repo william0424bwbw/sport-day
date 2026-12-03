@@ -27,7 +27,7 @@ const todo = (id: string, patch: Partial<PrepTodo> = {}): PrepTodo => ({
 describe('賽前準備的組別', () => {
   it('沒設定過用預設的四組；設定過照設定（空的就是沒有組）', () => {
     const defaults = prepGroupsOf(undefined);
-    expect(defaults.map((g) => g.name)).toEqual(['競賽組', '紀錄組', '成績組', '公告組（司令台）']);
+    expect(defaults.map((g) => g.name)).toEqual(['競賽組', '記錄組', '成績組', '公告組（司令台）']);
     expect(defaults.every((g) => g.duty)).toBe(true);
     expect(prepGroupsOf({ prepGroups: [] })).toEqual([]);
     expect(prepGroupsOf({ prepGroups: [{ id: 'g1', name: '獎狀組', leader: ' 王老師 ', duty: '' }, { id: 2 }] })).toEqual([
@@ -78,7 +78,7 @@ describe('待辦的動作', () => {
     expect(() => applyPrepOp([], { op: 'add', id: 'x', text: '管理組的', groupId: null }, 'results', 1)).toThrow('只能勾自己這一組');
   });
 
-  it('打勾記下時間和誰勾的，取消打勾清掉；成績組不能勾紀錄組的', () => {
+  it('打勾記下時間和誰勾的，取消打勾清掉；成績組不能勾記錄組的', () => {
     const list = [todo('a', { groupId: 'record' }), todo('b')];
     const done = applyPrepOp(list, { op: 'toggle', id: 'a', done: true }, 'record', 500);
     expect(done[0]).toMatchObject({ done: true, doneAt: 500, doneBy: 'record' });

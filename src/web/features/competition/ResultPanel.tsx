@@ -62,10 +62,10 @@ function usePublishToggle(def: UnitDef) {
     const ok = await confirmDialog({
       title: isPublished ? `取消公布：${def.label}` : `公布：${def.label}`,
       message: isPublished ? (
-        '取消後大家就看不到這個項目的成績，紀錄組可以再修改。'
+        '取消後大家就看不到這個項目的成績，記錄組可以再修改。'
       ) : (
         <>
-          公布後大家都看得到成績，紀錄組就不能再修改（管理者仍可以改）。公布後可以再按「發公告」通知大家。
+          公布後大家都看得到成績，記錄組就不能再修改（管理者仍可以改）。公布後可以再按「發公告」通知大家。
           {warnings.length > 0 && (
             <ul className="mt-2 list-disc space-y-0.5 pl-5 font-semibold text-amber-800">
               {warnings.map((w) => (

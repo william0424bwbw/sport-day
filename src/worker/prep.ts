@@ -1,7 +1,7 @@
 // 後台「賽前準備」的各組待辦與組別密碼（資料表見 migrations/0015_prep_todos.sql；規則見 src/shared/prepTodos.ts）
 // 待辦一項一列，每個動作只改一列（不會蓋掉別組同時打的勾）；權限檢查寫在 SQL 的 WHERE 裡，同一句完成。
-// 組別密碼存在 project_secrets（name = prep_group:<組別 id>，值 = SHA-256(`{專案}:prep:{組別}:{密碼}`)），和紀錄組密碼同一張表。
-// P6：紀錄組（id = record）的組別密碼就是紀錄組密碼（record_password）：設定時寫紀錄組密碼，兩種登入方式都通。
+// 組別密碼存在 project_secrets（name = prep_group:<組別 id>，值 = SHA-256(`{專案}:prep:{組別}:{密碼}`)），和記錄組密碼同一張表。
+// P6：記錄組（id = record）的組別密碼就是記錄組密碼（record_password）：設定時寫記錄組密碼，兩種登入方式都通。
 import { isPracticeId, officialIdOf } from '../shared/practice.ts';
 import {
   ADMIN_ACTOR,
@@ -60,7 +60,7 @@ export async function getPrepPasswordMeta(db: D1Database, projectId: string): Pr
   const out: Record<string, { set: true; updatedAt: number }> = Object.fromEntries(
     rows.results.map((r) => [r.name.slice(SECRET_PREFIX.length), { set: true as const, updatedAt: r.updated_at }]),
   );
-  // 紀錄組：紀錄組密碼
+  // 記錄組：記錄組密碼
   const record = await getRecordPasswordMeta(db, projectId);
   if (record.set) out[RECORD_GROUP_ID] = { set: true, updatedAt: record.updatedAt ?? 0 };
   return out;
@@ -70,7 +70,7 @@ export async function getPrepPasswordMeta(db: D1Database, projectId: string): Pr
 export async function setPrepPassword(db: D1Database, projectId: string, groupId: string, password: string | null): Promise<void> {
   const name = SECRET_PREFIX + groupId;
   if (groupId === RECORD_GROUP_ID) {
-    // 紀錄組：寫紀錄組密碼；以前另外設過的組別密碼一起清掉（只留一個）
+    // 記錄組：寫記錄組密碼；以前另外設過的組別密碼一起清掉（只留一個）
     await setRecordPassword(db, projectId, password);
     await db.prepare('DELETE FROM project_secrets WHERE project_id = ?1 AND name = ?2').bind(projectId, name).run();
     return;

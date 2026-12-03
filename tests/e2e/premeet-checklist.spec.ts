@@ -79,7 +79,7 @@ test('自動檢查依階段列出、標上負責的組別，點一項到對應�
   await expect(prep.getByTestId('prep-phase')).toHaveCount(6);
   await expect(prep.getByTestId('prep-phase').first()).toContainText('基本設定');
 
-  // ① 基本設定：活動名稱、紀錄組密碼都還沒做，待處理排在前面；活動名稱是管理組的事
+  // ① 基本設定：活動名稱、記錄組密碼都還沒做，待處理排在前面；活動名稱是管理組的事
   const basics = phaseOf(prep, 'basics');
   await expect(basics).toHaveAttribute('data-open', 'true');
   await expect(basics.locator('[data-check="meetName"]')).toHaveAttribute('data-state', 'todo');
@@ -241,7 +241,7 @@ test('管理者改「自動檢查歸哪一組」：標籤、各組進度跟著�
   const roster = phaseOf(prep, 'roster').locator('[data-testid="premeet-item"][data-check="roster"]');
   await expect(roster).toHaveAttribute('data-state', 'todo', { timeout: 15_000 });
   await expect(roster.getByTestId('premeet-group')).toHaveText('競賽組');
-  // 紀錄組負責的抽籤也讀完了，各組剩幾項才不會再變
+  // 記錄組負責的抽籤也讀完了，各組剩幾項才不會再變
   await expect(phaseOf(prep, 'draws').locator('[data-check="draws"]')).not.toHaveAttribute('data-state', 'loading', { timeout: 15_000 });
   const recordRow = prep.locator('[data-testid="prep-group-row"][data-group="record"]');
   const compRow = prep.locator('[data-testid="prep-group-row"][data-group="competition"]');
@@ -260,7 +260,7 @@ test('管理者改「自動檢查歸哪一組」：標籤、各組進度跟著�
   await expect(row.getByTestId('prep-check-group-default')).toContainText('預設：競賽組');
 
   // 標籤、各組進度跟著變
-  await expect(roster.getByTestId('premeet-group')).toHaveText('紀錄組');
+  await expect(roster.getByTestId('premeet-group')).toHaveText('記錄組');
   await expect(recordRow).toContainText(`還有 ${recordBefore + 1} 項`);
   if (compBefore > 1) await expect(compRow).toContainText(`還有 ${compBefore - 1} 項`);
   else await expect(compRow).not.toContainText('還有');
@@ -269,7 +269,7 @@ test('管理者改「自動檢查歸哪一組」：標籤、各組進度跟著�
   // 重新整理：還在
   await page.reload();
   const roster2 = phaseOf(app.getByTestId('prep-page'), 'roster').locator('[data-testid="premeet-item"][data-check="roster"]');
-  await expect(roster2.getByTestId('premeet-group')).toHaveText('紀錄組', { timeout: 15_000 });
+  await expect(roster2.getByTestId('premeet-group')).toHaveText('記錄組', { timeout: 15_000 });
 
   // 恢復預設：拿掉這個設定
   const editor2 = app.getByTestId('prep-check-group-editor');
@@ -326,7 +326,7 @@ test('各組用組別密碼登入：只能勾自己這一組，別組的只能�
     }, { timeout: 15_000 })
     .toMatchObject({ done: true, doneBy: 'competition' });
 
-  // 檢錄表依賽程自動列出（每張一項）：第一次勾才存到雲端，不能改、刪；別組（紀錄組）不會有
+  // 檢錄表依賽程自動列出（每張一項）：第一次勾才存到雲端，不能改、刪；別組（記錄組）不會有
   // 打勾後做完的排到後面：用文字固定是哪一張
   const sheetText = (await autoTodos(comp).first().getByTestId('prep-todo-text').or(autoTodos(comp).first()).first().innerText()).split('（')[0];
   const sheet = autoTodos(comp).filter({ hasText: sheetText });
@@ -363,18 +363,18 @@ test('各組用組別密碼登入：只能勾自己這一組，別組的只能�
   await expect(app.getByTestId('admin-identity')).toHaveText('競賽組', { timeout: 15_000 });
 });
 
-test('紀錄組密碼：等同紀錄組，可以勾紀錄組的待辦，不能勾別組', async ({ page }) => {
+test('記錄組密碼：等同記錄組，可以勾記錄組的待辦，不能勾別組', async ({ page }) => {
   expect((await addTodo(page, 'e2e-r1', '匯入各班選手名單', 'record')).ok()).toBe(true);
   expect((await addTodo(page, 'e2e-s1', '確認積分規則', 'results')).ok()).toBe(true);
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   await page.addInitScript((pw) => localStorage.setItem('sport-day:v1:recordPassword:school-sports-115', pw), RECORD_PASSWORD);
   await page.goto('/admin/prep');
   const app = page.getByTestId('admin-app');
-  await expect(app.getByTestId('admin-identity')).toHaveText('紀錄組', { timeout: 15_000 });
+  await expect(app.getByTestId('admin-identity')).toHaveText('記錄組', { timeout: 15_000 });
   await expect(app.getByTestId('admin-section-title')).toHaveText('賽前準備');
   const prep = app.getByTestId('prep-page');
 
-  // 紀錄組能登入 = 紀錄組密碼已設定；版本紀錄、雲端資料檢查只有管理者看得到（不會一直轉圈）
+  // 記錄組能登入 = 記錄組密碼已設定；版本紀錄、雲端資料檢查只有管理者看得到（不會一直轉圈）
   const basics = phaseOf(prep, 'basics');
   await openPhase(basics);
   await expect(basics.locator('[data-check="recordPassword"]')).toHaveAttribute('data-state', 'ok', { timeout: 15_000 });
@@ -387,11 +387,11 @@ test('紀錄組密碼：等同紀錄組，可以勾紀錄組的待辦，不能�
   await expect(rec).toHaveAttribute('data-can-tick', 'true');
   await expect(groupOf(prep, 'results')).toHaveAttribute('data-can-tick', 'false');
   await expect(groupOf(prep, 'results').getByTestId('prep-todo-check')).toBeDisabled();
-  // 管理者加的項目：紀錄組可以勾，不能改、刪
+  // 管理者加的項目：記錄組可以勾，不能改、刪
   await expect(rec.getByTestId('prep-todo-edit')).toHaveCount(0);
   await rec.getByTestId('prep-todo-check').check();
   await expect(rec.getByTestId('prep-todo')).toHaveAttribute('data-done', 'true');
-  await expect(rec.getByTestId('prep-todo')).toContainText('紀錄組勾的');
+  await expect(rec.getByTestId('prep-todo')).toContainText('記錄組勾的');
 });
 
 test('分工問答：一題一題選、當場新增組別；分到抽籤的組別登入後看得到抽籤分組', async ({ page, browser }) => {
@@ -406,9 +406,9 @@ test('分工問答：一題一題選、當場新增組別；分到抽籤的組�
   // 第 1 題：選手名單（不改，下一題）
   await expect(card).toHaveAttribute('data-job', 'roster');
   await page.getByTestId('staff-quiz-next').click();
-  // 第 2 題：抽籤分組 → 點紀錄組（B），自動換下一題
+  // 第 2 題：抽籤分組 → 點記錄組（B），自動換下一題
   await expect(card).toHaveAttribute('data-job', 'draw');
-  await card.getByTestId('staff-quiz-choice').filter({ hasText: '紀錄組' }).click();
+  await card.getByTestId('staff-quiz-choice').filter({ hasText: '記錄組' }).click();
   await expect(card).toHaveAttribute('data-job', 'record');
   await page.getByTestId('staff-quiz-next').click();
   // 第 4 題：成績公布 → 當場新增「頒獎組」並選它
@@ -424,11 +424,11 @@ test('分工問答：一題一題選、當場新增組別；分到抽籤的組�
   await page.getByTestId('staff-quiz-next').click();
 
   const summary = quiz.getByTestId('staff-quiz-summary');
-  await expect(summary.locator('[data-job="draw"]')).toContainText('紀錄組');
+  await expect(summary.locator('[data-job="draw"]')).toContainText('記錄組');
   await expect(summary.locator('[data-job="awards"]')).toContainText('頒獎組');
-  await expect(summary).toContainText('紀錄組：賽前準備、抽籤分組、成績登錄');
+  await expect(summary).toContainText('記錄組：賽前準備、抽籤分組、成績登錄');
   await page.getByTestId('staff-quiz-save').click();
-  await expect(section.locator('[data-job="draw"] [data-testid="staff-job-owner"]')).toHaveText('紀錄組');
+  await expect(section.locator('[data-job="draw"] [data-testid="staff-job-owner"]')).toHaveText('記錄組');
 
   await expect
     .poll(async () => (await readProject(page)).settings?.staffJobs?.draw, { timeout: 15_000 })
@@ -438,14 +438,14 @@ test('分工問答：一題一題選、當場新增組別；分到抽籤的組�
   expect(award).toBeTruthy();
   expect(settings.staffJobs.awards).toBe(award!.id);
 
-  // 紀錄組（另一台裝置、沒有管理者密碼）登入：選單多了抽籤分組，打得開
+  // 記錄組（另一台裝置、沒有管理者密碼）登入：選單多了抽籤分組，打得開
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   const ctx = await browser.newContext();
   const other = await ctx.newPage();
   await other.goto('/admin');
   await other.locator('[data-testid="login-identity"][data-id="record"]').click();
   const form = other.getByTestId('group-login');
-  await form.getByLabel('紀錄組的密碼').fill(RECORD_PASSWORD);
+  await form.getByLabel('記錄組的密碼').fill(RECORD_PASSWORD);
   await form.getByRole('button', { name: '登入' }).click();
   const otherApp = other.getByTestId('admin-app');
   await expect(otherApp.getByTestId('admin-nav').getByRole('link')).toHaveText(['賽前準備', '抽籤分組', '成績登錄'], { timeout: 15_000 });

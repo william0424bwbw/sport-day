@@ -51,7 +51,7 @@ describe('給人看的文字', () => {
   it('成績單位、身分', () => {
     expect(unitLabel('nonsense')).toBe('nonsense');
     expect(actorLabel('admin')).toBe('管理者');
-    expect(actorLabel('record')).toBe('紀錄組');
+    expect(actorLabel('record')).toBe('記錄組');
     expect(actorLabel('prep:g1', [{ id: 'g1', name: '獎狀組' }])).toBe('獎狀組');
     expect(actorLabel('prep:gone')).toBe('某一組');
   });

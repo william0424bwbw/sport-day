@@ -106,7 +106,7 @@ export function PracticeCard({ token }: { token: string }) {
           <PracticeGuideButton className="font-bold text-teal-700 underline" label="看演練指引（各組步驟）" />
         </p>
         <ul className="list-disc space-y-0.5 pl-5">
-          <li>會複製：賽程、場地、班級、選手名單、抽籤結果、地圖、設定、紀錄組密碼。</li>
+          <li>會複製：賽程、場地、班級、選手名單、抽籤結果、地圖、設定、記錄組密碼。</li>
           <li>不會複製：成績和成績照片。</li>
           <li>在練習場做的任何修改都不會影響正式版。隨時可以重設成正式版目前的樣子。</li>
         </ul>

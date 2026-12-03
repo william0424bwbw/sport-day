@@ -1,5 +1,5 @@
 // 賽前準備：各組登入（組別密碼，記在這台裝置）與各組待辦（和賽程分開存，見 src/worker/prep.ts）。
-// 身分順序：管理者密碼 → 組別密碼 → 紀錄組密碼（等同紀錄組）。
+// 身分順序：管理者密碼 → 組別密碼 → 記錄組密碼（等同記錄組）。
 // 其他裝置改了待辦時由 WebSocket 推送（kind: prep），讀過的裝置會自動重新讀取。
 import { create } from 'zustand';
 import { ADMIN_ACTOR, applyPrepOp, type PrepActor, type PrepOp, type PrepTodo } from '@shared/prepTodos';
@@ -77,7 +77,7 @@ export const usePrepSession = create<PrepSessionStore>()((set, get) => ({
   },
 }));
 
-/** 賽前準備用的身分：管理者 → 組別密碼 → 紀錄組密碼（和後台其他工作相同） */
+/** 賽前準備用的身分：管理者 → 組別密碼 → 記錄組密碼（和後台其他工作相同） */
 export const prepAuth = (): Auth => staffAuth();
 
 const hasAuth = (a: Auth) => Boolean(a.admin || a.prep || a.record);

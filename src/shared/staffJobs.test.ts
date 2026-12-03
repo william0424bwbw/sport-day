@@ -6,7 +6,7 @@ import { jobOwner, jobOwners, jobsOfGroup, settingsKeysOf, staffJobsFrom, staffJ
 const groups = DEFAULT_PREP_GROUPS.map((g) => ({ ...g }));
 
 describe('分工（staffJobs）', () => {
-  it('沒設定過用預設：名單、抽籤、表格 → 競賽組；成績登錄 → 紀錄組；成績公布 → 成績組', () => {
+  it('沒設定過用預設：名單、抽籤、表格 → 競賽組；成績登錄 → 記錄組；成績公布 → 成績組', () => {
     expect(jobOwners({})).toEqual({ roster: 'competition', draw: 'competition', record: 'record', awards: 'results', ceremony: 'announce', awardCall: 'competition', tables: 'competition' });
     expect(jobsOfGroup({}, 'announce')).toEqual(['ceremony']);
     expect(jobsOfGroup({}, 'competition')).toEqual(['roster', 'draw', 'awardCall', 'tables']);

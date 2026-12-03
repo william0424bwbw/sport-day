@@ -1,5 +1,5 @@
-// 成績登錄（見 docs/results.md）：紀錄組照紙本輸入成績、上傳蓋章成績單照片；管理者公布。
-// 身分：管理者密碼（已驗證）優先，其次是紀錄組密碼（成績登錄頁輸入一次後記在這台裝置）。
+// 成績登錄（見 docs/results.md）：記錄組照紙本輸入成績、上傳蓋章成績單照片；管理者公布。
+// 身分：管理者密碼（已驗證）優先，其次是記錄組密碼（成績登錄頁輸入一次後記在這台裝置）。
 import { create } from 'zustand';
 import type { FinalLane } from '@shared/finalAdvance';
 import type { ResultRow, ResultUnit } from '@shared/resultTypes';
@@ -31,10 +31,10 @@ export const verifiedAdminToken = () => {
   return s.sync.adminVerified ? s.adminToken : '';
 };
 
-// ---- 紀錄組登入 ----
+// ---- 記錄組登入 ----
 
 interface RecordSessionStore {
-  /** 這台裝置記住的紀錄組密碼 */
+  /** 這台裝置記住的記錄組密碼 */
   password: string;
   /** 密碼已確認正確（或離線時沿用上次記住的） */
   verified: boolean;
@@ -92,7 +92,7 @@ export const useRecordSession = create<RecordSessionStore>()((set, get) => ({
 }));
 
 /**
- * 後台各工作用的身分：管理者 → 組別密碼（各組登入）→ 紀錄組密碼（舊的登入方式 = 紀錄組）。
+ * 後台各工作用的身分：管理者 → 組別密碼（各組登入）→ 記錄組密碼（舊的登入方式 = 記錄組）。
  * 伺服器依分工設定決定這個身分能做什麼（見 shared/staffJobs.ts）。
  */
 export function staffAuth(): Auth {

@@ -1,6 +1,6 @@
 // 成績公告、總錦標的資料更新：進入畫面時讀一次；之後成績寫入、公布、清除時由 WebSocket 推送（kind: results）再讀（N5）。
 // 推送可能漏接，畫面開著時每 5 分鐘保險再讀一次；分頁在背景時不讀，回到前景時資料超過 5 分鐘就馬上讀。
-// 只動到未公布成績的推送（draft）：一般人看不到，不讀；紀錄組、管理者才讀。
+// 只動到未公布成績的推送（draft）：一般人看不到，不讀；記錄組、管理者才讀。
 import { useEffect } from 'react';
 import { jittered, onDataChanged } from '../../services/dataEvents';
 import { recordAuth, useResults } from '../../stores/results';
@@ -11,7 +11,7 @@ export function refreshResults() {
   void useResults.getState().load();
 }
 
-/** 看得到未公布的成績（紀錄組、管理者） */
+/** 看得到未公布的成績（記錄組、管理者） */
 const seesDrafts = () => {
   const a = recordAuth();
   return Boolean(a.admin || a.record);

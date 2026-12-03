@@ -70,7 +70,7 @@ describe('負責的組別', () => {
     expect(checkGroupKey('draws', groups)).toBe('competition');
     expect(checkGroupKey('scoring', groups)).toBe('results');
     expect(checkGroupKey('awardSlots', [{ id: 'results', name: '改了名字' }])).toBe('results');
-    expect(checkGroupKey('draws', [{ id: 'g1', name: '紀錄組' }])).toBeNull();
+    expect(checkGroupKey('draws', [{ id: 'g1', name: '記錄組' }])).toBeNull();
     expect(checkGroupKey('meetName', [])).toBe('admin');
   });
 
@@ -112,13 +112,13 @@ describe('負責的組別', () => {
     const sums = groupSummaries(items, [], groups, overrides);
     expect(sums.find((s) => s.key === 'record')).toMatchObject({ progress: { done: 1, total: 2 }, remaining: 1 });
     expect(sums.find((s) => s.key === 'competition')).toMatchObject({ progress: { done: 0, total: 1 }, remaining: 1 });
-    expect(remainingText(items, [], groups, overrides)).toBe('還有 2 項待處理（競賽組 1、紀錄組 1）');
+    expect(remainingText(items, [], groups, overrides)).toBe('還有 2 項待處理（競賽組 1、記錄組 1）');
     expect(remainingText(items, [], groups)).toBe('還有 2 項待處理（競賽組 2）');
   });
 
   it('只看某一組：只留那一組負責的檢查，沒有項目的階段不列', () => {
     const phases = groupPhases([check('meetName', 'todo'), check('referees', 'todo'), check('roster', 'ok'), check('draws', 'todo')]);
-    // 抽籤預設歸競賽組；改歸紀錄組後，紀錄組只看得到抽籤
+    // 抽籤預設歸競賽組；改歸記錄組後，記錄組只看得到抽籤
     const record = filterPhases(phases, 'record', groups, { draws: 'record' });
     expect(record.map((p) => p.id)).toEqual(['draws']);
     expect(record[0].progress).toEqual({ done: 0, total: 1 });
@@ -130,7 +130,7 @@ describe('負責的組別', () => {
 
   it('待辦一組一塊：管理組在最前面，組別被刪掉的算管理組；沒打勾的排前面', () => {
     const blocks = groupBlocks([todo('a', 'record', true), todo('b', 'record'), todo('c', null), todo('d', 'gone')], groups);
-    expect(blocks.map((b) => b.name)).toEqual(['管理組', '競賽組', '紀錄組', '成績組', '公告組（司令台）']);
+    expect(blocks.map((b) => b.name)).toEqual(['管理組', '競賽組', '記錄組', '成績組', '公告組（司令台）']);
     expect(blocks[0].duty).toBe('整體設定與最後確認');
     expect(blocks[0].todos.map((t) => t.id)).toEqual(['c', 'd']);
     expect(blocks[2].todos.map((t) => t.id)).toEqual(['b', 'a']);
@@ -145,7 +145,7 @@ describe('負責的組別', () => {
     expect(sums.map((s) => [s.name, s.progress.done, s.progress.total, s.remaining])).toEqual([
       ['管理組', 1, 1, 0],
       ['競賽組', 1, 4, 2],
-      ['紀錄組', 0, 0, 0],
+      ['記錄組', 0, 0, 0],
       ['成績組', 0, 2, 2],
       ['公告組（司令台）', 0, 0, 0],
     ]);

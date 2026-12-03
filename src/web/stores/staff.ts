@@ -1,5 +1,5 @@
 // P6 分工：這台裝置在後台的身分（管理者、哪一組）與能做的工作（見 shared/staffJobs.ts）。
-// 組別：組別密碼登入（usePrepSession）；舊的紀錄組密碼登入（useRecordSession）= 紀錄組。
+// 組別：組別密碼登入（usePrepSession）；舊的記錄組密碼登入（useRecordSession）= 記錄組。
 // 各組改自己頁面上的設定（例如大隊接力）走 PATCH /api/projects/:id/settings，不經過整份存檔（整份存檔只有管理者）。
 import { jobsOfGroup, settingsKeysOf, STAFF_JOB_IDS, type StaffJobId } from '@shared/staffJobs';
 import { RECORD_GROUP_ID } from '@shared/prepTodos';
@@ -13,7 +13,7 @@ import { useSession } from './session';
 
 export interface StaffIdentity {
   admin: boolean;
-  /** 用組別密碼登入的組別 id（紀錄組密碼 = record）；管理者或沒登入 = null */
+  /** 用組別密碼登入的組別 id（記錄組密碼 = record）；管理者或沒登入 = null */
   groupId: string | null;
   /** 這一組負責的工作（管理者 = 全部） */
   jobs: readonly StaffJobId[];

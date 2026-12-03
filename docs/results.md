@@ -1,6 +1,6 @@
 # 成績登錄（M5 ③）設計
 
-大會成績以**手寫＋蓋章的紙本**為正式依據。系統負責：印成績記錄表 → 紀錄組照紙本輸入、拍照上傳 → 自動排名、預賽晉級 → 管理者公布 → 成績公告、總錦標、頒獎名單。
+大會成績以**手寫＋蓋章的紙本**為正式依據。系統負責：印成績記錄表 → 記錄組照紙本輸入、拍照上傳 → 自動排名、預賽晉級 → 管理者公布 → 成績公告、總錦標、頒獎名單。
 
 ## 名詞
 
@@ -19,7 +19,7 @@ result_units  (project_id, unit_id, status 'draft'|'published', rule_id TEXT NUL
                PK(project_id, unit_id))
 result_log    (id AUTOINCREMENT, project_id, unit_id, at, by, previous TEXT JSON)   -- 每次寫入前的舊內容，不讓資料無聲消失
 result_photos (project_id, id TEXT, unit_id, mime, data BLOB, size, created_at, PK(project_id, id))
-project_secrets (project_id, name, value, updated_at, PK(project_id, name))       -- 紀錄組密碼的雜湊（不放 settings，settings 所有人都讀得到）
+project_secrets (project_id, name, value, updated_at, PK(project_id, name))       -- 記錄組密碼的雜湊（不放 settings，settings 所有人都讀得到）
 ```
 
 `rows` 的每一列（shared/results.ts 的 `ResultRow`）：
@@ -34,9 +34,9 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 ## 權限
 
 - **管理者**：`Authorization: Bearer <ADMIN_TOKEN>`（現有）。
-- **紀錄組**：`X-Record-Password: <密碼>`。管理者在後台「設定」設定（可換、可停用）。伺服器存 SHA-256(`{projectId}:{密碼}`) 的 hex 在 `project_secrets`（name = `record_password`），比對用固定時間比較。
-- 紀錄組**只能寫成績和照片**；已公布的單位只有管理者能改（改了留 log）。
-- 紀錄組讀名單時拿全名（和管理者一樣，不遮名），但讀不到匯入紀錄。
+- **記錄組**：`X-Record-Password: <密碼>`。管理者在後台「設定」設定（可換、可停用）。伺服器存 SHA-256(`{projectId}:{密碼}`) 的 hex 在 `project_secrets`（name = `record_password`），比對用固定時間比較。
+- 記錄組**只能寫成績和照片**；已公布的單位只有管理者能改（改了留 log）。
+- 記錄組讀名單時拿全名（和管理者一樣，不遮名），但讀不到匯入紀錄。
 
 ## API
 
@@ -45,19 +45,19 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 | GET | `/api/projects/:id/record-password` | 管理者 | `{ set: boolean, updatedAt: number \| null }` |
 | PUT | `/api/projects/:id/record-password` | 管理者 | `{ password: string(4–64) \| null }`，null = 停用 |
 | GET | `/api/projects/:id/record-check` | — | 帶 `X-Record-Password`，對 → 200 `{ ok: true }`，錯 → 401 |
-| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[], finalLanes }`；一般人只拿到 published；紀錄組、管理者拿到全部。`finalLanes`（所有人都一樣）：預賽已公布、決賽還是草稿、**管理者按了「公布決賽道次」**的決賽組道 `{ [決賽單位]: { key, heat, lane }[] }`，只有 key、組、道（年級賽程的「本班晉級決賽」用，shared/finalAdvance.ts） |
-| PUT | `/api/projects/:id/results/:unitId` | 紀錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；標頭 `X-Base-Version`（見下面「存檔版本檢查」）；版本不同 → 409 `{ error: 'conflict', unit: ResultUnit \| null }`（不寫入）；已公布且不是管理者 → 403 `published`；版本格式不對 → 400 |
+| GET | `/api/projects/:id/results` | 所有人 | `{ units: ResultUnit[], finalLanes }`；一般人只拿到 published；記錄組、管理者拿到全部。`finalLanes`（所有人都一樣）：預賽已公布、決賽還是草稿、**管理者按了「公布決賽道次」**的決賽組道 `{ [決賽單位]: { key, heat, lane }[] }`，只有 key、組、道（年級賽程的「本班晉級決賽」用，shared/finalAdvance.ts） |
+| PUT | `/api/projects/:id/results/:unitId` | 記錄組／管理者 | `{ rows: ResultRow[], qualifyN?: number \| null, ruleId?: string \| null }`；標頭 `X-Base-Version`（見下面「存檔版本檢查」）；版本不同 → 409 `{ error: 'conflict', unit: ResultUnit \| null }`（不寫入）；已公布且不是管理者 → 403 `published`；版本格式不對 → 400 |
 | POST | `/api/projects/:id/results/:unitId/publish` | 管理者 | `{ published: boolean }` |
 | POST | `/api/projects/:id/results/:unitId/lanes` | 管理者 | 公布／取消公布決賽道次 `{ published: boolean }` → `{ unit }`；不是決賽 → 400 `not_final`；還沒有這個單位 → 404 |
-| POST | `/api/projects/:id/results/:unitId/photos` | 紀錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id, unitUpdatedAt }`（還沒有這個單位時會建立空的單位；unitUpdatedAt 是它的版本，存成績時帶這個） |
-| GET | `/api/projects/:id/photos/:photoId` | 公布後所有人；之前紀錄組／管理者 | 圖片 |
-| DELETE | `/api/projects/:id/photos/:photoId` | 紀錄組（未公布）／管理者 | |
+| POST | `/api/projects/:id/results/:unitId/photos` | 記錄組／管理者 | 原始圖片 body（image/jpeg、png、webp，≤ 1.5 MB）→ `{ id, unitUpdatedAt }`（還沒有這個單位時會建立空的單位；unitUpdatedAt 是它的版本，存成績時帶這個） |
+| GET | `/api/projects/:id/photos/:photoId` | 公布後所有人；之前記錄組／管理者 | 圖片 |
+| DELETE | `/api/projects/:id/photos/:photoId` | 記錄組（未公布）／管理者 | |
 
 `ResultUnit`：`{ id, status, ruleId, qualifyN, rows, photos: { id, size, createdAt }[], updatedAt, updatedBy, publishedAt, lanesPublishedAt }`
 
 ### 存檔版本檢查（N3，worker/results.ts 的 writeUnit）
 
-兩位紀錄組同時打開同一個單位（例 `6-60M-男-heat` 含全部預賽組）時，後存的人不能無聲蓋掉先存的人。
+兩位記錄組同時打開同一個單位（例 `6-60M-男-heat` 含全部預賽組）時，後存的人不能無聲蓋掉先存的人。
 
 - PUT 帶 `X-Base-Version`：這台裝置開始輸入時看到的單位 `updatedAt`；雲端還沒有這個單位時帶 `none`。
 - 雲端版本不同（或帶了數字但雲端沒有這個單位、帶 `none` 但雲端已經有）→ 409 `{ error: 'conflict', unit }`，`unit` 是雲端目前的內容（沒有 = null），**不寫入、不寫 log**。
@@ -83,7 +83,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 
 ### 決賽抽籤與公布道次（migration 0013、shared/finalDraw.ts）
 
-流程：星期五預賽跑完 → 紀錄組登錄成績 → 管理者公布預賽 → 組長（管理者）在決賽的成績登錄畫面按「決賽抽籤」→ 確認後按「公布決賽道次」→ 導師才看到組道。
+流程：星期五預賽跑完 → 記錄組登錄成績 → 管理者公布預賽 → 組長（管理者）在決賽的成績登錄畫面按「決賽抽籤」→ 確認後按「公布決賽道次」→ 導師才看到組道。
 
 - 決賽編輯畫面（UnitEditor，管理者、有預賽的徑賽決賽）有「決賽道次」區塊（`final-lanes-panel`）：
   - **決賽抽籤**／**重抽**（`final-draw`）：`drawFinalLanes` 把決賽名單洗亂後分組、分道，和抽籤分組的「電腦抽」共用 `heatLaneSlots`（每組道數 = 設定的 `drawLanes`；人數超過就分多組、平均分、前面的組多一人；只有一組時不寫組）。只改畫面（還沒儲存），可重抽，也可以在表格的「組-道」直接改。
@@ -95,9 +95,9 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
   - 「重抽」要確認；「公布決賽道次」／「取消公布道次」同上。道次已公布時開始抽籤會先取消公布。
   - 姓名一律遮名（`maskName`），班級完整；接力寫「代表隊」。「全螢幕」用 requestFullscreen（不支援就忽略）。prefers-reduced-motion 時不滾動，改成淡入。
 - 公開規則（`publicFinalLanes`）：決賽草稿的組道只有在「預賽已公布」**而且**「道次已公布（`lanes_published_at` 不是 NULL）」時才放進 `finalLanes`。之前導師只看到晉級名單（由已公布的預賽算出），道次待抽籤。決賽成績公布後整個單位公開，道次一起公開。
-- 道次已公布後再改道次並儲存，導師看到的會跟著更新（推送不標 draft）；道次還沒公布時的儲存只通知紀錄組、管理者。
+- 道次已公布後再改道次並儲存，導師看到的會跟著更新（推送不標 draft）；道次還沒公布時的儲存只通知記錄組、管理者。
 - 公布／取消公布道次：只改這個單位的 `lanes_published_at`（成績、`updatedAt` 不變，不會讓別人存檔衝突），舊內容存進 result_log。D1 寫入約 3 列（result_units 1 列 + result_log 1 列與索引）；已經是這個狀態就不寫入。預賽已公布時推送一般人也要更新。
-- 檢錄名單、成績記錄表等列印用完整的單位（管理者、紀錄組讀得到草稿），不受公開規則影響。
+- 檢錄名單、成績記錄表等列印用完整的單位（管理者、記錄組讀得到草稿），不受公開規則影響。
 - 清除全部成績的封存（result_clear_units）也有這個欄位；備份還原（scripts/lib/import-competition.mjs）會照備份把道次公布狀態改回來。
 
 ### 決賽依預賽名次排道（settings.finalLaneRule、shared/laneRule.ts）
@@ -116,11 +116,11 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 
 後台「成績公布・頒獎」最上面設定「老師查成績看到前幾名」（3／4／5／6／8／10／全部；沒設定 = 前 6 名；存 `resultsPublicPlaces: number | 'all'`）。
 
-- `GET /results` 對一般人（不是管理者、紀錄組）先用 `capPublicUnits` 處理已公布的單位，**伺服器端就拿掉**，不是只在畫面上藏：
+- `GET /results` 對一般人（不是管理者、記錄組）先用 `capPublicUnits` 處理已公布的單位，**伺服器端就拿掉**，不是只在畫面上藏：
   - 決賽：第 1～N 名完整；N 名以後但還在積分名次或頒獎名單名次內的只留名次（成績、狀態清空，存成手動名次，前端算出來的名次一樣），總錦標、本班得獎才算得對；其他人成績、狀態、名次都清空（組道、班級留著，年級賽程的「本班晉級決賽」要用）。
   - 預賽：晉級的人（含最後名額同分的）一定完整（決賽名單、本班晉級要用）；沒晉級的只留前 N 名。
-  - 回應多 `publicPlaces`（一般人 = N，全部或管理者、紀錄組 = null）；成績公告（`boardTable` 的 `publicPlaces`）只列到第 N 名，寫「每個項目只公布前 N 名」。
-- 不影響：管理者、紀錄組讀到的完整成績、頒獎名單、獎狀名單連結（`readAwardList` 讀完整的已公布成績）、積分。蓋章紙本照片是原始成績單，照樣公開。
+  - 回應多 `publicPlaces`（一般人 = N，全部或管理者、記錄組 = null）；成績公告（`boardTable` 的 `publicPlaces`）只列到第 N 名，寫「每個項目只公布前 N 名」。
+- 不影響：管理者、記錄組讀到的完整成績、頒獎名單、獎狀名單連結（`readAwardList` 讀完整的已公布成績）、積分。蓋章紙本照片是原始成績單，照樣公開。
 
 ## 計算（shared/results.ts，純函式）
 
@@ -134,9 +134,9 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 
 ## 畫面
 
-- 後台 `/admin`（`src/web/features/admin/`）：管理者看全部區塊（班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定）；紀錄組密碼只看「成績登錄」。舊網址 `/record?unit=…` 會轉到 `/admin/record?unit=…`。
-- 後台「成績登錄」（`/admin/record`）：紀錄組輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
-- 後台「成績公布・頒獎」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；紀錄組密碼在後台「設定」。
+- 後台 `/admin`（`src/web/features/admin/`）：管理者看全部區塊（班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定）；記錄組密碼只看「成績登錄」。舊網址 `/record?unit=…` 會轉到 `/admin/record?unit=…`。
+- 後台「成績登錄」（`/admin/record`）：記錄組輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
+- 後台「成績公布・頒獎」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；記錄組密碼在後台「設定」。
 - 之後（③b、④）：成績記錄表列印、頒獎名單、成績公告、總錦標。
 
 ### 列印前檢查（shared/printChecks.ts、web/features/results/PrintGuide.tsx）
@@ -148,7 +148,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 預演結束、正式運動會前，管理者在後台「設定」最下面的「清除全部成績」把成績清空（練習場裡也可以用，只影響練習場）。
 
 - 只清 `result_units`、`result_photos`；選手名單、抽籤、賽程、設定、地圖都不動；`result_log`（修改紀錄）保留。
-- 要在頁面上輸入「清除全部成績」才能按最後的紅色按鈕；API 也要帶同樣的確認文字。紀錄組密碼不能用。
+- 要在頁面上輸入「清除全部成績」才能按最後的紅色按鈕；API 也要帶同樣的確認文字。記錄組密碼不能用。
 - 清除前整份搬到封存表（同一個 `db.batch` 交易，封存和刪除不會只做一半）：
 
 ```sql

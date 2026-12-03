@@ -312,7 +312,7 @@ export const finalHasHeat = (def: UnitDef, defs: UnitDef[]) => def.round === 'fi
 export interface BaseRows {
   rows: ResultRow[];
   qualifyN: number;
-  /** 給紀錄組的提醒（決賽名單還不能產生等） */
+  /** 給記錄組的提醒（決賽名單還不能產生等） */
   note: string | null;
 }
 

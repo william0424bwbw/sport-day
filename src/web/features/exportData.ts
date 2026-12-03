@@ -11,7 +11,7 @@ import { slotTypeLabel, venueNames } from '../components/common/labels';
 /** 大會人員欄位（細流表上方三格） */
 export const GENERAL_STAFF_FIELDS: { key: keyof GeneralStaff; label: string; placeholder: string }[] = [
   { key: 'hosts', label: '主持人／司儀播報', placeholder: '輸入主持人名單' },
-  { key: 'recorders', label: '大會紀錄與成績公告', placeholder: '輸入紀錄組名單' },
+  { key: 'recorders', label: '大會紀錄與成績公告', placeholder: '輸入記錄組名單' },
   { key: 'stageControl', label: '場控／攝影志工', placeholder: '輸入場控與志工' },
 ];
 

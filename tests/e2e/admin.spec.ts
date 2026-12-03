@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
 
-// 後台（/admin）：前台「後台」入口、八個區塊、紀錄組只看賽前準備和成績登錄、舊網址 /record 轉址、沒登入時的登入卡。姓名都是假的。
+// 後台（/admin）：前台「後台」入口、八個區塊、記錄組只看賽前準備和成績登錄、舊網址 /record 轉址、沒登入時的登入卡。姓名都是假的。
 
 const UNIT = '6-60M-男-heat';
 const RECORD_PASSWORD = 'track-2026';
@@ -70,13 +70,13 @@ test('舊網址 /record?unit= 轉到後台「成績登錄」並打開那個項�
   await expect(page).not.toHaveURL(/unit=/);
 });
 
-test('紀錄組只看得到賽前準備和成績登錄，其他區塊要管理者密碼', async ({ page }) => {
+test('記錄組只看得到賽前準備和成績登錄，其他區塊要管理者密碼', async ({ page }) => {
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   await page.addInitScript((pw) => localStorage.setItem('sport-day:v1:recordPassword:school-sports-115', pw), RECORD_PASSWORD);
   await page.goto('/admin');
   await expect(page).toHaveURL(/\/admin\/record$/, { timeout: 15_000 });
   const app = page.getByTestId('admin-app');
-  await expect(app.getByTestId('admin-identity')).toHaveText('紀錄組');
+  await expect(app.getByTestId('admin-identity')).toHaveText('記錄組');
   await expect(app.getByTestId('admin-section-title')).toHaveText('成績登錄');
   await expect(app.getByTestId('record-list')).toBeVisible();
   // 選單只有賽前準備、成績登錄；其他區塊的名稱都不會出現
@@ -87,7 +87,7 @@ test('紀錄組只看得到賽前準備和成績登錄，其他區塊要管理�
 
   // 直接打開管理者的區塊：提示要管理者密碼
   await page.goto('/admin/draw');
-  await expect(app.getByTestId('need-admin')).toContainText('這一頁沒有分給紀錄組');
+  await expect(app.getByTestId('need-admin')).toContainText('這一頁沒有分給記錄組');
   await expect(app.getByTestId('draw-editor')).toHaveCount(0);
   await app.getByRole('link', { name: '到成績登錄' }).click();
   await expect(app.getByTestId('record-list')).toBeVisible();
@@ -132,21 +132,21 @@ test('沒指定區塊打開 /admin：管理者登入後到「班級」', async (
   await expect(page.getByTestId('class-settings')).toBeVisible();
 });
 
-test('沒指定區塊打開 /admin：紀錄組登入後留在「成績登錄」', async ({ page }) => {
+test('沒指定區塊打開 /admin：記錄組登入後留在「成績登錄」', async ({ page }) => {
   expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
   await page.goto('/admin');
   await page.locator('[data-testid="login-identity"][data-id="record"]').click();
   const form = page.getByTestId('admin-login-card').getByTestId('group-login');
-  await form.getByLabel('紀錄組的密碼').fill(RECORD_PASSWORD);
+  await form.getByLabel('記錄組的密碼').fill(RECORD_PASSWORD);
   await form.getByRole('button', { name: '登入' }).click();
   await expect(page.getByTestId('record-list')).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/\/admin\/record$/);
 });
 
-test('後台「系統」的紀錄組卡片不重複放連結，指到「賽前準備」的各組連結', async ({ page }) => {
+test('後台「系統」的記錄組卡片不重複放連結，指到「賽前準備」的各組連結', async ({ page }) => {
   const app = await openAdmin(page, 'settings');
   await expect(app.getByTestId('scoring-rule').first()).toBeVisible();
   const card = app.getByTestId('record-password-card');
   await expect(card.getByTestId('record-url')).toHaveCount(0);
-  await expect(card.getByRole('link', { name: /給紀錄組的連結/ })).toHaveAttribute('href', '/admin/prep');
+  await expect(card.getByRole('link', { name: /給記錄組的連結/ })).toHaveAttribute('href', '/admin/prep');
 });

@@ -2,7 +2,7 @@
 // 最上面：整體進度、各組進度（一眼看出哪一組落後）、只看某一組的篩選。
 // 自動檢查：系統依資料自動判斷（checklist.ts），分成六個階段（prep.ts），每一項標上負責的組別（管理者可以改：PrepCheckGroupEditor.tsx）。
 // 各組待辦：一組一塊（PrepGroups.tsx），各組只能勾自己這一組的；管理者看全部、改全部，也在這裡管理組別（PrepGroupEditor.tsx）。
-// 管理者、紀錄組、各組（組別密碼）看得到；導師、工作人員、裁判看不到。
+// 管理者、記錄組、各組（組別密碼）看得到；導師、工作人員、裁判看不到。
 import { AlertTriangle, Check, CheckCircle2, ChevronDown, ChevronRight, ClipboardCheck, Loader2, Lock, MinusCircle, RefreshCw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
@@ -66,7 +66,7 @@ export function PrepPage() {
   const summaries = groupSummaries(items, todos, groups, overrides);
   const remaining = remainingCount(items, todos);
   const loading = items.some((i) => i.state === 'loading');
-  const myName = viewer === 'admin' ? '管理者' : viewer === 'group' ? nameOfKey(prepGroupId, groups) : '紀錄組';
+  const myName = viewer === 'admin' ? '管理者' : viewer === 'group' ? nameOfKey(prepGroupId, groups) : '記錄組';
 
   return (
     <div className="max-w-4xl space-y-4" data-testid="prep-page" data-viewer={viewer}>
