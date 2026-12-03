@@ -31,12 +31,18 @@ export const KEYS = {
   /** 後台「表格列印・匯出」：沒勾選要印的項目（JSON 字串陣列；依表格種類，例 recordSheet、checkIn） */
   printExcluded: (kind: string) => `${STORAGE_PREFIX}printExcluded:${kind}`,
   cache: (projectId: string) => `${STORAGE_PREFIX}cache:${projectId}`,
-  /** 紀錄組密碼（成績登錄頁，依專案） */
+  /** 記錄組密碼（成績登錄頁，依專案） */
   recordPassword: (projectId: string) => `${STORAGE_PREFIX}recordPassword:${projectId}`,
   /** 賽前準備的組別登入（JSON { groupId, password }，依專案） */
   prepLogin: (projectId: string) => `${STORAGE_PREFIX}prepLogin:${projectId}`,
   /** 賽前準備頁上次選的組別篩選（'all'、'admin' 或組別 id，依專案） */
   prepFilter: (projectId: string) => `${STORAGE_PREFIX}prepFilter:${projectId}`,
+  /** 司令台道次介紹：這筆賽程介紹完的組（JSON 字串陣列；依專案、賽程） */
+  introDone: (projectId: string, eventId: string) => `${STORAGE_PREFIX}introDone:${projectId}:${eventId}`,
+  /** 待辦小圓點拖到哪裡（往上移幾 px；這台裝置） */
+  todoBubbleLift: `${STORAGE_PREFIX}todoBubbleLift`,
+  /** 待辦小圓點：這台裝置問過要不要開通知了（依專案） */
+  todoNotifyAsked: (projectId: string) => `${STORAGE_PREFIX}todoNotifyAsked:${projectId}`,
 } as const;
 
 function storage(): Storage | null {

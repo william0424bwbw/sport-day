@@ -53,7 +53,7 @@ import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
-import { BigRelayCallCard } from './BigRelayCallCard';
+import { NowRunningCard } from './NowRunningCard';
 import { ScriptBox } from './ScriptBox';
 import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from '../results/sheetData';
 
@@ -190,7 +190,7 @@ export function CeremonyPage() {
   if (batches.length === 0) {
     return (
       <div className="space-y-4" data-testid="ceremony-page">
-        <BigRelayCallCard />
+        <NowRunningCard />
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           還沒有決賽項目：先到「選手名單」匯入名單；賽程裡標題有「頒獎」的賽程會變成頒獎梯次。
         </p>
@@ -204,7 +204,7 @@ export function CeremonyPage() {
         唱名、叫人、檢錄清點打開這一頁，看到的是同一份順序和進度，按了馬上同步。
       </p>
 
-      <BigRelayCallCard />
+      <NowRunningCard />
 
       {day && <ScriptBox dayKey={shown[0]?.event?.dateId || 'other'} dayLabel={day} editable={canOrder} />}
 
