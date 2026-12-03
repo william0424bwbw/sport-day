@@ -192,10 +192,10 @@ describe('成績記錄表', () => {
     expect(blockedNotice([s2])).toBeNull();
   });
 
-  it('田賽：標題含大會名稱＋女童年級組，規則行（預設或自訂、{N}）＋場地，○成 ×敗 三欄', () => {
+  it('田賽：標題含大會名稱＋女童年級組，規則行（預設或自訂、{N}）＋場地；跳遠三次距離，其他 ○成 ×敗 三欄', () => {
     const s = recordSheet(def('6-跳遠-女-final'), input());
     expect(s.kind).toBe('field');
-    expect(s.title).toBe('跳遠競賽記錄表＿女童六年級組');
+    expect(s.title).toBe('跳遠項目競賽記錄表＿女童六年級組');
     expect(s.rules).toBe('熱身試跳1次，正式比賽跳3次，取6名。　B 沙坑');
     expect(s.event?.venue).toBe('B 沙坑');
     expect(s.blocks).toEqual([]);
@@ -203,20 +203,28 @@ describe('成績記錄表', () => {
       ['1', '張美玲'],
       ['4', '黃雅婷'],
     ]);
-    expect(recordColumns(s)).toEqual(['編號', '班級', '參賽者姓名', '○成 ×敗', '○成 ×敗', '○成 ×敗', '成績', '名次', '備註']);
+    // 跳遠照學校紙本：三次都寫距離＋最佳成績
+    expect(recordColumns(s)).toEqual(['參賽項目', '班級', '姓名', '編號', '第1次成績', '第2次成績', '第3次成績', '最佳成績', '名次', '備註']);
+    // 其他田賽（立定跳遠、擲遠）仍是 ○成 ×敗
+    expect(recordColumns({ kind: 'field', item: '壘球擲遠' })).toEqual(['編號', '班級', '參賽者姓名', '○成 ×敗', '○成 ×敗', '○成 ×敗', '成績', '名次', '備註']);
 
     const named = recordSheet(def('6-跳遠-女-final'), { ...input(), meetName: '107週年校慶運動會', fieldRuleTexts: { 跳遠: '試跳3次，取{N}名，不得助跑。' } });
-    expect(named.title).toBe('107週年校慶運動會跳遠競賽記錄表＿女童六年級組');
+    expect(named.title).toBe('107週年校慶運動會跳遠項目競賽記錄表＿女童六年級組');
     expect(named.rules).toBe('試跳3次，取6名，不得助跑。　B 沙坑');
     // 取幾名看單位的計分規則
     const four = { ...unit('6-跳遠-女-final', []), ruleId: 'individual4' };
     expect(recordSheet(def('6-跳遠-女-final'), input({ [four.id]: four })).rules).toContain('取4名。');
 
-    // 跳高：只寫最高高度，同樣有標題、規則（沒有賽程 = 沒有場地）
+    // 跳高：一個高度一欄（表頭空白，裁判現場寫高度），同樣有標題、規則（沒有賽程 = 沒有場地）
     const high = recordSheet(def('6-跳高-男-final'), input());
-    expect(high.title).toBe('跳高競賽記錄表＿男童六年級組');
+    expect(high.title).toBe('跳高項目競賽記錄表＿男童六年級組');
     expect(high.rules).toBe('取6名。');
-    expect(recordColumns(high)).toEqual(['編號', '班級', '參賽者姓名', '成績（最高高度）', '名次', '備註']);
+    expect(high.kind).toBe('high');
+    expect(recordColumns(high)).toEqual([
+      '參賽項目', '班級', '姓名', '編號',
+      ...Array<string>(14).fill(''),
+      '最佳成績', '名次',
+    ]);
   });
 
   it('田賽「填入成績」只填成績和名次', () => {
@@ -292,8 +300,8 @@ describe('成績記錄表', () => {
       '60公尺預賽記錄表: 六年級男生組60公尺 預賽 第1組 / 六年級男生組60公尺 預賽 第3組',
     ];
     const rest = [
-      '跳高競賽記錄表＿男童六年級組',
-      '跳遠競賽記錄表＿女童六年級組',
+      '跳高項目競賽記錄表＿男童六年級組',
+      '跳遠項目競賽記錄表＿女童六年級組',
       '4×100公尺接力競賽記錄表: 六年級女生組4×100公尺接力 第1組 / 六年級女生組4×100公尺接力',
       '大隊接力競賽記錄表: 六年級大隊接力',
     ];

@@ -26,7 +26,7 @@ const cell = 'border border-black px-1.5';
 const head = 'border border-black bg-slate-100 px-1 py-1 text-center font-bold whitespace-nowrap';
 
 // ---- 成績記錄表 ----
-// 照學校的紙本：徑賽 A4 橫式（同一性別一張、最多四組，欄 = 道次），田賽 A4 直式（○成 ×敗 三欄＋灰底成績欄）。資料見 shared/sheets.ts 的 recordSheet、recordPages。
+// 照學校的紙本：徑賽 A4 橫式（同一性別一張、最多四組，欄 = 道次），田賽 A4 直式（○成 ×敗 三欄＋灰底成績欄；跳遠寫三次距離）、跳高 A4 橫式（一個高度一欄）。資料見 shared/sheets.ts 的 recordSheet、recordPages。
 
 /** 這一份給誰（右上角大框，例「檢錄」「起點」）；沒有 = 不印 */
 function CopyLabel({ copy }: { copy: string | null }) {
@@ -241,30 +241,25 @@ function fieldRowMm(sheet: RecordSheet): number {
 
 /** 欄寬（依欄名；備註吃剩下的寬度） */
 const FIELD_WIDTH: Record<string, string> = {
+  參賽項目: '14mm',
   編號: '11mm',
   班級: '13mm',
+  姓名: '24mm',
   參賽者姓名: '30mm',
   [TRIAL_HEAD]: '21mm',
+  第1次成績: '20mm',
+  第2次成績: '20mm',
+  第3次成績: '20mm',
   成績: '27mm',
+  最佳成績: '20mm',
   名次: '13mm',
-  '成績（最高高度）': '48mm',
 };
 
-/** 田賽、跳高記錄表（一個項目一張 A4 直式） */
-export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSheet; title?: string; copy?: string | null }) {
-  const cols = recordColumns(sheet);
-  const h = fieldRowMm(sheet);
+/** 田賽、跳高共用的抬頭：標題、規則、日期時間人數、提醒 */
+function FieldHeader({ sheet, title, copy }: { sheet: RecordSheet; title?: string; copy: string | null }) {
   const ev = sheet.event;
-  const rows = sheet.groups.flatMap((g) => g.rows);
   return (
-    <div
-      className="relative mx-auto flex w-full max-w-[186mm] flex-col text-black"
-      data-testid="record-sheet"
-      data-kind={sheet.kind}
-      data-unit-id={sheet.unitId}
-      data-copy={copy ?? undefined}
-    >
-      <CopyLabel copy={copy} />
+    <>
       <header className="mb-2 text-center">
         <h2 className="text-[19px] leading-tight font-black tracking-wide" data-testid="record-sheet-title">
           {title ?? sheet.title}
@@ -290,36 +285,15 @@ export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSh
           <span>共 {sheet.count || '＿＿'} 人</span>
         </p>
       </header>
-      {sheet.note && (
-        <p className="mb-2 border border-dashed border-black px-2 py-1 text-[12px]">※ {sheet.note}</p>
-      )}
-      <table className="w-full table-fixed border-collapse text-[13px]">
-        <colgroup>
-          {cols.map((c, i) => (
-            <col key={i} style={{ width: FIELD_WIDTH[c] }} />
-          ))}
-        </colgroup>
-        <thead>
-          <tr className="h-[9mm]">
-            {cols.map((c, i) => (
-              <th key={i} className={cn(head, c === '成績' && 'bg-neutral-300')}>
-                {c}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.key} style={{ height: `${h}mm` }} data-testid="record-sheet-row">
-              {cols.map((c, i) => (
-                <td key={i} className={cn(cell, fieldCellClass(c))}>
-                  {fieldCell(c, r)}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      {sheet.note && <p className="mb-2 border border-dashed border-black px-2 py-1 text-[12px]">※ {sheet.note}</p>}
+    </>
+  );
+}
+
+/** 田賽、跳高共用的頁尾：大會紀錄、裁判簽名、大會章 */
+function FieldFooter({ sheet }: { sheet: RecordSheet }) {
+  return (
+    <>
       {sheet.meetRecord && (
         <p className="mt-1 text-[14px] font-bold" data-testid="record-meet-record">
           {sheet.meetRecord}
@@ -332,28 +306,149 @@ export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSh
         <p className="pb-1">裁判簽名：＿＿＿＿＿＿＿＿＿＿</p>
         <StampBox size="28mm" />
       </footer>
+    </>
+  );
+}
+
+/** 田賽記錄表（一個項目一張 A4 直式；跳高見 HighJumpRecordPage） */
+export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSheet; title?: string; copy?: string | null }) {
+  if (sheet.kind === 'high') return <HighJumpRecordPage sheet={sheet} title={title} copy={copy} />;
+  const cols = recordColumns(sheet);
+  const h = fieldRowMm(sheet);
+  const rows = sheet.groups.flatMap((g) => g.rows);
+  return (
+    <div
+      className="relative mx-auto flex w-full max-w-[186mm] flex-col text-black"
+      data-testid="record-sheet"
+      data-kind={sheet.kind}
+      data-unit-id={sheet.unitId}
+      data-copy={copy ?? undefined}
+    >
+      <CopyLabel copy={copy} />
+      <FieldHeader sheet={sheet} title={title} copy={copy} />
+      <table className="w-full table-fixed border-collapse text-[13px]">
+        <colgroup>
+          {cols.map((c, i) => (
+            <col key={i} style={{ width: FIELD_WIDTH[c] }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="h-[9mm]">
+            {cols.map((c, i) => (
+              <th key={i} className={cn(head, GRAY_COLS.has(c) && 'bg-neutral-300', c.startsWith('第') && 'text-[12px]')}>
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} style={{ height: `${h}mm` }} data-testid="record-sheet-row">
+              {cols.map((c, i) => (
+                <td key={i} className={cn(cell, fieldCellClass(c))}>
+                  {fieldCell(c, r, sheet)}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <FieldFooter sheet={sheet} />
     </div>
   );
 }
 
+/** 跳高每頁可用高度（mm）：A4 橫式 190 − 標題、規則 − 表頭 − 簽名欄 */
+const HIGH_BODY_MM = 190 - 22 - 12 - 36;
+
+/** 跳高記錄表（照學校紙本，A4 橫式）：參賽項目｜班級｜姓名｜編號｜一個高度一欄（每格三小格寫 ○ ×）｜最佳成績｜名次 */
+export function HighJumpRecordPage({ sheet, title, copy = null }: { sheet: RecordSheet; title?: string; copy?: string | null }) {
+  const cols = recordColumns(sheet);
+  const rows = sheet.groups.flatMap((g) => g.rows);
+  const space = HIGH_BODY_MM - (sheet.note ? 8 : 0);
+  const h = Math.max(9, Math.min(13.5, Math.floor((space / (rows.length || 1)) * 10) / 10));
+  const isHeight = (c: string) => c === '';
+  return (
+    <div
+      className="print-landscape relative flex flex-col text-black"
+      data-testid="record-sheet"
+      data-kind="high"
+      data-unit-id={sheet.unitId}
+      data-copy={copy ?? undefined}
+    >
+      <CopyLabel copy={copy} />
+      <FieldHeader sheet={sheet} title={title} copy={copy} />
+      <table className="w-full table-fixed border-collapse text-[13px]">
+        <colgroup>
+          {cols.map((c, i) => (
+            <col key={i} style={{ width: isHeight(c) ? undefined : FIELD_WIDTH[c] }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr className="h-[10mm]">
+            {cols.map((c, i) => (
+              <th
+                key={i}
+                className={cn(head, GRAY_COLS.has(c) && 'bg-neutral-300', isHeight(c) && 'px-0 text-[12px]')}
+                data-testid={isHeight(c) ? 'high-height-head' : undefined}
+              >
+                {c}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.key} style={{ height: `${h}mm` }} data-testid="record-sheet-row">
+              {cols.map((c, i) =>
+                isHeight(c) ? (
+                  <td key={i} className="border border-black p-0">
+                    {/* 三小格：一個高度最多跳三次 */}
+                    <div className="grid h-full grid-rows-3 divide-y divide-black/60" style={{ height: `${h}mm` }}>
+                      <span />
+                      <span />
+                      <span />
+                    </div>
+                  </td>
+                ) : (
+                  <td key={i} className={cn(cell, fieldCellClass(c))}>
+                    {fieldCell(c, r, sheet)}
+                  </td>
+                ),
+              )}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <FieldFooter sheet={sheet} />
+    </div>
+  );
+}
+
+/** 灰底的欄（照學校紙本：編號、最佳成績；○成 ×敗 樣式的「成績」） */
+const GRAY_COLS = new Set(['成績', '最佳成績']);
+
 function fieldCellClass(col: string) {
   if (col === '編號' || col === '名次') return 'text-center font-mono text-[15px] font-bold tabular-nums';
   if (col === '班級') return 'text-center font-mono tabular-nums';
-  if (col === '成績') return 'bg-neutral-200 text-center font-mono font-bold tabular-nums';
-  if (col === '成績（最高高度）') return 'text-center font-mono font-bold tabular-nums';
+  if (col === '參賽項目') return 'text-center';
+  if (GRAY_COLS.has(col)) return 'bg-neutral-200 text-center font-mono font-bold tabular-nums';
   return '';
 }
 
-function fieldCell(col: string, r: RecordSheetRow): ReactNode {
+function fieldCell(col: string, r: RecordSheetRow, sheet: RecordSheet): ReactNode {
   switch (col) {
+    case '參賽項目':
+      return sheet.item;
     case '編號':
       return r.no;
     case '班級':
       return r.classCode;
+    case '姓名':
     case '參賽者姓名':
       return <span className="font-semibold">{r.name ?? ''}</span>;
     case '成績':
-    case '成績（最高高度）':
+    case '最佳成績':
       return r.mark;
     case '名次':
       return r.place;

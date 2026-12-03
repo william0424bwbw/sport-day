@@ -1,4 +1,4 @@
-// 成績記錄表 → 預覽／列印的頁：徑賽橫式（同一性別一張、最多四組）、田賽直式（一個項目一張）。分頁見 shared/sheets.ts 的 recordPages。
+// 成績記錄表 → 預覽／列印的頁：徑賽橫式（同一性別一張、最多四組）、田賽直式、跳高橫式（一個項目一張）。分頁見 shared/sheets.ts 的 recordPages。
 import type { ReactNode } from 'react';
 import { recordPages, type RecordSheet } from '@shared/sheets';
 import { FieldRecordPage, TrackRecordPage } from './SheetViews';
@@ -20,6 +20,6 @@ export function recordPageNodes(
         <FieldRecordPage key={p.key + k} sheet={p.sheet} title={t(p.sheet.title)} copy={copy} />
       ),
     ),
-    landscape: list.map((p) => p.kind === 'track'),
+    landscape: list.map((p) => p.kind === 'track' || p.sheet.kind === 'high'),
   };
 }

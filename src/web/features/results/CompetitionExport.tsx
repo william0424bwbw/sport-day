@@ -147,7 +147,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         const wide = landscape.filter(Boolean).length;
         return {
           table: recordTable(sheets),
-          count: `${pages.length} 張 A4（徑賽橫式 ${wide} 張、田賽直式 ${pages.length - wide} 張）`,
+          count: `${pages.length} 張 A4（徑賽、跳高橫式 ${wide} 張、田賽直式 ${pages.length - wide} 張）`,
           preview: pages,
           sheet: <PrintPages pages={pages} />,
           empty: sheets.length === 0,

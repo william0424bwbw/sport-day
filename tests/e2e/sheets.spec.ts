@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
 
-// 競賽表格：成績記錄表（60M 橫式一道一欄、決賽帶預賽成績；跳遠直式 ○成 ×敗；大會名稱、田賽規則設定）、頒獎名單（已公布的名次＋還沒公布的提醒）、
+// 競賽表格：成績記錄表（60M 橫式一道一欄、決賽帶預賽成績；跳遠直式 三次距離＋最佳成績；大會名稱、田賽規則設定）、頒獎名單（已公布的名次＋還沒公布的提醒）、
 // 自訂匯出「各班參賽名單」CSV。姓名都是假的。
 
 const admin = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
@@ -60,7 +60,7 @@ test.afterEach(async ({ page }) => {
   await clearUnits(page);
 });
 
-test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽成績，跳遠直式（○成 ×敗）', async ({ page }) => {
+test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽成績，跳遠直式（三次距離）', async ({ page }) => {
   test.setTimeout(90_000);
   // 預賽成績（602 8.10、601 8.40、603 8.90，前 6 名晉級 = 全部）
   const heat = encodeURIComponent('6-60M-男-heat');
@@ -121,19 +121,20 @@ test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽�
   await expect(fin.locator('[data-row="預賽成績"] td')).toHaveText(['8.10', '8.40', '8.90', '', '']);
   await expect(fin.locator('[data-row="決賽成績"] td').first()).toHaveText('');
 
-  // 跳遠：直式，依編號（一班 2 名額：601 第 1 位 = 1 號、602 第 2 位 = 4 號），三欄「○成 ×敗」、灰底成績欄
+  // 跳遠：直式，依編號（一班 2 名額：601 第 1 位 = 1 號、602 第 2 位 = 4 號），照學校紙本：參賽項目｜班級｜姓名｜編號｜第1～3次成績｜最佳成績（灰底）
   await page.goto(`/admin/record?unit=${encodeURIComponent('6-跳遠-女-final')}`);
   await expect(editor.getByTestId('unit-title')).toHaveText('六女 跳遠', { timeout: 15_000 });
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const jump = editor.getByTestId('record-sheet');
   await expect(editor.getByTestId('a4-page')).toHaveAttribute('data-orientation', 'portrait');
-  await expect(jump.getByTestId('record-sheet-title')).toHaveText('跳遠競賽記錄表＿女童六年級組');
+  await expect(jump.getByTestId('record-sheet-title')).toHaveText('跳遠項目競賽記錄表＿女童六年級組');
   await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳1次，正式比賽跳3次，取6名。　B 跳高/壘球');
   await expect(jump.getByRole('columnheader', { name: '編號' })).toBeVisible();
-  await expect(jump.getByRole('columnheader', { name: '參賽者姓名' })).toBeVisible();
-  await expect(jump.getByRole('columnheader', { name: '○成 ×敗' })).toHaveCount(3);
-  await expect(jump.getByTestId('record-sheet-row').nth(0)).toContainText('1601林跳一');
-  await expect(jump.getByTestId('record-sheet-row').nth(1)).toContainText('4602張跳二');
+  await expect(jump.getByRole('columnheader', { name: '姓名', exact: true })).toBeVisible();
+  await expect(jump.getByRole('columnheader', { name: /^第\d次成績$/ })).toHaveCount(3);
+  await expect(jump.getByRole('columnheader', { name: '最佳成績' })).toBeVisible();
+  await expect(jump.getByTestId('record-sheet-row').nth(0)).toContainText('跳遠601林跳一1');
+  await expect(jump.getByTestId('record-sheet-row').nth(1)).toContainText('跳遠602張跳二4');
   await expect(jump.getByTestId('sign-footer')).toContainText('裁判簽名');
 });
 
@@ -162,7 +163,7 @@ test('後台「設定」：活動名稱（網站標題、後台、表格抬頭�
   await expect(editor.getByTestId('unit-title')).toHaveText('六女 跳遠', { timeout: 15_000 });
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const jump = editor.getByTestId('record-sheet');
-  await expect(jump.getByTestId('record-sheet-title')).toHaveText('107週年校慶運動會跳遠競賽記錄表＿女童六年級組');
+  await expect(jump.getByTestId('record-sheet-title')).toHaveText('107週年校慶運動會跳遠項目競賽記錄表＿女童六年級組');
   await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳2次，正式比賽跳3次，取6名。　B 跳高/壘球');
 
   // 前台：網站標題 = 活動名稱；電腦版頁首顯示（≥1280px）
@@ -253,13 +254,13 @@ test('表格列印・匯出：勾選要印的成績記錄表、檢錄名單；�
   await expect(panel).toHaveCount(0);
   await expect(picker.getByTestId('pick-chip')).toHaveText(['六女 跳遠']);
   await expect(preview.getByTestId('record-sheet')).toHaveCount(1);
-  await expect(preview.getByTestId('record-sheet-title')).toHaveText('跳遠競賽記錄表＿女童六年級組');
+  await expect(preview.getByTestId('record-sheet-title')).toHaveText('跳遠項目競賽記錄表＿女童六年級組');
   const second = preview.getByTestId('record-sheet-row').nth(1).locator('td');
-  await expect(second.nth(6)).toHaveText('');
+  await expect(second.nth(7)).toHaveText('');
   // 填入已登錄的成績：成績、名次
   await app.getByRole('radio', { name: '填入已登錄的成績' }).click();
-  await expect(second.nth(6)).toHaveText('3.45');
-  await expect(second.nth(7)).toHaveText('1');
+  await expect(second.nth(7)).toHaveText('3.45');
+  await expect(second.nth(8)).toHaveText('1');
 
   // 選擇記在這台裝置：重新整理後仍只有跳遠
   await page.reload();

@@ -221,7 +221,8 @@ export function eventOfUnit(def: UnitDef, input: Pick<SheetInput, 'defs' | 'even
 //     列 = 姓名（班級＋姓名）、[決賽：預賽成績]、成績／決賽成績、名次、備註；一張放兩個區塊（同年級同項目的女生組、男生組放一起）。
 //   田賽（立定跳遠、網球擲遠、壘球擲遠、跳遠）：A4 直式。標題下一行是規則（熱身試擲1次，正式比賽擲3次，取6名。）＋場地；
 //     欄 = 編號｜班級｜參賽者姓名｜○成 ×敗 ×3（裁判只畫成功／失敗）｜成績（灰底，前幾名才量）｜名次｜備註。
-//   跳高：標題、規則、簽名同田賽，欄位只寫最高高度。
+//     跳遠照五、六年級紙本：參賽項目｜班級｜姓名｜編號｜第1～3次成績｜最佳成績（灰底）｜名次｜備註。
+//   跳高：標題、規則、簽名同田賽；A4 橫式，一個高度一欄（表頭空白現場寫高度，每格三小格寫 ○ ×）＋最佳成績＋名次。
 
 /** track：徑賽；field：田賽（三次試跳／試擲）；high：跳高（只寫最高高度） */
 export type RecordSheetKind = 'track' | 'field' | 'high';
@@ -470,7 +471,7 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
     title:
       kind === 'track'
         ? `${meetName}${itemFullName(def.item)}${stage}記錄表`
-        : `${meetName}${def.item}競賽記錄表＿${genderGroup}${gradeLabel(def.grade)}組`,
+        : `${meetName}${def.item}項目競賽記錄表＿${genderGroup}${gradeLabel(def.grade)}組`,
     label: def.label,
     grade: def.grade,
     item: def.item,
@@ -504,9 +505,22 @@ export function recordSheets(input: SheetInput, grade: number | null, filled = f
 /** 田賽試跳／試擲欄的表頭（裁判只畫成功○、失敗×，不寫距離） */
 export const TRIAL_HEAD = '○成 ×敗';
 
-/** 田賽、跳高記錄表的欄位；徑賽區塊的列見 trackRowLabels */
-export function recordColumns(sheet: Pick<RecordSheet, 'kind'>): string[] {
-  if (sheet.kind === 'high') return ['編號', '班級', '參賽者姓名', '成績（最高高度）', '名次', '備註'];
+/** 跳遠記錄表的三次試跳欄（照學校紙本：每次寫距離，犯規畫 ×） */
+export const JUMP_TRIAL_HEADS = ['第1次成績', '第2次成績', '第3次成績'];
+
+/** 跳高記錄表的高度欄數：表頭空白，高度由裁判現場寫（使用者 12/3：各校、各年級高度不同，不預先印）；每格分三小格寫 ○ × */
+export const HIGH_JUMP_COLS = 14;
+
+/**
+ * 田賽、跳高記錄表的欄位；徑賽區塊的列見 trackRowLabels。
+ *   跳遠、跳高照學校紙本（參賽項目｜班級｜姓名｜編號｜…｜最佳成績｜名次）：跳遠三次試跳寫距離，跳高一個高度一欄（表頭空白，現場寫高度）；
+ *   其他田賽（立定跳遠、擲遠）：○成 ×敗 三欄。
+ */
+export function recordColumns(sheet: Pick<RecordSheet, 'kind' | 'item'>): string[] {
+  const lead = ['參賽項目', '班級', '姓名', '編號'];
+  if (sheet.kind === 'high')
+    return [...lead, ...Array<string>(HIGH_JUMP_COLS).fill(''), '最佳成績', '名次'];
+  if (sheet.item === '跳遠') return [...lead, ...JUMP_TRIAL_HEADS, '最佳成績', '名次', '備註'];
   return ['編號', '班級', '參賽者姓名', TRIAL_HEAD, TRIAL_HEAD, TRIAL_HEAD, '成績', '名次', '備註'];
 }
 

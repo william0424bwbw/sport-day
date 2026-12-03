@@ -118,7 +118,7 @@ export function RecordSheetPrint({ defs, title, onClose }: { defs: UnitDef[]; ti
   return (
     <PrintPanel
       title={title}
-      hint={`共 ${pages.length} 張 A4（徑賽橫式 ${wide} 張，一張兩組；田賽直式 ${pages.length - wide} 張，一個項目一張）。現場手寫成績、名次，簽名並蓋大會章。`}
+      hint={`共 ${pages.length} 張 A4（徑賽、跳高橫式 ${wide} 張；田賽直式 ${pages.length - wide} 張，一個項目一張）。現場手寫成績、名次，簽名並蓋大會章。`}
       onClose={onClose}
       testId="record-sheet-print"
       options={
