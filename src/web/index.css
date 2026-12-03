@@ -116,3 +116,16 @@ body {
   .sd-draw-pop { animation: sd-draw-fade 0.4s ease-out; }
   .sd-draw-glow { animation: none; }
 }
+
+/* 待辦小圓點的毛筆字「衡山毛筆」（青柳衡山，作者放棄著作權；只取組別名稱常用字，見 public/fonts/README.md）。
+   只有小圓點用到，瀏覽器用到才下載 */
+@font-face {
+  font-family: 'Kouzan Kai';
+  src: url('/fonts/kouzan-kai.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Kouzan Gyosho';
+  src: url('/fonts/kouzan-gyosho.woff2') format('woff2');
+  font-display: swap;
+}

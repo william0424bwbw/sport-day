@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router';
+import { TodoBubble } from './components/common/TodoBubble';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
 import { MapViewerHost } from './components/venue/VenueMaps';
 import { AdminApp } from './features/admin/AdminApp';
@@ -20,7 +21,7 @@ const under = (pathname: string, base: string) => pathname === base || pathname.
 
 /**
  * 依螢幕寬度切換排版；兩種排版功能相同（docs/mobile-ux.md）。
- * /admin 是後台（競賽組、紀錄組；手機、電腦同一個頁面，見 features/admin/AdminApp.tsx）。
+ * /admin 是後台（競賽組、記錄組；手機、電腦同一個頁面，見 features/admin/AdminApp.tsx）。
  * 舊的成績登錄網址 /record?unit=… 轉到後台的「成績登錄」。
  */
 export function App() {
@@ -55,6 +56,8 @@ export function App() {
     <>
       {page}
       {!inAdmin && <MapViewerHost />}
+      {/* 待辦小圓點：每一頁都有（投影用的抽籤展示除外；只有登入的人看得到） */}
+      {!under(pathname, '/admin/draw-show') && !under(pathname, '/admin/heat-draw-show') && <TodoBubble />}
       <ToastViewport />
       <UpdatePrompt />
     </>
