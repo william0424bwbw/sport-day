@@ -719,3 +719,4 @@ async function pollCloudUpdates() {
 - 2026-12-04【檢錄名單 全名、接力姓名】競賽表格頁登入後遮名名單自動重讀全名（沒登入提醒）；接力一班一格姓名不再截斷（備註格縮小）；規則「工作人員用全名、公開才遮名」寫進 CLAUDE.md
 - 2026-12-04【AI 小助手】後台「系統」頁：管理者打字 → Claude（claude-opus-5-5）提出要改的顯示設定（白名單 7 項）→ 前後對照、確定才存、可復原；金鑰 ANTHROPIC_API_KEY 用 bash scripts/ai-key.sh 設定（使用者決定運動會前就上線）
 - 2026-12-04【檢錄單排版、大隊接力背心顏色】檢錄單一班一格：姓名不縮、勾選框靠右（窄格備註格縮小）；成績記錄表大隊接力每班印號碼背心顏色（之前只有對列接力有顏色）
+- 2026-12-04【AI 小助手改用免費 AI】使用者不想付費 → 改用 Cloudflare Workers AI（wrangler.jsonc 的 ai 綁定，免費每天 10,000 neurons、用完當天停、不扣錢）；比較 llama-3.3-70b／mistral-small-3.1／gemma-3 後選 @cf/openai/gpt-oss-120b（中文最穩）；顯示設定只給部分欄位、文字沒加引號也接受；移除 @anthropic-ai/sdk 和 scripts/ai-key.sh

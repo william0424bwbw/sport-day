@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, readProject, seedProject } from './helpers';
 
 // 後台「系統 → AI 小助手」（使用者 12/4）：打字 → 列出要改的設定 → 確定才存 → 可以復原。
-// 本機測試沒有 Claude 金鑰：真的 API 回 503；提案的畫面用假資料（攔截 /assistant）。
+// 提案的畫面用假資料（攔截 /assistant），不真的呼叫 AI。
 
 const SHOTS = process.env.SHOT_DIR;
 const ASSISTANT = `/api/projects/${PROJECT_ID}/assistant`;
@@ -11,11 +11,12 @@ test.beforeEach(async ({ page }) => {
   await seedProject(page, { ...fixture(), settings: { homeView: 'today', rosterNameMode: 'mask' } });
 });
 
-test('沒帶管理者密碼 → 401；沒有金鑰 → 503 並說明', async ({ page }) => {
+// 不真的呼叫 Workers AI（本機開發也會連到雲端、用掉額度）：只測擋下的情況
+test('沒帶管理者密碼 → 401；沒打字、太長 → 400', async ({ page }) => {
   expect((await page.request.post(ASSISTANT, { data: { message: '改全名' } })).status()).toBe(401);
-  const res = await page.request.post(ASSISTANT, { headers: { Authorization: `Bearer ${ADMIN_TOKEN}` }, data: { message: '改全名' } });
-  expect(res.status()).toBe(503);
-  expect(((await res.json()) as { message: string }).message).toContain('ANTHROPIC_API_KEY');
+  const auth = { Authorization: `Bearer ${ADMIN_TOKEN}` };
+  expect((await page.request.post(ASSISTANT, { headers: auth, data: { message: '   ' } })).status()).toBe(400);
+  expect((await page.request.post(ASSISTANT, { headers: auth, data: { message: '字'.repeat(501) } })).status()).toBe(400);
 });
 
 test('提案：前後對照 → 確定修改存到雲端 → 復原', async ({ page }, testInfo) => {

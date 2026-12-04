@@ -33,6 +33,15 @@ describe('AI 小助手：檢查提案', () => {
     expect(() => checkProposal({}, { reply: '', changes: [{ key: 'meetName', value_json: JSON.stringify('字'.repeat(41)) }] })).toThrow(/沒通過檢查/);
     expect(() => checkProposal({}, { reply: '', changes: [{ key: 'rosterNameMode', value_json: '{壞掉' }] })).toThrow(/格式不對/);
     expect(() => checkProposal({}, { reply: '', changes: [{ key: 'rosterNameMode', value_json: '"everyone"' }] })).toThrow(/沒通過檢查/);
+    expect(() => checkProposal({}, { reply: '', changes: [{ key: 'rosterNameMode', value_json: 'everyone' }] })).toThrow(/沒通過檢查/);
+  });
+
+  it('免費模型常見的小錯：文字沒加引號、顯示設定只給部分欄位或填 null → 以現在的值為底', () => {
+    expect(checkProposal({}, { reply: '', changes: [{ key: 'homeView', value_json: 'grade' }] }).patch).toEqual({ homeView: 'grade' });
+    const current = { visibility: { teacher: { equipment: false, crew: false }, staff: { equipment: true } } };
+    const p = checkProposal(current, { reply: '', changes: [{ key: 'visibility', value_json: JSON.stringify({ teacher: { equipment: true, crew: null }, staff: null }) }] });
+    expect(p.patch).toEqual({ visibility: { teacher: { equipment: true, crew: false }, staff: { equipment: true } } });
+    expect(changeLines(p.changes[0])).toEqual([['導師：器材', '看不到', '看得到']]);
   });
 
   it('沒有 changes（不能改、要問清楚）：只有回覆', () => {

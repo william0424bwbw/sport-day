@@ -15,8 +15,8 @@ export interface Env {
   /** 後台「用量」頁查 Cloudflare 統計用（權限只有 Account Analytics: Read；bash scripts/usage-token.sh 設定）。沒設定時用量頁只顯示線上人數 */
   CF_ANALYTICS_TOKEN?: string;
   CF_ACCOUNT_ID?: string;
-  /** 後台「AI 小助手」用的 Claude API 金鑰（.dev.vars／Secrets；bash scripts/ai-key.sh 設定）。沒設定時小助手回 503 */
-  ANTHROPIC_API_KEY?: string;
+  /** 後台「AI 小助手」：Cloudflare Workers AI（wrangler.jsonc 的 ai 綁定；免費額度）。沒有綁定時小助手回 503 */
+  AI?: Ai;
 }
 
 /** Worker 轉交 WebSocket 升級請求給 ProjectRoom 時，用這個標頭帶入目前版本號 */

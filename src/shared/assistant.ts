@@ -1,19 +1,19 @@
-// AI 小助手（後台，限管理者）：管理者打字說要改什麼 → Claude 提出「改哪些設定」→ 畫面列出前後對照 → 管理者按確定才存。
+// AI 小助手（後台，限管理者）：管理者打字說要改什麼 → AI 提出「改哪些設定」→ 畫面列出前後對照 → 管理者按確定才存。
 // 只能改這裡列出的設定（顯示方式這類），不改賽程、名單、成績，也不改程式；存檔走一般的存檔流程，所以有版本紀錄可以還原。
-// 這個檔案是純函式：設定清單（給 Claude 看的說明）＋檢查 Claude 的提案（前端、Worker、測試共用）。
+// 這個檔案是純函式：設定清單（給 AI 看的說明）＋檢查 AI 的提案（前端、Worker、測試共用）。
 import { projectSettingsSchema } from './schema';
 import { VISIBILITY_FIELDS } from './visibility';
 
 export interface AssistantSetting {
   key: string;
   label: string;
-  /** 給 Claude 看的說明：值的格式、可以填什麼 */
+  /** 給 AI 看的說明：值的格式、可以填什麼 */
   help: string;
   /** 畫面上的值怎麼寫（代碼 → 中文） */
   values?: Record<string, string>;
 }
 
-const visibilityHelp = `物件 { teacher: {欄位: true/false}, staff: {欄位: true/false} }。teacher = 導師，staff = 工作人員（管理者一律看得到全部）。欄位：${VISIBILITY_FIELDS.map((f) => `${f.id}（${f.label}）`).join('、')}。要寫出兩個身分的完整物件（沒提到的欄位保留現在的值）。`;
+const visibilityHelp = `物件 { teacher: {欄位: true/false}, staff: {欄位: true/false} }。teacher = 導師，staff = 工作人員（管理者一律看得到全部）。欄位：${VISIBILITY_FIELDS.map((f) => `${f.id}（${f.label}）`).join('、')}。只寫要改的欄位就好，例如 { "teacher": { "equipment": true } }（沒寫的欄位保留現在的值）。`;
 
 /** 小助手可以改的設定（第一版：顯示設定）。之後要開放更多，在這裡加一筆 */
 export const ASSISTANT_SETTINGS: AssistantSetting[] = [
@@ -42,7 +42,7 @@ export const ASSISTANT_SETTINGS: AssistantSetting[] = [
 
 const ALLOWED = new Map(ASSISTANT_SETTINGS.map((s) => [s.key, s]));
 
-/** Claude 回的格式（structured outputs 的 JSON schema；值用 JSON 字串，因為每個設定的形狀不同） */
+/** AI 回的格式（structured outputs 的 JSON schema；值用 JSON 字串，因為每個設定的形狀不同） */
 export const ASSISTANT_OUTPUT_SCHEMA = {
   type: 'object',
   additionalProperties: false,
@@ -83,7 +83,7 @@ export function assistantSystemPrompt(): string {
   return [
     '你是小學運動會排程系統的「AI 小助手」，幫管理者改系統的顯示設定。一律用繁體中文、口語、簡短回答。',
     '你只能改下面列出的設定。管理者的要求如果是：改賽程時間、名單、成績、版面樣式、新功能、程式錯誤，或任何清單外的事，changes 留空，reply 說明這要請開發的人（Claude Code）處理，並簡短說明原因。',
-    '只改管理者要求的部分，不要順便改別的。沒有變化的設定不要放進 changes。看不懂要求時，changes 留空，在 reply 問清楚。',
+    'reply 用「要把…改成…」的說法（管理者按確定後才會真的改，不要說「已經改好」）。只改管理者要求的部分，不要順便改別的。沒有變化的設定不要放進 changes。看不懂要求時，changes 留空，在 reply 問清楚。',
     '',
     '可以改的設定：',
     ...ASSISTANT_SETTINGS.map((s) => `- ${s.key}（${s.label}）：${s.help}`),
@@ -99,7 +99,26 @@ export function assistantUserMessage(current: Record<string, unknown>, request: 
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
 /**
- * 檢查 Claude 的提案：只收清單內的設定、JSON 要能解析、合併後整份設定要通過檢查。
+ * 顯示設定：AI 只給要改的欄位、或把沒提到的欄位填成 null 時，以現在的值為底，只蓋上 true/false 的欄位
+ * （免費的 Workers AI 模型常把沒提到的欄位填 null，12/4 測試時發現）
+ */
+function mergeVisibility(current: unknown, value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const base = (current && typeof current === 'object' ? current : {}) as Record<string, Record<string, boolean> | undefined>;
+  const out: Record<string, Record<string, boolean>> = {};
+  for (const role of ['teacher', 'staff']) {
+    const fields = { ...(base[role] ?? {}) };
+    const given = (value as Record<string, unknown>)[role];
+    if (given && typeof given === 'object') {
+      for (const [k, v] of Object.entries(given as Record<string, unknown>)) if (typeof v === 'boolean') fields[k] = v;
+    }
+    if (Object.keys(fields).length) out[role] = fields;
+  }
+  return out;
+}
+
+/**
+ * 檢查 AI 的提案：只收清單內的設定、JSON 要能解析、合併後整份設定要通過檢查。
  * 不合格就丟出錯誤（訊息給管理者看）；沒有變化的項目略過。
  */
 export function checkProposal(current: Record<string, unknown>, raw: unknown): AssistantProposal {
@@ -117,8 +136,12 @@ export function checkProposal(current: Record<string, unknown>, raw: unknown): A
     try {
       value = JSON.parse(String(valueJson));
     } catch {
-      throw new Error(`小助手給的「${def.label}」格式不對，已擋下`);
+      // 文字忘了加引號（例如 grade、全名）：當成文字；物件、陣列壞掉才擋下（之後整份設定還會再檢查一次）
+      const text = String(valueJson ?? '').trim();
+      if (!text || /^[[{"]/.test(text)) throw new Error(`小助手給的「${def.label}」格式不對，已擋下`);
+      value = text;
     }
+    if (def.key === 'visibility') value = mergeVisibility(current.visibility, value);
     if (same(current[def.key], value)) continue;
     patch[def.key] = value;
     changes.push({ key: def.key, label: def.label, before: current[def.key] ?? null, after: value });
