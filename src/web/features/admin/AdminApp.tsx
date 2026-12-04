@@ -49,6 +49,7 @@ import { CompetitionTables } from './CompetitionTables';
 import { BackupCard } from './BackupCard';
 import { PrepPage } from './PrepPage';
 import { PracticeCard } from '../practice/PracticeCard';
+import { AssistantCard } from './AssistantCard';
 import { UsageCard } from './UsageCard';
 import { PrepSummary } from './PrepSummary';
 import { ADMIN_GROUPS, ADMIN_SECTIONS, adminPath, canOpenSection, isAdminSection, type AdminSectionId } from './sections';
@@ -353,6 +354,7 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
           {token && <BackupCard token={token} />}
           {token && <PracticeCard token={token} />}
           {token && <UsageCard token={token} />}
+          {token && <AssistantCard token={token} />}
           <section
             className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4"
             aria-label="活動名稱"

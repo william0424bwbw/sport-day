@@ -66,6 +66,9 @@ import { patchSettings } from './settingsPatch.ts';
 import { applyAwardOp, readAwardProgress } from './awardProgress.ts';
 import { awardOpSchema } from '../shared/awardProgress.ts';
 import { cachedMetrics } from './usage.ts';
+import { askAssistant, MAX_ASSISTANT_MESSAGE } from './assistant.ts';
+
+const assistantBodySchema = z.object({ message: z.string().trim().min(1, { message: '請輸入要改什麼' }).max(MAX_ASSISTANT_MESSAGE, { message: `最多 ${MAX_ASSISTANT_MESSAGE} 個字` }) });
 import type { UsageReport } from '../shared/usage.ts';
 import {
   deleteBaseMap,
@@ -389,6 +392,18 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     ]);
     const report: UsageReport = { ...metrics, online };
     return json(report);
+  }
+
+  // 後台「AI 小助手」（限管理者）：只提出要改哪些設定，不寫入（src/worker/assistant.ts）
+  const ai = url.pathname.match(/^\/api\/projects\/([^/]+)\/assistant$/);
+  if (ai) {
+    if (!ID_RE.test(ai[1])) return json({ error: 'not_found' }, 404);
+    if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
+    if (!isAdmin(request, env)) return json({ error: 'unauthorized' }, 401);
+    const parsed = await parseJsonBody(request, assistantBodySchema, BODY_LIMITS.small);
+    if (parsed instanceof Response) return parsed;
+    const result = await askAssistant(env, ai[1], parsed.data.message);
+    return result.ok ? json(result.proposal) : json({ error: 'assistant_failed', message: result.message }, result.status);
   }
 
   // /api/projects/:id/roster（選手名單）、/api/projects/:id/roster/undo（復原上一次匯入）

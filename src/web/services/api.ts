@@ -8,6 +8,7 @@ import type { RosterEntry } from '@shared/roster';
 import type { PrepActor, PrepOp, PrepTodo } from '@shared/prepTodos';
 import type { AwardOp, AwardProgress } from '@shared/awardProgress';
 import type { IntegrityIssue, ProjectData, ProjectResponse } from '@shared/types';
+import type { AssistantProposal } from '@shared/assistant';
 import type { UsageReport } from '@shared/usage';
 import type { BaseMapMeta, EventImageKind, EventImageMeta, VenueImageKind, VenueImageMeta } from '@shared/venueInfo';
 import { CHANGE_LOG_PAGE, cleanLabel, DEVICE_NAME_HEADER, MAX_DEVICE_NAME, MAX_RESTORE_LABEL, RESTORE_FROM_HEADER, type ChangeLogPage } from '@shared/changeLog';
@@ -651,6 +652,15 @@ export const newMapId = () => `map-${Date.now().toString(36)}-${Math.random().to
 /** 後台「系統 → 用量」：Cloudflare 免費額度用了多少、線上人數（管理者；Worker 快取 5 分鐘） */
 export function fetchUsage(projectId: string, token: string): Promise<UsageReport> {
   return request(`${projectPath(projectId)}/usage`, { headers: authHeader(token) });
+}
+
+/** 後台「AI 小助手」：說要改什麼 → 回傳提案（還沒存；管理者確認後用一般存檔寫入） */
+export function askAssistant(projectId: string, token: string, message: string): Promise<AssistantProposal> {
+  return request(`${projectPath(projectId)}/assistant`, {
+    method: 'POST',
+    headers: { ...authHeader(token), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message }),
+  });
 }
 
 // ---- 練習場（正式專案的副本，見 src/worker/practice.ts） ----
