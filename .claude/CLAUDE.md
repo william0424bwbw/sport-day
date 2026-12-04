@@ -13,6 +13,10 @@
   - 終端指令優先用 Bash（Git Bash）工具，不用 PowerShell
 - **機密不進版控**：`.env`、`.dev.vars` 不可以 commit；API Token 和 `ADMIN_TOKEN` 只放在 `.env` 和 GitHub Secrets。
 - 部署和維護都用腳本或 CI，不要指示使用者到 Cloudflare Dashboard 手動上傳。
+- **學生姓名：工作人員用的印全名，公開的才遮名**（使用者 12/4 確認）
+  - 全名：各班參賽名單、檢錄名單、成績記錄表、頒獎名單等老師／工作人員用的表格；
+  - 遮名（王○明）：投影的分組抽籤、公開頁、導師與沒登入的人看的名單（伺服器依「姓名顯示方式」先遮好）；
+  - 競賽表格頁（`features/results/sheetData.ts`）：已登入但名單是遮名版就重讀；沒登入時提醒先登入。
 
 ## 架構
 - 前端：React + Vite + TypeScript，`src/web/`（`layouts/` 手機／電腦排版、`views/`、`components/`、`features/` 細流表與匯出入、`stores/` Zustand、`services/` 同步）。建置到 `dist/` 由 Worker 提供；PWA（`vite-plugin-pwa`）。資料以 D1 為準，localStorage 只當離線快取。

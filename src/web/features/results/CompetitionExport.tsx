@@ -23,7 +23,7 @@ import { Segmented } from '../../components/settings/Segmented';
 import { A4Preview } from '../A4Preview';
 import { ExportOutput } from '../customExport/ExportOutput';
 import { COMPETITION_TABLES, type CompetitionTableId } from './competitionTables';
-import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from './sheetData';
+import { rosterMasked, useCompetitionLoading, useLoadCompetitionData, useSheetInput } from './sheetData';
 import { PrintChecks, PrintRules } from './PrintGuide';
 import { PrintPicker } from './PrintPicker';
 import { isPicked, useExcluded, type PickItem } from './printPick';
@@ -38,6 +38,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   useLoadCompetitionData(true);
   const loading = useCompetitionLoading();
   const input = useSheetInput();
+  // 名單是沒登入時讀的（伺服器已遮名）：提醒先登入
+  const namesMasked = useMemo(() => rosterMasked(input.entries), [input.entries]);
   const [grade, setGrade] = useState<number | null>(null);
   const [filled, setFilled] = useState<'blank' | 'filled'>('blank');
   const [awardStyle, setAwardStyle] = useState<'plain' | 'check'>('plain');
@@ -280,6 +282,12 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         )}
       </div>
       <p className="text-xs text-slate-500">這些表格有學生全名，只給大會工作人員使用，請不要公開張貼。</p>
+      {/* 規則：工作人員用的表格（參賽名單、檢錄、記錄表、頒獎）一律印全名；遮名只用在公開、投影、導師看的畫面 */}
+      {namesMasked && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900" data-testid="sheet-masked">
+          現在的姓名是遮名版（王○明），因為這台裝置還沒用管理者或工作組別密碼登入。登入後會自動換成全名再印。
+        </p>
+      )}
 
       {picking && out.items ? (
         <div className="space-y-3">

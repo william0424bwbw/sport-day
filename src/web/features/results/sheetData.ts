@@ -6,8 +6,10 @@ import { meetRecordsOf, recordNearOf } from '@shared/meetRecords';
 import type { SheetInput } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
 import { useProject } from '../../stores/project';
-import { staffAuth, useResults } from '../../stores/results';
+import { usePrepSession } from '../../stores/prep';
+import { staffAuth, useRecordSession, useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
+import { useSession } from '../../stores/session';
 import { useClassesByGrade, useUnitDefs } from './resultData';
 
 export function useSheetInput(): SheetInput {
@@ -46,14 +48,24 @@ export function useSheetInput(): SheetInput {
 
 /** 管理者、各組打開競賽表格時讀名單、抽籤、成績（已讀過的不重讀；成績每次打開都重讀，拿到最新的公布狀態） */
 export function useLoadCompetitionData(active: boolean) {
+  // 登入狀態（管理者、各組、記錄組）變了也重新跑：名單是沒登入時讀的（遮名），登入後要換成全名
+  const admin = useSession((s) => s.sync.adminVerified);
+  const prep = usePrepSession((s) => s.verified);
+  const record = useRecordSession((s) => s.verified);
   useEffect(() => {
     if (!active) return;
     const auth = staffAuth();
-    if (!useRoster.getState().loaded) void useRoster.getState().load(auth);
+    const staff = !!(auth.admin || auth.prep || auth.record);
+    const r = useRoster.getState();
+    // 工作人員用的表格一律印全名（使用者 12/4）：讀過的是遮名版就重讀
+    if (!r.loaded || (staff && rosterMasked(r.entries))) void r.load(auth);
     if (!useDraws.getState().loaded) void useDraws.getState().load();
     if (auth.admin || auth.prep || auth.record) void useResults.getState().load(auth);
-  }, [active]);
+  }, [active, admin, prep, record]);
 }
+
+/** 名單是伺服器遮過的（王○明，或不顯示＝空白）：真的姓名不會有 ○ */
+export const rosterMasked = (entries: readonly { name: string }[]) => entries.some((e) => e.name === '' || e.name.includes('○'));
 
 /** 讀取中（名單、成績還沒讀到） */
 export function useCompetitionLoading(): boolean {

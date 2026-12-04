@@ -598,7 +598,7 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
       ) : (
         <ul className="px-1.5 py-0.5">
           {c.lines.map((l, i) => (
-            <li key={i} className="flex min-h-[8mm] items-center gap-1.5 text-[15px] leading-tight" data-testid="checkin-line">
+            <li key={i} className="flex min-h-[8mm] items-center gap-1 text-[15px] leading-tight" data-testid="checkin-line">
               {b.relay ? (
                 <span className={cn('w-[10mm] shrink-0 text-center text-[12px] font-bold', l.slot?.startsWith('候補') && 'text-[10.5px] text-slate-600')}>
                   {l.slot && !l.slot.startsWith('候補') ? `第${l.slot}棒` : l.slot}
@@ -606,11 +606,23 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
               ) : (
                 <span className="min-w-[9mm] shrink-0 font-mono text-[13px] font-bold tabular-nums">{l.code || '＿＿'}</span>
               )}
-              {!b.bigRelay && <span className={cn('min-w-0 flex-1 truncate font-semibold', l.slot?.startsWith('候補') && 'font-normal text-slate-600')}>{l.name ?? ''}</span>}
+              {/* 姓名要完整印出來（檢錄是工作人員用）：一班一格很窄，備註格縮小、四個字以上的名字字小一點 */}
+              {!b.bigRelay && (
+                <span
+                  className={cn(
+                    'min-w-0 flex-1 font-semibold whitespace-nowrap',
+                    [...(l.name ?? '')].length >= 4 && 'text-[12.5px] tracking-tight',
+                    l.slot?.startsWith('候補') && 'font-normal text-slate-600',
+                  )}
+                  data-testid="checkin-line-name"
+                >
+                  {l.name ?? ''}
+                </span>
+              )}
               {b.bigRelay && <span className="flex-1" />}
               <span className="shrink-0 text-[20px] leading-none" data-testid="checkin-line-tick">☐</span>
               {/* 備註：請假、未到、犯規、棄權等現場手寫 */}
-              <span className="h-[7mm] w-[16mm] shrink-0 border border-black" data-testid="checkin-line-note" />
+              <span className={cn('h-[7mm] shrink-0 border border-black', b.relay ? 'w-[10mm]' : 'w-[16mm]')} data-testid="checkin-line-note" />
             </li>
           ))}
         </ul>
