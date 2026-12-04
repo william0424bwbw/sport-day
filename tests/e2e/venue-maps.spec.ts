@@ -87,7 +87,8 @@ async function placeMarker(page: Page, x: number, y: number) {
   const editor = page.getByTestId('marker-editor');
   const map = editor.getByTestId('marked-map');
   await expect(map.getByRole('img')).toBeVisible();
-  await expect.poll(() => map.getByRole('img').evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  // 本機 R2 讀圖片有時超過 5 秒（12/4 全面檢查時偶爾逾時）
+  await expect.poll(() => map.getByRole('img').evaluate((el) => (el as HTMLImageElement).naturalWidth), { timeout: 15_000 }).toBeGreaterThan(0);
   const box = (await map.boundingBox())!;
   await map.click({ position: { x: box.width * x, y: box.height * y } });
   await expect(map.getByTestId('map-circle')).toBeVisible();
