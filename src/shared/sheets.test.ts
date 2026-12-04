@@ -251,6 +251,16 @@ describe('成績記錄表', () => {
       [null, '602', null, []],
     ]);
     expect(recordTable([s]).rows[0]).toEqual(['六女 4×100接力', '第1組', '2', '601', '周接力1、周接力2、周接力3、周接力4', '', '', '']);
+    // 大隊接力：每班印號碼背心顏色（使用者 12/4：記錄表沒跟上抽籤頁填的顏色）；沒填背心才用棒子顏色
+    const colored = recordSheet(def('6-大隊接力-全-final'), {
+      ...input(),
+      bigRelay: { 6: { count: 18, colors: { '601': { baton: '', bib: '棕' }, '602': { baton: '紅', bib: '' } } } },
+    });
+    expect(colored.blocks[0].lanes.slice(0, 2).map((l) => [l.classCode, l.color])).toEqual([
+      ['601', '棕'],
+      ['602', '紅'],
+    ]);
+    expect(s.blocks[0].lanes[1].color).toBeUndefined();
   });
 
   it('對列接力：一個年級一張，一班一欄（欄頭班級＋顏色），列只有成績、名次、備註；檢錄單一班一格、一個顏色', () => {

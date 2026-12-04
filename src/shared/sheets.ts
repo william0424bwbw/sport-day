@@ -257,7 +257,7 @@ export interface TrackLane {
   members: string[];
   /** 決賽：預賽成績（預賽沒有成績時空白） */
   heatMark: string;
-  /** 對列接力：這班的顏色（settings.bigRelay 的 baton；沒填空字串）；其他項目沒有 */
+  /** 對列接力：這班的顏色（settings.bigRelay 的 baton）；大隊接力：號碼背心顏色（bib）；沒填空字串；其他項目沒有 */
   color?: string;
   mark: string;
   place: string;
@@ -439,12 +439,17 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
   if (kind === 'track' && !blocked) {
     const parts = raw.length ? raw : [{ heat: null, rows: [] as ResultRow[] }];
     const byClass = def.item === CLASS_RELAY;
-    const colors = byClass ? input.bigRelay?.[def.grade]?.colors : undefined;
+    // 各班顏色（settings.bigRelay）：對列接力只有一個顏色（存在 baton）；大隊接力印號碼背心顏色（bib，沒填才用棒子顏色）
+    const colors = isWholeClassRelay(def.item) ? input.bigRelay?.[def.grade]?.colors : undefined;
+    const colorOf = (cls: string) => {
+      const c = colors?.[cls];
+      return (byClass ? c?.baton : c?.bib || c?.baton) ?? '';
+    };
     parts.forEach((g, i) => {
       const lanes = g.rows.map((r) => {
         const h = heatRows.get(r.key);
         const lane: TrackLane = { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '' };
-        return byClass ? { ...lane, color: colors?.[r.classCode]?.baton ?? '' } : lane;
+        return colors ? { ...lane, color: colorOf(r.classCode) } : lane;
       });
       blocks.push({
         unitId: def.id,

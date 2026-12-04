@@ -209,6 +209,12 @@ function trackCell(label: string, l: TrackLane, compact = false): ReactNode {
       return (
         <>
           <span className={cn('block font-mono font-black tabular-nums', compact ? 'text-[12px]' : 'text-[14px]')}>{l.classCode}</span>
+          {/* 大隊接力：號碼背心顏色（設定在「抽籤分組」） */}
+          {l.color && (
+            <span className={cn('block font-bold', compact ? 'text-[11px]' : 'text-[12.5px]')} data-testid="record-lane-color">
+              （{l.color}背心）
+            </span>
+          )}
           {l.name && <span className={cn('block font-semibold', compact ? 'text-[12px]' : 'text-[14px]')}>{l.name}</span>}
           {l.members.length > 0 && (
             <span className="block text-[10px] leading-tight">{l.members.join('、')}</span>
@@ -604,13 +610,13 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
                   {l.slot && !l.slot.startsWith('候補') ? `第${l.slot}棒` : l.slot}
                 </span>
               ) : (
-                <span className="min-w-[9mm] shrink-0 font-mono text-[13px] font-bold tabular-nums">{l.code || '＿＿'}</span>
+                <span className="min-w-[5mm] shrink-0 font-mono text-[13px] font-bold tabular-nums">{l.code || '＿＿'}</span>
               )}
-              {/* 姓名要完整印出來（檢錄是工作人員用）：一班一格很窄，備註格縮小、四個字以上的名字字小一點 */}
+              {/* 姓名要完整印出來（檢錄是工作人員用）：姓名不縮、不蓋到勾選格；格子窄時備註格縮小（最小 6mm），四個字以上的名字字小一點 */}
               {!b.bigRelay && (
                 <span
                   className={cn(
-                    'min-w-0 flex-1 font-semibold whitespace-nowrap',
+                    'shrink-0 font-semibold whitespace-nowrap',
                     [...(l.name ?? '')].length >= 4 && 'text-[12.5px] tracking-tight',
                     l.slot?.startsWith('候補') && 'font-normal text-slate-600',
                   )}
@@ -620,9 +626,9 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
                 </span>
               )}
               {b.bigRelay && <span className="flex-1" />}
-              <span className="shrink-0 text-[20px] leading-none" data-testid="checkin-line-tick">☐</span>
+              <span className="ml-auto shrink-0 pl-1 text-[20px] leading-none" data-testid="checkin-line-tick">☐</span>
               {/* 備註：請假、未到、犯規、棄權等現場手寫 */}
-              <span className={cn('h-[7mm] shrink-0 border border-black', b.relay ? 'w-[10mm]' : 'w-[16mm]')} data-testid="checkin-line-note" />
+              <span className={cn('h-[7mm] min-w-[6mm] flex-1 border border-black', b.relay ? 'max-w-[10mm]' : 'max-w-[16mm]')} data-testid="checkin-line-note" />
             </li>
           ))}
         </ul>
