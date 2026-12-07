@@ -56,17 +56,24 @@ test.beforeEach(async ({ page }, info) => {
       classCounts: { 6: 11 },
       drawLanes: 6,
       meetName: '測試國小運動會',
-      meetRecords: { '6-60M-男': { mark: '8.95' }, '6-跳高-男': { mark: '1.22' }, '6-4×100接力-女': { mark: '1:00.64' } },
+      meetRecords: {
+        '6-60M-男': { mark: '8.95', holder: '郭晉亘，111 年' },
+        '6-跳高-男': { mark: '1.22', holder: '林佳彥，98 年' },
+        '6-4×100接力-女': { mark: '1:00.64', holder: '王韻雯、許韻羯、吳品萱、陳可芳，101 年' },
+      },
     },
   });
   expect((await page.request.put(api('/roster'), { headers: admin, data: { classes: CLASSES, entries: ENTRIES } })).ok()).toBe(true);
   expect((await page.request.put(api('/draws'), { headers: admin, data: { grade: 6, codes: CODES } })).ok()).toBe(true);
 });
 
-test('成績記錄表印成 PDF 一張一頁：60M 四組＋大會紀錄、跳高 11 人＋大會紀錄', async ({ page }) => {
+test('成績記錄表印成 PDF 一張一頁：60M 四組、跳高 11 人、4×100 接力，都有大會紀錄（含保持人）', async ({ page }) => {
   test.setTimeout(180_000);
   expect(await pdfPages(page, '6-60M-男-heat')).toBe(1);
   expect(await pdfPages(page, '6-跳高-男-final')).toBe(1);
+  expect(await pdfPages(page, '6-4×100接力-女-final')).toBe(1);
+  // 大會紀錄印單位和保持人（12/7 使用者：之前只有數字）
+  await expect(page.getByTestId('sheet-preview').getByTestId('record-meet-record')).toHaveText('大會紀錄：1:00.64（王韻雯、許韻羯、吳品萱、陳可芳，101 年）');
 });
 
 test('4×100 接力：抽籤分組填各隊背心顏色，記錄表印出來', async ({ page }) => {
