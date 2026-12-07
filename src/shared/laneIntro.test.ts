@@ -34,6 +34,15 @@ describe('司令台道次介紹', () => {
     expect(h.flatMap((x) => x.lines.map(introLineText))).toEqual(['第 1 道　601　紅棒・黃衣', '第 2 道　602', '（還沒抽道次）　603', '101　水綠', '102']);
   });
 
+  it('4×100 接力念背心顏色（抽籤分組填的；已經寫「背心」不重複），沒填只念班級（12/7 使用者）', () => {
+    const relay = sheet({
+      grade: 6,
+      item: '4×100接力',
+      blocks: [block('6-4×100接力-女-final', '六年級女生組4×100公尺接力 第1組', 1, [lane(1, '601', null, '紅'), lane(2, '602', null, '藍背心'), lane(3, '603')])],
+    });
+    expect(introHeats([relay])[0].lines.map(introLineText)).toEqual(['第 1 道　601　紅背心', '第 2 道　602　藍背心', '第 3 道　603']);
+  });
+
   it('還不能印的決賽：寫原因', () => {
     const s = sheet({ blocked: { title: '三年級女生組100公尺 決賽', reason: '決賽道次還沒排' } });
     expect(introHeats([s])).toEqual([{ key: 'u-blocked', title: '三年級女生組100公尺 決賽', lines: [], note: '決賽道次還沒排' }]);

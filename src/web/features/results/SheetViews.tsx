@@ -215,7 +215,7 @@ function trackCell(label: string, l: TrackLane, compact = false): ReactNode {
           {/* 大隊接力：號碼背心顏色（設定在「抽籤分組」） */}
           {l.color && (
             <span className={cn('block font-bold', compact ? 'text-[11px]' : 'text-[12.5px]')} data-testid="record-lane-color">
-              （{l.color}背心）
+              （{l.color.endsWith('背心') ? l.color : `${l.color}背心`}）
             </span>
           )}
           {l.name && <span className={cn('block font-semibold', compact ? 'text-[12px]' : 'text-[14px]')}>{l.name}</span>}

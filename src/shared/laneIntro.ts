@@ -2,7 +2,7 @@
 // 每一組比賽前，司令台照著念道次介紹：「三年級女生組100公尺 決賽 第1組」→「第 1 道 301 王小明」…念完 6 道，
 // 發令就預備鳴槍（發令自己等播報念完，不用看這張卡）。念完按「介紹完」跳下一組（只記在司令台這台裝置）。
 // 一組一張：名單、道次來自成績記錄表（recordSheet 的徑賽區塊）；大隊接力念顏色（紅棒・黃衣），對列接力念班級顏色。
-import { BIG_RELAY, CLASS_RELAY } from './draw';
+import { BIG_RELAY, CLASS_RELAY, isTeamRelay } from './draw';
 import type { BigRelayGrade } from './competition';
 import { dayRelation, type DayLike } from './meetDate';
 import type { RecordSheet } from './sheets';
@@ -30,6 +30,9 @@ export interface IntroHeat {
 const relayColors = (c: { baton?: string; bib?: string } | undefined) =>
   [c?.baton && `${c.baton}棒`, c?.bib && `${c.bib}衣`].filter(Boolean).join('・');
 
+/** 4×100 接力的背心顏色（抽籤分組填的，settings.relayBibs）：紅 → 紅背心；沒填 = 空字串（12/7 使用者：道次介紹要念） */
+const vestText = (c: string | undefined) => (c ? (c.endsWith('背心') ? c : `${c}背心`) : '');
+
 /** 這筆賽程每一組的道次介紹（照記錄表的順序：女生組在前，組別由小到大） */
 export function introHeats(sheets: readonly RecordSheet[], bigRelay: Record<number, BigRelayGrade> = {}): IntroHeat[] {
   const out: IntroHeat[] = [];
@@ -51,7 +54,9 @@ export function introHeats(sheets: readonly RecordSheet[], bigRelay: Record<numb
               ? relayColors(bigRelay[s.grade]?.colors[l.classCode])
               : s.item === CLASS_RELAY
                 ? (l.color ?? '')
-                : (l.name ?? ''),
+                : isTeamRelay(s.item)
+                  ? vestText(l.color)
+                  : (l.name ?? ''),
         }));
       out.push({ key: `${b.unitId}-${b.heat ?? 0}`, title: b.title, lines, note: lines.length ? null : (b.note ?? '還沒有名單') });
     }
