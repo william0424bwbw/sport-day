@@ -211,16 +211,25 @@ function trackCell(label: string, l: TrackLane, compact = false): ReactNode {
       if (!l.classCode) return '';
       return (
         <>
-          <span className={cn('block font-mono font-black tabular-nums', compact ? 'text-[12px]' : 'text-[14px]')}>{l.classCode}</span>
-          {/* 大隊接力：號碼背心顏色（設定在「抽籤分組」） */}
-          {l.color && (
-            <span className={cn('block font-bold', compact ? 'text-[11px]' : 'text-[12.5px]')} data-testid="record-lane-color">
-              （{l.color.endsWith('背心') ? l.color : `${l.color}背心`}）
-            </span>
-          )}
+          {/* 班級＋背心顏色同一行（接力、大隊接力；設定在「抽籤分組」） */}
+          <span className="block whitespace-nowrap">
+            <span className={cn('font-mono font-black tabular-nums', compact ? 'text-[12px]' : 'text-[14px]')}>{l.classCode}</span>
+            {l.color && (
+              <span className={cn('font-bold', compact ? 'text-[11px]' : 'text-[12.5px]')} data-testid="record-lane-color">
+                （{l.color.endsWith('背心') ? l.color : `${l.color}背心`}）
+              </span>
+            )}
+          </span>
           {l.name && <span className={cn('block font-semibold', compact ? 'text-[12px]' : 'text-[14px]')}>{l.name}</span>}
+          {/* 接力隊員：一個名字不拆開（12/7 使用者：「吳／宥蓁」斷在名字中間很亂），一行兩位、置中 */}
           {l.members.length > 0 && (
-            <span className="block text-[10px] leading-tight">{l.members.join('、')}</span>
+            <span className="mx-auto grid w-fit grid-cols-2 gap-x-2.5 text-[12.5px] leading-tight font-semibold" data-testid="record-lane-members">
+              {l.members.map((m, k) => (
+                <span key={k} className="whitespace-nowrap">
+                  {m}
+                </span>
+              ))}
+            </span>
           )}
         </>
       );

@@ -75,6 +75,11 @@ test('成績記錄表印成 PDF 一張一頁：60M 四組、跳高 11 人、4×1
   expect(await pdfPages(page, '6-4×100接力-女-final')).toBe(1);
   // 大會紀錄印單位和保持人（12/7 使用者：之前只有數字）
   await expect(page.getByTestId('sheet-preview').getByTestId('record-meet-record')).toHaveText('大會紀錄：1:00.64（王韻雯、許韻羯、吳品萱、陳可芳，101 年）');
+  // 接力隊員：一個名字一格、不斷在名字中間（12/7 使用者：「吳／宥蓁」很亂），每個名字只佔一行高
+  const members = page.getByTestId('sheet-preview').getByTestId('record-lane-members').first().locator('span');
+  await expect(members).toHaveText(['接力0之1', '接力0之2', '接力0之3', '接力0之4']);
+  const heights = await members.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().height));
+  expect(Math.max(...heights)).toBeLessThan(Math.min(...heights) * 1.5);
 });
 
 test('4×100 接力：抽籤分組填各隊背心顏色，記錄表印出來', async ({ page }) => {
