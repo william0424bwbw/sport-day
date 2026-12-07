@@ -261,6 +261,13 @@ describe('成績記錄表', () => {
       ['602', '紅'],
     ]);
     expect(s.blocks[0].lanes[1].color).toBeUndefined();
+    // 4×100 接力：每一隊自己的背心顏色（settings.relayBibs，使用者 12/7：和大隊接力的背心不同），不沿用大隊接力
+    const bibbed = recordSheet(def('6-4×100接力-女-final'), {
+      ...input(),
+      bigRelay: { 6: { count: 18, colors: { '601': { baton: '', bib: '棕' } } } },
+      relayBibs: { '601-4×100接力-女-1': '螢光綠' },
+    });
+    expect(bibbed.blocks[0].lanes[1]).toMatchObject({ classCode: '601', color: '螢光綠' });
   });
 
   it('對列接力：一個年級一張，一班一欄（欄頭班級＋顏色），列只有成績、名次、備註；檢錄單一班一格、一個顏色', () => {

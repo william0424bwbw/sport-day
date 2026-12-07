@@ -38,7 +38,7 @@ describe('分工（staffJobs）', () => {
   });
 
   it('各組可以改的設定：抽籤 → 大隊接力、每組幾道；名單、表格 → 沒有', () => {
-    expect([...settingsKeysOf(['draw'])].sort()).toEqual(['bigRelay', 'drawHeatPins', 'drawLaneUsage', 'drawLanes']);
+    expect([...settingsKeysOf(['draw'])].sort()).toEqual(['bigRelay', 'drawHeatPins', 'drawLaneUsage', 'drawLanes', 'relayBibs']);
     expect(settingsKeysOf(['roster', 'tables']).size).toBe(0);
     expect(settingsKeysOf(['awards']).has('classCounts')).toBe(false);
   });

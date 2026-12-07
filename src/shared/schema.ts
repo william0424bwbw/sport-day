@@ -304,6 +304,11 @@ export const projectSettingsSchema = z.looseObject({
     )
     .refine((r) => Object.keys(r).length <= 12, { message: '大隊接力設定最多 12 個年級' })
     .optional(),
+  /** 分隊接力（例 4×100 接力）各隊號碼背心顏色：抽籤格 id → 顏色（抽籤分組輸入；見 shared/competition.ts 的 relayBibsOf） */
+  relayBibs: z
+    .record(z.string().min(1).max(40), z.string().max(12))
+    .refine((r) => Object.keys(r).length <= 600, { message: '接力背心顏色最多 600 隊' })
+    .optional(),
   /** 賽前準備的組別（見 shared/prepTodos.ts；待辦本身存在 prep_todos 資料表） */
   prepGroups: prepGroupsSchema.optional(),
   /** 賽前準備：自動檢查改歸哪一組（檢查項目 → 組別 id，null = 管理組；沒列的用預設） */

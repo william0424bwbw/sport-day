@@ -41,15 +41,9 @@ export function A4Preview({
       <div className="rounded-xl bg-slate-200 p-2 sm:p-6">
         <div ref={ref} className="w-full space-y-3 sm:space-y-6" data-testid={testId}>
           {pages.map((p, i) => (
-            <div
-              key={i}
-              className={`mx-auto max-w-none bg-white shadow-lg ${paper(wideAt(i))} ${wideAt(i) ? 'min-h-[210mm]' : 'min-h-[297mm]'}`}
-              style={{ zoom: scale }}
-              data-testid="a4-page"
-              data-orientation={wideAt(i) ? 'landscape' : 'portrait'}
-            >
+            <PreviewPage key={i} wide={wideAt(i)} scale={scale} paper={paper(wideAt(i))}>
               {p}
-            </div>
+            </PreviewPage>
           ))}
         </div>
       </div>
@@ -66,6 +60,52 @@ export function A4Preview({
           {children}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 紙張內容區（扣掉邊界，mm）：直式 186×273、橫式 277×190（同列印的 @page） */
+const CONTENT_MM = { portrait: { w: 186, h: 273 }, landscape: { w: 277, h: 190 } };
+
+/**
+ * 預覽的一張紙。內容超過一頁時（列印會跳到第 2 頁，例如簽名欄被擠下去）紙張加紅框並寫出來。
+ * 用「內容高 ÷ 內容寬」比對紙張比例，和預覽縮放多少無關。
+ */
+function PreviewPage({ wide, scale, paper, children }: { wide: boolean; scale: number; paper: string; children: ReactNode }) {
+  const inner = useRef<HTMLDivElement>(null);
+  const [over, setOver] = useState(false);
+  useLayoutEffect(() => {
+    const el = inner.current;
+    if (!el) return;
+    const box = CONTENT_MM[wide ? 'landscape' : 'portrait'];
+    const check = () => {
+      const w = el.offsetWidth;
+      // 1mm 容許誤差
+      setOver(w > 0 && el.offsetHeight / w > (box.h + 1) / box.w);
+    };
+    check();
+    const ro = new ResizeObserver(check);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [wide]);
+  return (
+    <div
+      className={`relative mx-auto max-w-none bg-white shadow-lg ${paper} ${wide ? 'min-h-[210mm]' : 'min-h-[297mm]'} ${over ? 'ring-4 ring-red-500' : ''}`}
+      style={{ zoom: scale }}
+      data-testid="a4-page"
+      data-orientation={wide ? 'landscape' : 'portrait'}
+      data-overflow={over ? 'true' : undefined}
+    >
+      {over && (
+        <p
+          className="absolute top-1 left-1/2 -translate-x-1/2 rounded bg-red-600 px-3 py-1 text-[14px] font-bold whitespace-nowrap text-white print:hidden"
+          role="alert"
+          data-testid="a4-page-overflow"
+        >
+          這張超過一頁，列印時後面會跳到下一張紙
+        </p>
+      )}
+      <div ref={inner}>{children}</div>
     </div>
   );
 }

@@ -53,6 +53,9 @@ function StampBox({ size }: { size: string }) {
   );
 }
 
+/** 「大會紀錄：○○」那一行佔的高度（mm）：一定要算進去，不然簽名欄會被擠到第 2 頁（12/7 老師回報） */
+const MEET_RECORD_MM = 7;
+
 /** 每列的高度（mm）：姓名留兩行（班級＋姓名），成績欄留大一點好手寫 */
 const TRACK_ROW_MM: Record<string, number> = {
   姓名: 15,
@@ -63,8 +66,8 @@ const TRACK_ROW_MM: Record<string, number> = {
   備註: 9,
 };
 
-/** 徑賽記錄表每頁可用高度（mm）：190 − 標題 − 項目列 − 表頭 − 簽名欄 */
-const TRACK_BODY_MM = 190 - 10 - 7 - 7 - 18;
+/** 徑賽記錄表每頁可用高度（mm）：190 − 標題 − 項目列 − 表頭 − 簽名欄（含大會章 16mm）− 餘裕（列印時字、框線會多佔一點） */
+const TRACK_BODY_MM = 190 - 10 - 8 - 8 - 21 - 6;
 
 /**
  * 徑賽記錄表（一張 A4 橫式，內容寬 277mm、高 190mm）：照學校紙本，同一性別一張、最多四組，
@@ -79,7 +82,7 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
   const notes = blocks.flatMap((b) => (b.note ? [b.note] : []));
   const meetRecord = blocks.find((b) => b.meetRecord)?.meetRecord ?? null;
   const rowsMm = blocks.reduce((n, b) => n + trackRowLabels(b).reduce((m, l) => m + (TRACK_ROW_MM[l] ?? 10), 0), 0) || 1;
-  const space = TRACK_BODY_MM - notes.length * 7 - (meetRecord ? 6 : 0);
+  const space = TRACK_BODY_MM - notes.length * 7 - (meetRecord ? MEET_RECORD_MM : 0);
   const scale = Math.min(1, space / rowsMm);
   const compact = scale < 0.85;
   return (
@@ -235,13 +238,13 @@ function trackCell(label: string, l: TrackLane, compact = false): ReactNode {
   }
 }
 
-/** 田賽每頁可用高度（mm）：273 − 標題、規則 − 表頭 − 簽名欄 */
-const FIELD_BODY_MM = 273 - 22 - 10 - 36;
+/** 田賽每頁可用高度（mm）：273 − 標題、規則 − 表頭 − 簽名欄（含大會章 28mm）− 餘裕 */
+const FIELD_BODY_MM = 273 - 22 - 10 - 36 - 5;
 
 /** 列高：盡量印在同一張（最高 11mm 好手寫，最低 7mm） */
 function fieldRowMm(sheet: RecordSheet): number {
   const rows = sheet.groups.reduce((n, g) => n + g.rows.length, 0) || 1;
-  const space = FIELD_BODY_MM - (sheet.note ? 8 : 0);
+  const space = FIELD_BODY_MM - (sheet.note ? 8 : 0) - (sheet.meetRecord ? MEET_RECORD_MM : 0);
   return Math.max(7, Math.min(11, Math.floor((space / rows) * 10) / 10));
 }
 
@@ -364,14 +367,14 @@ export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSh
   );
 }
 
-/** 跳高每頁可用高度（mm）：A4 橫式 190 − 標題、規則 − 表頭 − 簽名欄 */
-const HIGH_BODY_MM = 190 - 22 - 12 - 36;
+/** 跳高每頁可用高度（mm）：A4 橫式 190 − 標題、規則 − 表頭 − 簽名欄（含大會章 28mm）− 餘裕 */
+const HIGH_BODY_MM = 190 - 22 - 12 - 36 - 5;
 
 /** 跳高記錄表（照學校紙本，A4 橫式）：參賽項目｜班級｜姓名｜編號｜一個高度一欄（每格三小格寫 ○ ×）｜最佳成績｜名次 */
 export function HighJumpRecordPage({ sheet, title, copy = null }: { sheet: RecordSheet; title?: string; copy?: string | null }) {
   const cols = recordColumns(sheet);
   const rows = sheet.groups.flatMap((g) => g.rows);
-  const space = HIGH_BODY_MM - (sheet.note ? 8 : 0);
+  const space = HIGH_BODY_MM - (sheet.note ? 8 : 0) - (sheet.meetRecord ? MEET_RECORD_MM : 0);
   const h = Math.max(9, Math.min(13.5, Math.floor((space / (rows.length || 1)) * 10) / 10));
   const isHeight = (c: string) => c === '';
   return (

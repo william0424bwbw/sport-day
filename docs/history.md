@@ -720,3 +720,4 @@ async function pollCloudUpdates() {
 - 2026-12-04【AI 小助手】後台「系統」頁：管理者打字 → Claude（claude-opus-5-5）提出要改的顯示設定（白名單 7 項）→ 前後對照、確定才存、可復原；金鑰 ANTHROPIC_API_KEY 用 bash scripts/ai-key.sh 設定（使用者決定運動會前就上線）
 - 2026-12-04【檢錄單排版、大隊接力背心顏色】檢錄單一班一格：姓名不縮、勾選框靠右（窄格備註格縮小）；成績記錄表大隊接力每班印號碼背心顏色（之前只有對列接力有顏色）
 - 2026-12-04【AI 小助手改用免費 AI】使用者不想付費 → 改用 Cloudflare Workers AI（wrangler.jsonc 的 ai 綁定，免費每天 10,000 neurons、用完當天停、不扣錢）；比較 llama-3.3-70b／mistral-small-3.1／gemma-3 後選 @cf/openai/gpt-oss-120b（中文最穩）；顯示設定只給部分欄位、文字沒加引號也接受；移除 @anthropic-ai/sdk 和 scripts/ai-key.sh
+- 2026-12-07【記錄表跳頁、4×100 接力背心】老師回報五六年級 60M、100M、跳高記錄表列印時簽名欄、大會章跑到第 2 頁：原因是「大會紀錄：○○」那一行沒算進高度（之前只看預覽沒印 PDF，沒抓到）→ 重算徑賽、田賽、跳高可用高度（含大會紀錄、多留餘裕），用正式資料重印 20 張都 1 頁；A4 預覽超過一頁加紅框提醒；新增 tests/e2e/print-pages.spec.ts 真的印 PDF 數頁數。4×100 接力在抽籤分組每隊多一欄「背心」（settings.relayBibs，和大隊接力的背心不同，使用者 12/7 決定），印在 400 接力記錄表

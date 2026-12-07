@@ -1,6 +1,7 @@
 // 抽籤分組（管理者）：印空白抽籤表帶去現場抽 → 回來照紙本輸入「組-道」→ 儲存。
 // 畫面排版和紙本一樣：一個項目＋性別一塊、每班一格；Enter 跳下一格，也可以整欄貼上。
 // 大隊接力另外輸入各班棒子／號碼衣顏色和每班人數（存在專案設定 settings.bigRelay，和抽籤結果一起按「儲存」）。
+// 4×100 接力每一隊另外輸入號碼背心顏色（settings.relayBibs，和大隊接力的背心不同；印在 400 接力記錄表）。
 // 對列接力（一、二年級）不抽籤：只輸入各班顏色、每班人數（同樣存在 settings.bigRelay 的那個年級，顏色放 baton）。
 // 個人徑賽一班兩位都列在同一塊，旁邊寫姓名（管理者看到全名）。
 // 自動檢查：同一組同一道兩班（紅）、道次超過範圍（紅）、有報名沒填（黃）；整塊填好後，同班兩位同一組、人少的組用了平常不用的道（黃）。
@@ -13,6 +14,8 @@ import {
   BIG_RELAY_COUNT_MAX,
   bigRelayOf,
   bigRelaySetting,
+  RELAY_BIB_MAX,
+  relayBibsOf,
   classesOfGrade,
   GRADES,
   type BigRelayGrade,
@@ -20,6 +23,7 @@ import {
 import {
   BIG_RELAY,
   CLASS_RELAY,
+  isTeamRelay,
   classRelayGrades,
   cellHasEntrant,
   checkDraws,
@@ -96,6 +100,12 @@ const sameCodes = (a: Record<string, string>, b: Record<string, string>) => {
   return ka.length === kb.length && ka.every((k) => normalize(a[k]) === normalize(b[k] ?? ''));
 };
 
+/** 接力背心顏色有沒有改（空白、前後空格不算） */
+const sameBibs = (a: Record<string, string>, b: Record<string, string>) => {
+  const ids = new Set([...Object.keys(a), ...Object.keys(b)]);
+  return [...ids].every((id) => (a[id] ?? '').trim() === (b[id] ?? '').trim());
+};
+
 const EMPTY_RELAY: BigRelayGrade = { count: null, colors: {} };
 
 /** 大隊接力設定有沒有改（空白、前後空格不算） */
@@ -127,10 +137,12 @@ export function DrawEditor() {
   const gradeClasses = useGradeClasses(grade);
   const saved = useMemo(() => savedOfGrade(draws.codes, grade), [draws.codes, grade]);
   const savedRelay = useMemo(() => bigRelayOf(settings)[grade] ?? EMPTY_RELAY, [settings, grade]);
+  // 4×100 接力各隊背心顏色（settings.relayBibs；和大隊接力的背心分開）
+  const savedBibs = useMemo(() => savedOfGrade(relayBibsOf(settings), grade), [settings, grade]);
   // 草稿：換年級時換成雲端的內容；同一個年級讀到雲端資料（剛打開時讀完、別人存了、儲存、復原後）時，
   // 自己改過還沒存的格子保留，其他換成雲端的（見 draftMerge.ts；網路慢時才不會把輸入到一半的洗掉）
-  const token = `${grade}-${draws.version}-${JSON.stringify(bigRelaySetting(savedRelay))}`;
-  const fresh = { token, grade, base: saved, draft: saved, baseRelay: savedRelay, relay: savedRelay };
+  const token = `${grade}-${draws.version}-${JSON.stringify(bigRelaySetting(savedRelay))}-${JSON.stringify(savedBibs)}`;
+  const fresh = { token, grade, base: saved, draft: saved, baseRelay: savedRelay, relay: savedRelay, baseBibs: savedBibs, bibs: savedBibs };
   const [state, setState] = useState(fresh);
   const current =
     state.token === token
@@ -141,12 +153,14 @@ export function DrawEditor() {
             ...fresh,
             draft: mergeCodes(state.base, state.draft, saved),
             relay: mergeRelay(state.baseRelay, state.relay, savedRelay),
+            bibs: mergeCodes(state.baseBibs, state.bibs, savedBibs),
           };
   if (current !== state) setState(current);
-  const { draft, relay } = current;
+  const { draft, relay, bibs } = current;
   const setDraft = (update: (d: Record<string, string>) => Record<string, string>) =>
     setState((s) => ({ ...s, draft: update(s.draft) }));
   const setRelay = (update: (r: BigRelayGrade) => BigRelayGrade) => setState((s) => ({ ...s, relay: update(s.relay) }));
+  const setBib = (id: string, value: string) => setState((s) => ({ ...s, bibs: { ...s.bibs, [id]: value } }));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -156,7 +170,8 @@ export function DrawEditor() {
 
   const codesDirty = !sameCodes(draft, saved);
   const relayDirty = !sameRelay(relay, savedRelay);
-  const dirty = codesDirty || relayDirty;
+  const bibsDirty = !sameBibs(bibs, savedBibs);
+  const dirty = codesDirty || relayDirty || bibsDirty;
   const check = useMemo(() => checkDraws(blocks, draft, lanes, entries, usage, pins), [blocks, draft, lanes, entries, usage, pins]);
 
   const publishedAt = draws.published[grade];
@@ -236,10 +251,16 @@ export function DrawEditor() {
         else delete all[String(grade)];
         if (!(await saveSettings({ bigRelay: all }))) return;
       }
+      if (bibsDirty) {
+        const all = Object.fromEntries(Object.entries(relayBibsOf(settings)).filter(([id]) => !id.startsWith(String(grade))));
+        for (const [id, v] of Object.entries(bibs)) if (v.trim()) all[id] = v.trim().slice(0, RELAY_BIB_MAX);
+        if (!(await saveSettings({ relayBibs: all }))) return;
+      }
       if (codesDirty) {
         const res = await draws.save(grade, codes);
         toast(`已儲存${GRADES[grade - 1].label}抽籤結果（${res.saved} 格）`, 'success');
-      } else toast(`已儲存${GRADES[grade - 1].label}${classRelay ? CLASS_RELAY : BIG_RELAY}的顏色與人數`, 'success');
+      } else if (relayDirty) toast(`已儲存${GRADES[grade - 1].label}${classRelay ? CLASS_RELAY : BIG_RELAY}的顏色與人數`, 'success');
+      else toast(`已儲存${GRADES[grade - 1].label}4×100接力的背心顏色`, 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : '儲存失敗', 'error');
     } finally {
@@ -482,6 +503,8 @@ export function DrawEditor() {
                 onChange={(patch) => setDraft((d) => ({ ...d, ...patch }))}
                 onComputerDraw={() => computerDraw(b)}
                 relay={b.item === BIG_RELAY ? relay : null}
+                bibs={isTeamRelay(b.item) ? bibs : null}
+                onBibChange={setBib}
                 onRelayChange={setRelay}
                 pins={pins}
                 lanes={lanes}
@@ -739,6 +762,8 @@ function DrawBlockCard({
   onComputerDraw,
   relay,
   onRelayChange,
+  bibs,
+  onBibChange,
   pins,
   lanes,
 }: {
@@ -751,6 +776,9 @@ function DrawBlockCard({
   /** 大隊接力：每班人數、各班顏色（其他項目 null） */
   relay: BigRelayGrade | null;
   onRelayChange: (update: (r: BigRelayGrade) => BigRelayGrade) => void;
+  /** 4×100 接力：各隊號碼背心顏色（抽籤格 id → 顏色；其他項目 null） */
+  bibs: Record<string, string> | null;
+  onBibChange: (id: string, value: string) => void;
   pins: HeatPins;
   lanes: number;
 }) {
@@ -843,12 +871,13 @@ function DrawBlockCard({
       {relay && <HeatPinSettings block={block} pins={pins} lanes={lanes} entries={entries} />}
       <table className="w-full text-sm">
         {/* 大隊接力多兩欄顏色：顯示欄名，避免棒子、號碼衣填反 */}
-        <thead className={relay ? "bg-slate-50 text-xs text-slate-500" : "sr-only"}>
+        <thead className={relay || bibs ? "bg-slate-50 text-xs text-slate-500" : "sr-only"}>
           <tr>
             <th className="px-2.5 py-1 text-left font-semibold">班級</th>
             <th className="px-1.5 py-1 font-semibold">組-道</th>
             {relay && <th className="px-1 py-1 font-semibold">棒子</th>}
             {relay && <th className="px-1 py-1 font-semibold">號碼衣</th>}
+            {bibs && <th className="px-1 py-1 font-semibold">背心</th>}
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100">
@@ -868,7 +897,7 @@ function DrawBlockCard({
                     </span>
                   )}
                 </th>
-                <td className={cn('px-1.5 py-1', relay && 'w-[4.75rem]')}>
+                <td className={cn('px-1.5 py-1', (relay || bibs) && 'w-[4.75rem]')}>
                   <input
                     data-draw-input
                     data-testid={`draw-${id}`}
@@ -902,6 +931,22 @@ function DrawBlockCard({
                 </td>
                 {relay && <td className="py-1 pr-1">{colorInput(cls, 'baton')}</td>}
                 {relay && <td className="py-1 pr-1.5">{colorInput(cls, 'bib')}</td>}
+                {bibs && (
+                  <td className="w-[5.5rem] py-1 pr-1.5">
+                    <input
+                      data-draw-input
+                      data-testid={`relaybib-${id}`}
+                      value={bibs[id] ?? ''}
+                      maxLength={RELAY_BIB_MAX}
+                      placeholder="背心"
+                      onChange={(e) => onBibChange(id, e.target.value)}
+                      onKeyDown={onKeyDown}
+                      autoComplete="off"
+                      aria-label={`${block.label} ${cls} 背心顏色`}
+                      className="h-9 w-full min-w-0 rounded-lg border border-slate-300 bg-white px-1 text-center text-sm font-bold placeholder:text-xs placeholder:font-normal placeholder:text-slate-400"
+                    />
+                  </td>
+                )}
               </tr>
             );
           })}

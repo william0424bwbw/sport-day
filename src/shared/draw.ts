@@ -17,6 +17,8 @@ export const BIG_RELAY = '大隊接力';
 export const CLASS_RELAY = '對列接力';
 /** 全班參加的接力（一班一隊、性別「全」） */
 export const isWholeClassRelay = (item: string) => item === BIG_RELAY || item === CLASS_RELAY;
+/** 分隊的接力（例 4×100 接力：一班男女各一隊、要抽組道）：每一隊可以填號碼背心顏色（settings.relayBibs） */
+export const isTeamRelay = (item: string) => item.includes('接力') && !isWholeClassRelay(item);
 /** 要抽組別道次的項目（田賽不分道，用不到） */
 export const DRAW_ITEMS = ['60M', '100M', RELAY_ITEM, BIG_RELAY] as const;
 export type DrawItem = (typeof DRAW_ITEMS)[number];

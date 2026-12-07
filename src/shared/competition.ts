@@ -268,3 +268,22 @@ export function defaultFieldRuleText(item: string): string {
 export function fieldRuleText(item: string, places: number, custom: Record<string, string> = {}): string {
   return (custom[item] || defaultFieldRuleText(item)).replace(/\{N\}/g, String(places));
 }
+
+/** 分隊接力（例 4×100 接力）號碼背心顏色的長度上限、筆數上限 */
+export const RELAY_BIB_MAX = 12;
+export const RELAY_BIBS_LIMIT = 600;
+
+/**
+ * 分隊接力（例 4×100 接力）各隊號碼背心顏色（settings.relayBibs，抽籤分組輸入）：抽籤格 id（例 601-4×100接力-女-1）→ 顏色。
+ * 和大隊接力的背心分開（使用者 12/7：400 接力是不同的背心）。不合格、空白的略過。
+ */
+export function relayBibsOf(settings: ProjectSettings | undefined): Record<string, string> {
+  const raw = settings?.relayBibs;
+  const out: Record<string, string> = {};
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+  for (const [id, v] of Object.entries(raw as Record<string, unknown>)) {
+    const color = typeof v === 'string' ? v.trim().slice(0, RELAY_BIB_MAX) : '';
+    if (color) out[id] = color;
+  }
+  return out;
+}

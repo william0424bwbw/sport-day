@@ -166,6 +166,7 @@ const FIELD_LABELS: Record<ChangeKind, Record<string, string>> = {
     meetDate: '運動會日期',
     staffJobs: '分工',
     bigRelay: '大隊接力設定',
+    relayBibs: '接力背心顏色',
     drawLanes: '抽籤每組道數',
     drawLaneUsage: '抽籤用哪幾道',
     drawHeatPins: '抽籤固定組別',

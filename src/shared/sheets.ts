@@ -12,7 +12,7 @@ import {
   type BigRelayGrade,
   type ScoringRule,
 } from './competition';
-import { BIG_RELAY, CLASS_RELAY, DEFAULT_LANES, drawIdOfEntry, fieldOrderNo, isWholeClassRelay } from './draw';
+import { BIG_RELAY, CLASS_RELAY, DEFAULT_LANES, drawId, drawIdOfEntry, type DrawGender, fieldOrderNo, isTeamRelay, isWholeClassRelay } from './draw';
 import { eventRosterMatch, itemsInTitle } from './eventRoster';
 import {
   awardPlacesOfUnit,
@@ -63,6 +63,8 @@ export interface SheetInput {
   awardSlots?: Record<string, string>;
   /** 大隊接力每班人數、各班顏色（settings.bigRelay，見 bigRelayOf）；沒有 = 都沒填 */
   bigRelay?: Record<number, BigRelayGrade>;
+  /** 分隊接力（例 4×100 接力）各隊號碼背心顏色（settings.relayBibs，見 relayBibsOf）：抽籤格 id → 顏色 */
+  relayBibs?: Record<string, string>;
   /** 大會名稱（settings.meetName，見 meetNameOf）；成績記錄表標題的開頭，沒有 = 不寫 */
   meetName?: string;
   /** 田賽記錄表自訂規則（settings.fieldRuleTexts，見 fieldRuleTextsOf） */
@@ -441,6 +443,8 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
     const byClass = def.item === CLASS_RELAY;
     // 各班顏色（settings.bigRelay）：對列接力只有一個顏色（存在 baton）；大隊接力印號碼背心顏色（bib，沒填才用棒子顏色）
     const colors = isWholeClassRelay(def.item) ? input.bigRelay?.[def.grade]?.colors : undefined;
+    // 分隊接力（4×100）：每一隊自己的背心顏色（settings.relayBibs，依抽籤格 id）
+    const bibs = isTeamRelay(def.item) ? (input.relayBibs ?? {}) : undefined;
     const colorOf = (cls: string) => {
       const c = colors?.[cls];
       return (byClass ? c?.baton : c?.bib || c?.baton) ?? '';
@@ -449,6 +453,11 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
       const lanes = g.rows.map((r) => {
         const h = heatRows.get(r.key);
         const lane: TrackLane = { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '' };
+        // 成績列的 key 是「班級-項目-性別」，抽籤格多一個「-1」
+        if (bibs) {
+          const bib = bibs[drawId(r.classCode, def.item, def.gender as DrawGender, 1)];
+          return bib ? { ...lane, color: bib } : lane;
+        }
         return colors ? { ...lane, color: colorOf(r.classCode) } : lane;
       });
       blocks.push({
