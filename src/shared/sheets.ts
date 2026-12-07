@@ -727,6 +727,15 @@ export function checkInGridColumns(cells: number): number {
 /** 檢錄名單區塊順序：年級由小到大，同年級女生在前（二女、二男、三女、三男；照裁判編制） */
 const GENDER_ORDER: Record<ResultGender, number> = { 女: 0, 男: 1, 全: 2 };
 
+/**
+ * 一筆賽程有好幾個項目時（例「100M + 60M 徑賽決賽」）照標題寫的先後跑：先跑完全部年級的 100M（每個年級女再男），再換 60M
+ * （12/7 使用者：跟賽程一樣）。司令台道次介紹、檢錄名單都照這個順序。標題沒寫到的項目排最後。
+ */
+function itemOrder(ev: ScheduleEvent, item: string): number {
+  const i = (ev.title || '').indexOf(item);
+  return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+}
+
 /** 依 key 排（穩定排序：同一隊的隊員維持棒次順序） */
 const byKey = <T extends { key: string }>(list: T[]): T[] => [...list].sort((a, b) => a.key.localeCompare(b.key));
 
@@ -763,7 +772,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
     if (!m) continue;
     const defs = input.defs
       .filter((d) => unitInMatch(d, m) && (opts.grade == null || d.grade === opts.grade) && eventRound(ev, hasHeatDef(d, input.defs)) === d.round)
-      .sort((a, b) => a.grade - b.grade || GENDER_ORDER[a.gender] - GENDER_ORDER[b.gender]);
+      .sort((a, b) => itemOrder(ev, a.item) - itemOrder(ev, b.item) || a.grade - b.grade || GENDER_ORDER[a.gender] - GENDER_ORDER[b.gender]);
     if (defs.length === 0) continue;
     const groups: CheckInGroup[] = [];
     const blocks: CheckInBlock[] = [];

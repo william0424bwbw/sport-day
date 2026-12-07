@@ -599,3 +599,21 @@ describe('各班參賽名單', () => {
     expect(t.rows).toHaveLength(entries.length);
   });
 });
+
+describe('一筆賽程好幾個項目的順序', () => {
+  it('「100M + 60M 徑賽決賽」：先全部年級的 100M（每個年級女再男），再換 60M（12/7 使用者：跟賽程一樣）', () => {
+    const list: RosterEntry[] = [5, 6].flatMap((g) =>
+      (['60M', '100M'] as const).flatMap((item) =>
+        (['男', '女'] as const).map((gender) => ({ ...entry(`${g}01`, item, gender, 1, `${g}${item}${gender}`), grade: g })),
+      ),
+    );
+    const evs = [ev('e-final', '100M + 60M 徑賽決賽', 'd2', 570, { audienceIds: ['五年級', '六年級'] })];
+    const cbg = { 5: ['501'], 6: ['601'] };
+    const sheetDefs = resultUnits(list, evs, cbg);
+    const [sheet] = checkInSheets({ defs: sheetDefs, units: {}, entries: list, drawCodes: {}, classesByGrade: cbg, events: evs, days, venues, rules: DEFAULT_SCORING_RULES });
+    expect(sheet.unitIds).toEqual([
+      '5-100M-女-final', '5-100M-男-final', '6-100M-女-final', '6-100M-男-final',
+      '5-60M-女-final', '5-60M-男-final', '6-60M-女-final', '6-60M-男-final',
+    ]);
+  });
+});
