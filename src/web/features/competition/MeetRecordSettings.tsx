@@ -7,6 +7,7 @@ import {
   MEET_RECORD_HOLDER_MAX,
   MEET_RECORD_MARK_MAX,
   meetRecordKey,
+  meetRecordLine,
   meetRecordMarkError,
   meetRecordsOf,
   CLOSE_RACE,
@@ -15,7 +16,7 @@ import {
   recordNearSchema,
   type MeetRecords,
 } from '@shared/meetRecords';
-import { displayMark, itemKind } from '@shared/results';
+import { itemKind } from '@shared/results';
 import { useProject } from '../../stores/project';
 import { saveSettings } from '../../stores/staff';
 import { staffAuth } from '../../stores/results';
@@ -100,17 +101,23 @@ export function MeetRecordSettings() {
             {list.map((x) => {
               const r = records[x.key];
               return (
-                <li key={`${x.key}-${r?.mark ?? ''}-${r?.holder ?? ''}`} className="grid gap-2 px-3 py-2 sm:grid-cols-[9rem_8rem_1fr] sm:items-center" data-testid="meet-record-row" data-key={x.key}>
+                <li key={`${x.key}-${r?.mark ?? ''}-${r?.holder ?? ''}`} className="grid gap-2 px-3 py-2 sm:grid-cols-[9rem_10rem_1fr] sm:items-center" data-testid="meet-record-row" data-key={x.key}>
                   <span className="font-semibold text-slate-800">{x.label}</span>
-                  <input
-                    defaultValue={r?.mark ?? ''}
-                    maxLength={MEET_RECORD_MARK_MAX}
-                    placeholder={itemKind(x.item) === 'track' ? '秒數，例 9.8' : '公尺，例 3.25'}
-                    aria-label={`${x.label} 大會紀錄成績`}
-                    onBlur={(e) => change(x, { mark: e.target.value })}
-                    className={cn(inputCls, 'font-mono')}
-                    data-testid="meet-record-mark"
-                  />
+                  {/* 輸入框旁寫單位（12/7 使用者：大會紀錄每個地方都要有單位） */}
+                  <span className="flex items-center gap-1.5">
+                    <input
+                      defaultValue={r?.mark ?? ''}
+                      maxLength={MEET_RECORD_MARK_MAX}
+                      placeholder={itemKind(x.item) === 'track' ? '例 9.8' : '例 3.25'}
+                      aria-label={`${x.label} 大會紀錄成績`}
+                      onBlur={(e) => change(x, { mark: e.target.value })}
+                      className={cn(inputCls, 'min-w-0 flex-1 font-mono')}
+                      data-testid="meet-record-mark"
+                    />
+                    <span className="shrink-0 text-sm font-semibold text-slate-600" data-testid="meet-record-unit">
+                      {itemKind(x.item) === 'track' ? '秒' : '公尺'}
+                    </span>
+                  </span>
                   <input
                     defaultValue={r?.holder ?? ''}
                     maxLength={MEET_RECORD_HOLDER_MAX}
@@ -120,7 +127,7 @@ export function MeetRecordSettings() {
                     className={inputCls}
                     data-testid="meet-record-holder"
                   />
-                  {r && <span className="text-xs text-slate-500 sm:col-start-2 sm:col-end-4">記錄表印：大會紀錄：{displayMark(x.item, r.mark)}</span>}
+                  {r && <span className="text-xs text-slate-500 sm:col-start-2 sm:col-end-4" data-testid="meet-record-preview">記錄表印：{meetRecordLine(x.item, r)}</span>}
                 </li>
               );
             })}

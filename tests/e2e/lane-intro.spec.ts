@@ -54,6 +54,23 @@ test('道次介紹：一組一張照道次念，介紹完跳下一組；大隊�
   await expect(again.getByTestId('now-running-heat').first()).toHaveAttribute('data-done', 'true');
   await expect(again.getByTestId('now-running-title')).toHaveText('六年級女生組60公尺 預賽 第2組');
 
+  await expect(again.getByTestId('now-running-undo-hint')).toContainText('長按綠色的組別號碼');
+  // 按錯「介紹完」：長按綠色的第 1 組 → 改回還沒介紹、跳回第 1 組（12/7 使用者）
+  const chip = again.getByTestId('now-running-heat').first();
+  await chip.hover();
+  await page.mouse.down();
+  await page.waitForTimeout(900);
+  await page.mouse.up();
+  await expect(chip).not.toHaveAttribute('data-done', 'true');
+  await expect(again.getByTestId('now-running-undo-hint')).toHaveCount(0);
+  await expect(again.getByTestId('now-running-title')).toHaveText('六年級女生組60公尺 預賽 第1組');
+  // 短按只是切換組別，不會改回
+  await again.getByTestId('now-running-done').click();
+  await expect(chip).toHaveAttribute('data-done', 'true');
+  await chip.click();
+  await expect(chip).toHaveAttribute('data-done', 'true');
+  await expect(again.getByTestId('now-running-title')).toHaveText('六年級女生組60公尺 預賽 第1組');
+
   // 大隊接力：念顏色
   await again.getByTestId('now-running-event').selectOption('ev-big');
   await expect(again.getByTestId('now-running-line').first()).toHaveText('第 1 道　601　紅棒・黃衣');

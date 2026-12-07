@@ -4,7 +4,7 @@
 // 念完按「介紹完，下一組」（只記在這台裝置，給司令台自己知道念到哪；發令自己等播報念完，不用看）。
 // 名單、道次來自成績記錄表（抽籤、決賽道次）；那邊改了這裡跟著變。邏輯在 shared/laneIntro.ts。
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Megaphone } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { introHeats, introLineText, liveIntroEvent } from '@shared/laneIntro';
 import { itemKind } from '@shared/results';
 import { checkInSheets, recordSheets } from '@shared/sheets';
@@ -13,6 +13,7 @@ import { KEYS, readJSON, writeJSON } from '../../services/storage';
 import { useProject } from '../../stores/project';
 import { useSession } from '../../stores/session';
 import { cn } from '../../ui/cn';
+import { toast } from '../../ui/Toast';
 import { useSheetInput } from '../results/sheetData';
 
 export function NowRunningCard() {
@@ -76,6 +77,15 @@ export function NowRunningCard() {
     setDone([...new Set([...done, heat.key])]);
     if (index < heats.length - 1) go(index + 1);
   };
+  /** 按錯「介紹完」：長按綠色的組別號碼改回「還沒介紹」，並跳回那一組（12/7 使用者） */
+  const undo = (i: number) => {
+    const h = heats[i];
+    if (!h || !done.has(h.key)) return;
+    setDone([...done].filter((k) => k !== h.key));
+    go(i);
+    toast(`第 ${i + 1} 組改回「還沒介紹」`, 'success');
+  };
+  const press = useLongPress(undo);
 
   if (sheets.length === 0) return null;
   return (
@@ -119,7 +129,9 @@ export function NowRunningCard() {
                 <li key={h.key}>
                   <button
                     type="button"
-                    onClick={() => go(i)}
+                    onClick={() => press.clicked() && go(i)}
+                    {...(done.has(h.key) ? press.bind(i) : {})}
+                    title={done.has(h.key) ? '長按改回「還沒介紹」' : undefined}
                     aria-current={i === index ? 'step' : undefined}
                     className={cn(
                       'inline-flex min-h-9 items-center gap-1 rounded-lg border px-2.5 text-sm font-bold',
@@ -134,6 +146,16 @@ export function NowRunningCard() {
                 </li>
               ))}
             </ol>
+          )}
+          {/* 有介紹完的組才標：按錯怎麼改回（12/7 使用者：標注上去） */}
+          {heats.some((h) => done.has(h.key)) && (
+            <p
+              className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1.5 text-sm font-bold text-emerald-900"
+              data-testid="now-running-undo-hint"
+            >
+              <Check className="size-4 shrink-0" aria-hidden />
+              按錯「介紹完」？長按綠色的組別號碼（約 1 秒），就會改回「還沒介紹」。
+            </p>
           )}
 
           {heat ? (
@@ -190,10 +212,47 @@ export function NowRunningCard() {
             <p className="text-sm text-rose-900/80">這一項還沒有名單。</p>
           )}
           <p className="text-xs text-rose-900/70">
-            名單、道次照抽籤分組和決賽道次；大隊接力、對列接力的顏色在「抽籤分組」輸入。「介紹完」只記在這台裝置。
+            名單、道次照抽籤分組和決賽道次；接力的顏色在「抽籤分組」輸入。「介紹完」只記在這台裝置。
           </p>
         </div>
       )}
     </section>
   );
+}
+
+/**
+ * 長按（0.6 秒）：手機、電腦都能用。長按觸發後，放開時那一下點擊不算（不會又跳組）。
+ * bind(i) 掛在按鈕上；onClick 先問 clicked()，false = 剛剛是長按。
+ */
+function useLongPress(onLong: (i: number) => void, ms = 600) {
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fired = useRef(false);
+  const cancel = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+  };
+  return {
+    bind: (i: number) => ({
+      onPointerDown: (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        fired.current = false;
+        cancel();
+        timer.current = setTimeout(() => {
+          fired.current = true;
+          onLong(i);
+        }, ms);
+      },
+      onPointerUp: cancel,
+      onPointerLeave: cancel,
+      onPointerCancel: cancel,
+      // 手機長按不要跳出系統選單
+      onContextMenu: (e: { preventDefault: () => void }) => e.preventDefault(),
+      style: { WebkitTouchCallout: 'none', userSelect: 'none' } as const,
+    }),
+    clicked: () => {
+      if (!fired.current) return true;
+      fired.current = false;
+      return false;
+    },
+  };
 }

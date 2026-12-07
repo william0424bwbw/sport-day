@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { compareToRecord, meetRecordKey, meetRecordLine, meetRecordMarkError, meetRecordsOf, recordResults } from './meetRecords';
+import { compareToRecord, markWithUnit, meetRecordKey, meetRecordLine, meetRecordMarkError, meetRecordsOf, recordResults } from './meetRecords';
 import { projectSettingsSchema } from './schema';
 
 describe('大會紀錄（P10）', () => {
@@ -34,7 +34,10 @@ describe('大會紀錄（P10）', () => {
   it('記錄表的一行、看不懂的成績、設定讀取', () => {
     expect(meetRecordLine('60M', { mark: '8.9', holder: '601 王小明' })).toBe('大會紀錄：8.90 秒（601 王小明）');
     expect(meetRecordLine('跳高', { mark: '1.33', holder: '李承叡，111 年' })).toBe('大會紀錄：1.33 公尺（李承叡，111 年）');
-    expect(meetRecordLine('4×100接力', { mark: '1:01.02' })).toBe('大會紀錄：1:01.02');
+    expect(meetRecordLine('4×100接力', { mark: '1:01.02' })).toBe('大會紀錄：1 分 01.02 秒');
+    expect(meetRecordLine('4×100接力', { mark: '60.64', holder: '楊佩樺等，104 年' })).toBe('大會紀錄：1 分 00.64 秒（楊佩樺等，104 年）');
+    expect(markWithUnit('跳遠', '3.2')).toBe('3.20 公尺');
+    expect(markWithUnit('60M', '看不懂')).toBe('看不懂');
     expect(meetRecordLine('60M', null)).toBeNull();
     expect(meetRecordMarkError('60M', 'abc')).not.toBeNull();
     expect(meetRecordMarkError('60M', '8.9')).toBeNull();

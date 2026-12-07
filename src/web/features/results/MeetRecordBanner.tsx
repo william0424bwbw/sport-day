@@ -1,7 +1,7 @@
 // P10：成績登錄時顯示這個項目的大會紀錄；有人破紀錄（或平紀錄）馬上標出來（還沒存也會算）。
 import { Trophy } from 'lucide-react';
 import { useMemo } from 'react';
-import { meetRecordKey, meetRecordLine, meetRecordsOf, RECORD_LABELS, recordResults } from '@shared/meetRecords';
+import { markWithUnit, meetRecordKey, meetRecordLine, meetRecordsOf, RECORD_LABELS, recordResults } from '@shared/meetRecords';
 import type { UnitDef } from '@shared/results';
 import type { ResultRow } from '@shared/resultTypes';
 import type { RowPeople } from '@shared/sheets';
@@ -29,7 +29,7 @@ export function MeetRecordBanner({ def, rows, people }: { def: UnitDef; rows: Re
             const p = people(r);
             return (
               <li key={r.key} className="font-semibold">
-                {RECORD_LABELS[hits[r.key]]}：{r.classCode} {p.name ?? ''} {r.mark}
+                {RECORD_LABELS[hits[r.key]]}：{r.classCode} {p.name ?? ''} {markWithUnit(def.item, r.mark)}
               </li>
             );
           })}

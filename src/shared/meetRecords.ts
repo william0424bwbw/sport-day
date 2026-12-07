@@ -81,16 +81,21 @@ export function recordResults(item: string, rows: readonly Pick<ResultRow, 'key'
 /** 成績記錄表最下面的一行：大會紀錄：9.8 秒（601 王小明 112 學年度）；沒有紀錄 = null */
 export function meetRecordLine(item: string, record: MeetRecord | null | undefined): string | null {
   if (!record) return null;
-  const mark = displayMark(item, record.mark) || record.mark;
-  return `大會紀錄：${mark}${markUnit(item, record.mark)}${record.holder ? `（${record.holder}）` : ''}`;
+  return `大會紀錄：${markWithUnit(item, record.mark)}${record.holder ? `（${record.holder}）` : ''}`;
 }
 
-/** 成績的單位（12/7 使用者：記錄表只印數字看不懂）：田賽「公尺」、徑賽「秒」（1:05.30 這種分:秒寫法不加） */
-export function markUnit(item: string, mark: string): string {
+/**
+ * 成績加單位（12/7 使用者：只有數字看不懂，每個地方都要有單位）：
+ * 田賽「3.25 公尺」、徑賽「8.95 秒」、一分鐘以上「1 分 00.64 秒」；看不懂的原樣。
+ */
+export function markWithUnit(item: string, mark: string): string {
   const v = parseMark(item, mark);
-  if (typeof v !== 'number') return '';
-  if (itemKind(item) === 'field') return ' 公尺';
-  return v < 60 ? ' 秒' : '';
+  if (typeof v !== 'number') return mark.trim();
+  if (itemKind(item) === 'field') return `${displayMark(item, mark)} 公尺`;
+  if (v < 60) return `${displayMark(item, mark)} 秒`;
+  const min = Math.floor(v / 60);
+  const sec = Math.round((v - min * 60) * 100) / 100;
+  return `${min} 分 ${sec.toFixed(2).padStart(5, '0')} 秒`;
 }
 
 export const RECORD_LABELS: Record<RecordResult, string> = { break: '破大會紀錄', equal: '平大會紀錄' };
