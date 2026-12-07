@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject } from './helpers';
 
@@ -94,4 +95,52 @@ test('4×100 接力：抽籤分組填各隊背心顏色，記錄表印出來', a
   await unitEditor.getByRole('button', { name: '列印成績記錄表' }).click();
   const colors = unitEditor.getByTestId('record-sheet-print').getByTestId('sheet-preview').getByTestId('record-lane-color');
   await expect(colors).toHaveText(['（螢光綠背心）', '（橘背心）']);
+});
+
+test('檢錄名單印好幾張時，每一張都有抬頭和右上角「給誰」（12/7 使用者：少一張會不知道是哪一項、給誰）', async ({ page }) => {
+  test.setTimeout(180_000);
+  // 三～六年級 60M 預賽，每班男女各 2 人（印成好幾張）；要給「檢錄」「起點」各一份
+  const grades = [3, 4, 5, 6];
+  const classes = grades.flatMap((g) => Array.from({ length: 9 }, (_, i) => `${g}0${i + 1}`));
+  const entries = classes.flatMap((c, i) =>
+    (['男', '女'] as const).flatMap((gender) => [1, 2].map((slot) => ({ ...entry(c, '60M', gender, slot, `測${i}${gender}${slot}`), grade: Number(c[0]) }))),
+  );
+  const data = fixture();
+  data.events.push({
+    id: 'ev-ci', dateId: 'd1', venueIds: ['A'], startMin: 480, endMin: 540, checkInOffsetMin: 10, title: '60M 徑賽預賽',
+    audienceIds: ['三年級', '四年級', '五年級', '六年級'], checkInCopies: ['檢錄', '起點'],
+  });
+  await seedProject(page, { ...data, settings: { classCounts: { 3: 9, 4: 9, 5: 9, 6: 9 }, drawLanes: 6, meetName: '測試國小運動會' } });
+  expect((await page.request.put(api('/roster'), { headers: admin, data: { classes, entries } })).ok()).toBe(true);
+  for (const g of grades) {
+    const codes: Record<string, string> = {};
+    entries.filter((e) => e.grade === g).forEach((e, i) => (codes[e.id] = `${Math.floor(i / 6) + 1}-${(i % 6) + 1}`));
+    expect((await page.request.put(api('/draws'), { headers: admin, data: { grade: g, codes } })).ok()).toBe(true);
+  }
+
+  const app = await openAdmin(page, 'tables');
+  await app.getByTestId('admin-table-kinds').getByRole('button', { name: '檢錄名單' }).click();
+  const preview = app.getByTestId('export-preview');
+  await expect(preview.locator('[data-testid="checkin-sheet"][data-event-id="ev-ci"]')).toHaveCount(2, { timeout: 15_000 });
+  // 預覽：本來就會印好幾張，只提示張數，不標紅色「超過一頁」
+  await expect(preview.getByTestId('a4-page-overflow')).toHaveCount(0);
+  await expect(preview.getByTestId('a4-page-sheets').first()).toContainText('每張都有抬頭');
+
+  await page.emulateMedia({ media: 'print' });
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  await page.emulateMedia({ media: 'screen' });
+  // 要自己看 PDF 時：PDF_OUT=<路徑> 會存一份
+  if (process.env.PDF_OUT) writeFileSync(process.env.PDF_OUT, pdf);
+  const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length;
+  // 這一筆兩份（檢錄、起點），每份至少兩張（另外還有測試資料原本的決賽一張）
+  expect(pages).toBeGreaterThanOrEqual(4);
+  // 每一張都有抬頭：用 Chrome 讀回 PDF 的文字不方便，改成算「抬頭在列印版面出現幾次」= 張數
+  await page.emulateMedia({ media: 'print' });
+  const headersPerPage = await page.evaluate(() => {
+    // thead 在列印時每張重複：檢查抬頭是放在 thead 裡（瀏覽器負責重複）
+    const sheets = [...document.querySelectorAll('#print-root [data-testid="checkin-sheet"][data-event-id="ev-ci"]')];
+    return sheets.map((s) => !!s.querySelector('thead [data-testid="checkin-header"]') && !!s.querySelector('thead [data-testid="checkin-copy"]'));
+  });
+  await page.emulateMedia({ media: 'screen' });
+  expect(headersPerPage).toEqual([true, true]);
 });

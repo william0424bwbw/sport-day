@@ -66,6 +66,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
     sheet: ReactNode;
     empty: boolean;
     landscape?: boolean | boolean[];
+    /** 一項可以印好幾張（檢錄名單）：預覽只提示張數，不標「超過一頁」 */
+    multiPage?: boolean;
     items?: PickItem[];
     notice?: string | null;
     /** 列印前檢查（成績記錄表、檢錄名單） */
@@ -128,6 +130,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           sheet: <PrintPages pages={pages} />,
           empty: sheets.length === 0,
           landscape: true,
+          multiPage: true,
           items,
           checks,
         };
@@ -193,7 +196,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
       }
       preview={
         Array.isArray(out.preview) ? (
-          <A4Preview pages={out.preview} landscape={out.landscape} testId="export-preview" />
+          <A4Preview pages={out.preview} landscape={out.landscape} multiPage={out.multiPage} testId="export-preview" />
         ) : (
           <A4Preview testId="export-preview">{out.preview}</A4Preview>
         )
