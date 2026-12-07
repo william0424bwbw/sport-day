@@ -15,6 +15,8 @@ import { Segmented } from '../../components/settings/Segmented';
 import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { A4Preview } from '../A4Preview';
+import { chunk } from '../chunk';
+import { RepeatHeader } from '../RepeatHeader';
 
 interface Sheet {
   grade: number;
@@ -75,7 +77,7 @@ export function DrawPrint({ grade, codes, relay }: { grade: number; codes: Recor
         <Button variant="primary" icon={<Printer className="size-4" />} onClick={() => window.print()}>
           列印／另存 PDF
         </Button>
-        <span className="text-xs text-slate-500">一個年級一張 A4。</span>
+        <span className="text-xs text-slate-500">一個年級一張 A4；印不下時接到下一張，每張都有標題。</span>
       </div>
       <A4Preview testId="draw-preview">{content}</A4Preview>
       {createPortal(
@@ -108,12 +110,17 @@ function DrawSheets({
           className={i < sheets.length - 1 ? 'break-after-page' : undefined}
           data-testid="draw-sheet"
         >
-          <h2 className="mb-3 text-center text-[20px] font-bold text-black">
-            {meetName && meetName + '　'}
-            {GRADES[s.grade - 1].label} 徑賽抽籤分組表
-          </h2>
-          <div className="grid grid-cols-3 items-start gap-x-3 gap-y-3">
-            {s.blocks.map((b) => {
+          {/* 標題放在 thead：一個年級印成兩張時，第二張也有標題（12/7 使用者：每一頁都要有標題） */}
+          <RepeatHeader
+            header={
+              <h2 className="mb-1 text-center text-[20px] font-bold text-black" data-testid="draw-sheet-title">
+                {meetName && meetName + '　'}
+                {GRADES[s.grade - 1].label} 徑賽抽籤分組表
+              </h2>
+            }
+            rows={chunk(s.blocks, 3).map((row) => (
+          <div className="grid grid-cols-3 items-start gap-x-3">
+            {row.map((b) => {
               const relay = b.item === BIG_RELAY ? relayOf?.(s.grade) : null;
               const colors = relay && Object.keys(relay.colors).length > 0 ? relay.colors : null;
               // 個人徑賽一班兩位：多一欄姓名
@@ -161,6 +168,8 @@ function DrawSheets({
               );
             })}
           </div>
+            ))}
+          />
         </div>
       ))}
     </>

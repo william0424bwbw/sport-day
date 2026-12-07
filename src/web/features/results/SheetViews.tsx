@@ -21,6 +21,8 @@ import {
 } from '@shared/sheets';
 import { useMeetName } from '../../hooks/useMeetName';
 import { cn } from '../../ui/cn';
+import { chunk } from '../chunk';
+import { RepeatHeader } from '../RepeatHeader';
 
 const cell = 'border border-black px-1.5';
 const head = 'border border-black bg-slate-100 px-1 py-1 text-center font-bold whitespace-nowrap';
@@ -84,7 +86,9 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
   const rowsMm = blocks.reduce((n, b) => n + trackRowLabels(b).reduce((m, l) => m + (TRACK_ROW_MM[l] ?? 10), 0), 0) || 1;
   const space = TRACK_BODY_MM - notes.length * 7 - (meetRecord ? MEET_RECORD_MM : 0);
   const scale = Math.min(1, space / rowsMm);
-  const compact = scale < 0.85;
+  // 字的大小跟著姓名格的高度（12/7 使用者：字太小）：格子高（三組以內）用大字，四組時一頁放不下大字
+  const nameMm = (TRACK_ROW_MM['姓名'] ?? 15) * scale;
+  const size: TrackSize = nameMm >= 11 ? 'l' : nameMm >= 10 ? 'm' : 's';
   return (
     <div className="print-landscape relative flex flex-col text-black" data-testid="record-sheet" data-kind="track" data-copy={copy ?? undefined}>
       <CopyLabel copy={copy} />
@@ -175,7 +179,7 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
                           i === labels.length - 1 && 'border-b-2',
                         )}
                       >
-                        {l ? trackCell(label, l, compact) : ''}
+                        {l ? trackCell(label, l, size) : ''}
                       </td>
                     );
                   })}
@@ -205,25 +209,29 @@ export function TrackRecordPage({ title, heading, blocks, copy = null }: { title
   );
 }
 
-function trackCell(label: string, l: TrackLane, compact = false): ReactNode {
+type TrackSize = 'l' | 'm' | 's';
+const TRACK_CLASS_PX: Record<TrackSize, string> = { l: 'text-[15px]', m: 'text-[13px]', s: 'text-[12px]' };
+const TRACK_NAME_PX: Record<TrackSize, string> = { l: 'text-[18px] leading-tight', m: 'text-[14.5px] leading-tight', s: 'text-[13px] leading-tight' };
+
+function trackCell(label: string, l: TrackLane, size: TrackSize = 'l'): ReactNode {
   switch (label) {
     case '姓名':
       if (!l.classCode) return '';
       return (
         <>
           {/* 班級＋背心顏色同一行（接力、大隊接力；設定在「抽籤分組」） */}
-          <span className="block whitespace-nowrap">
-            <span className={cn('font-mono font-black tabular-nums', compact ? 'text-[12px]' : 'text-[14px]')}>{l.classCode}</span>
+          <span className="block leading-tight whitespace-nowrap">
+            <span className={cn('font-mono font-black tabular-nums', TRACK_CLASS_PX[size])}>{l.classCode}</span>
             {l.color && (
-              <span className={cn('font-bold', compact ? 'text-[11px]' : 'text-[12.5px]')} data-testid="record-lane-color">
+              <span className={cn('font-bold', size === 's' ? 'text-[11px]' : 'text-[12.5px]')} data-testid="record-lane-color">
                 （{l.color.endsWith('背心') ? l.color : `${l.color}背心`}）
               </span>
             )}
           </span>
-          {l.name && <span className={cn('block font-semibold', compact ? 'text-[12px]' : 'text-[14px]')}>{l.name}</span>}
+          {l.name && <span className={cn('block font-semibold', TRACK_NAME_PX[size])}>{l.name}</span>}
           {/* 接力隊員：一個名字不拆開（12/7 使用者：「吳／宥蓁」斷在名字中間很亂），一行兩位、置中 */}
           {l.members.length > 0 && (
-            <span className="mx-auto grid w-fit grid-cols-2 gap-x-2.5 text-[12.5px] leading-tight font-semibold" data-testid="record-lane-members">
+            <span className={cn('mx-auto grid w-fit grid-cols-2 gap-x-2.5 leading-tight font-semibold', size === 'l' ? 'text-[14px]' : 'text-[12.5px]')} data-testid="record-lane-members">
               {l.members.map((m, k) => (
                 <span key={k} className="whitespace-nowrap">
                   {m}
@@ -259,7 +267,7 @@ function fieldRowMm(sheet: RecordSheet): number {
 
 /** 欄寬（依欄名；備註吃剩下的寬度） */
 const FIELD_WIDTH: Record<string, string> = {
-  參賽項目: '14mm',
+  參賽項目: '16mm',
   編號: '11mm',
   班級: '13mm',
   姓名: '24mm',
@@ -363,7 +371,7 @@ export function FieldRecordPage({ sheet, title, copy = null }: { sheet: RecordSh
           {rows.map((r) => (
             <tr key={r.key} style={{ height: `${h}mm` }} data-testid="record-sheet-row">
               {cols.map((c, i) => (
-                <td key={i} className={cn(cell, fieldCellClass(c))}>
+                <td key={i} className={cn(cell, fieldCellClass(c, h))}>
                   {fieldCell(c, r, sheet)}
                 </td>
               ))}
@@ -429,7 +437,7 @@ export function HighJumpRecordPage({ sheet, title, copy = null }: { sheet: Recor
                     </div>
                   </td>
                 ) : (
-                  <td key={i} className={cn(cell, fieldCellClass(c))}>
+                  <td key={i} className={cn(cell, fieldCellClass(c, h))}>
                     {fieldCell(c, r, sheet)}
                   </td>
                 ),
@@ -446,11 +454,14 @@ export function HighJumpRecordPage({ sheet, title, copy = null }: { sheet: Recor
 /** 灰底的欄（照學校紙本：編號、最佳成績；○成 ×敗 樣式的「成績」） */
 const GRAY_COLS = new Set(['成績', '最佳成績']);
 
-function fieldCellClass(col: string) {
-  if (col === '編號' || col === '名次') return 'text-center font-mono text-[15px] font-bold tabular-nums';
-  if (col === '班級') return 'text-center font-mono tabular-nums';
-  if (col === '參賽項目') return 'text-center';
-  if (GRAY_COLS.has(col)) return 'bg-neutral-200 text-center font-mono font-bold tabular-nums';
+function fieldCellClass(col: string, rowMm: number) {
+  // 格子高就用大字（12/7 使用者：字太小、姓名要置中）；人多、格子矮（9mm 以下）時字小一點，一行放得下
+  const big = rowMm >= 9;
+  if (col === '編號' || col === '名次') return cn('text-center font-mono font-bold tabular-nums', big ? 'text-[18px]' : 'text-[15px]');
+  if (col === '班級') return cn('text-center font-mono font-semibold tabular-nums', big ? 'text-[16px]' : 'text-[14px]');
+  if (col === '姓名' || col === '參賽者姓名') return cn('text-center', big ? 'text-[18px]' : 'text-[15px]');
+  if (col === '參賽項目') return cn('text-center', big && 'text-[15px]');
+  if (GRAY_COLS.has(col)) return cn('bg-neutral-200 text-center font-mono font-bold tabular-nums', big && 'text-[16px]');
   return '';
 }
 
@@ -747,19 +758,28 @@ export function AwardSheets({
       )}
       {batches.map((b, i) => (
         <section key={i} data-testid="award-batch">
-          <h3 className="mb-1.5 flex flex-wrap items-baseline gap-x-3 border-b border-black pb-0.5">
-            <span className="text-[16px] font-black">{b.title}</span>
-            {b.event && (
-              <span className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-slate-700">
-                <span>{b.event.day}</span>
-                <span>{b.event.time}</span>
-                {b.event.venue && <span>{b.event.venue}</span>}
-              </span>
-            )}
-          </h3>
-          <div className="grid grid-cols-2 items-start gap-x-3 gap-y-2.5">
-            {b.units.map((u) => (
-              <div key={u.unitId} className="break-inside-avoid" data-testid="award-unit" data-unit-id={u.unitId}>
+          {/* 梯次標題放在 thead：一個梯次印好幾張時，每一張都有梯次和活動名稱（12/7 使用者：少一張會不知道是哪一份） */}
+          <RepeatHeader
+            rowGap="pt-2.5"
+            header={
+              <h3 className="flex flex-wrap items-baseline gap-x-3 border-b border-black pb-0.5" data-testid="award-batch-header">
+                <span className="text-[16px] font-black">{b.title}</span>
+                {b.event && (
+                  <span className="flex flex-wrap gap-x-3 text-[12px] font-semibold text-slate-700">
+                    <span>{b.event.day}</span>
+                    <span>{b.event.time}</span>
+                    {b.event.venue && <span>{b.event.venue}</span>}
+                  </span>
+                )}
+                <span className="ml-auto text-[11.5px] font-bold">
+                  {meetName}頒獎名單{checkColumns && '（獎狀核對）'}
+                </span>
+              </h3>
+            }
+            rows={chunk(b.units, 2).map((pair) => (
+          <div className="grid grid-cols-2 items-start gap-x-3">
+            {pair.map((u) => (
+              <div key={u.unitId} data-testid="award-unit" data-unit-id={u.unitId}>
                 <h4 className="text-[13.5px] font-black">{u.label}</h4>
                 {u.published ? (
                   <table className="w-full table-fixed border-collapse text-[12px]">
@@ -796,7 +816,18 @@ export function AwardSheets({
                           <td className={cn(cell, 'text-center font-bold tabular-nums')}>{r.place}</td>
                           <td className={cn(cell, 'text-center font-mono tabular-nums')}>{r.classCode}</td>
                           <td className={cell}>
-                            {r.name ? <span className="font-semibold">{r.name}</span> : <span className="text-[10.5px] leading-tight">{r.members.join('、')}</span>}
+                            {r.name ? (
+                              <span className="font-semibold">{r.name}</span>
+                            ) : (
+                              // 接力隊員：一個名字不拆開，一行兩位（12/7 使用者：名字斷在中間很亂，同記錄表）
+                              <span className="grid w-fit grid-cols-2 gap-x-2 text-[10.5px] leading-tight font-semibold" data-testid="award-members">
+                                {r.members.map((m, k) => (
+                                  <span key={k} className="whitespace-nowrap">
+                                    {m}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
                           </td>
                           <td className={cn(cell, 'text-center font-mono tabular-nums')}>
                             {r.mark}
@@ -821,6 +852,8 @@ export function AwardSheets({
               </div>
             ))}
           </div>
+            ))}
+          />
         </section>
       ))}
     </div>
@@ -832,15 +865,20 @@ export function AwardSheets({
 export function ClassRosterSheets({ rosters }: { rosters: ClassRoster[] }) {
   const meetName = useMeetName();
   return (
-    <div className="space-y-4 text-black">
-      <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide">
-        {meetName}各班參賽名單
-      </h2>
-      <div className="grid grid-cols-2 items-start gap-x-3 gap-y-3">
-        {rosters.map((c) => (
-          <table key={c.classCode} className="w-full table-fixed border-collapse break-inside-avoid text-[11.5px]" data-testid="class-roster">
+    <div className="text-black">
+      {/* 標題放在 thead：每一張都有（12/7 使用者：每一頁都要有標題）；字 13px（原本 11.5px 太小） */}
+      <RepeatHeader
+        header={
+          <h2 className="border-b-2 border-black pb-1.5 text-center text-[20px] font-black tracking-wide" data-testid="class-roster-title">
+            {meetName}各班參賽名單
+          </h2>
+        }
+        rows={chunk(rosters, 2).map((pair) => (
+      <div className="grid grid-cols-2 items-start gap-x-3">
+        {pair.map((c) => (
+          <table key={c.classCode} className="w-full table-fixed border-collapse text-[13px]" data-testid="class-roster">
             <colgroup>
-              <col style={{ width: '18mm' }} />
+              <col style={{ width: '21mm' }} />
               <col style={{ width: '8mm' }} />
               <col style={{ width: '12mm' }} />
               <col style={{ width: '8mm' }} />
@@ -859,12 +897,12 @@ export function ClassRosterSheets({ rosters }: { rosters: ClassRoster[] }) {
                 <th className={head}>名額</th>
                 <th className={head}>座號</th>
                 <th className={head}>姓名</th>
-                <th className={cn(head, 'text-[10.5px]')}>組道／編號</th>
+                <th className={cn(head, 'text-[11.5px]')}>組道／編號</th>
               </tr>
             </thead>
             <tbody>
               {c.rows.map((r, i) => (
-                <tr key={i} className="h-[5.5mm]">
+                <tr key={i} className="h-[6mm]">
                   <td className={cn(cell, 'whitespace-nowrap')}>{r.item}</td>
                   <td className={cn(cell, 'text-center')}>{r.gender}</td>
                   <td className={cn(cell, 'text-center whitespace-nowrap')}>{r.slot}</td>
@@ -877,6 +915,8 @@ export function ClassRosterSheets({ rosters }: { rosters: ClassRoster[] }) {
           </table>
         ))}
       </div>
+        ))}
+      />
     </div>
   );
 }
