@@ -30,7 +30,7 @@ import {
   publishUnit,
   readPhoto,
   readPhotoInfo,
-  readResultsFor,
+  readResultsCached,
   recordPasswordPutSchema,
   resultPutSchema,
   safeEqual,
@@ -1032,7 +1032,9 @@ async function handleResults(
   // 全部成績：一般人只拿到已公布的，而且只到設定的名次（settings.resultsPublicPlaces；見 shared/publicResults.ts）
   if (param === undefined) {
     if (method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-    return json(await readResultsFor(env.DB, id, await hasAnyJob(request, env, id, DRAFT_JOBS)));
+    // ?since=上次拿到的 version：成績沒變只回 { unchanged: true }（讀 1 列）；有變從 Worker 暫存或 D1 讀（results.ts readResultsCached）
+    const since = new URL(request.url).searchParams.get('since');
+    return json(await readResultsCached(env.DB, id, await hasAnyJob(request, env, id, DRAFT_JOBS), since));
   }
 
   const unit = unitIdFromPath(param);

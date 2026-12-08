@@ -541,6 +541,22 @@ export async function runApiTests({ base, token, snapshotFile }) {
     const pubRes = await (await resApi(`${unit(U)}/publish`, 'POST', { published: true }, asAdmin)).json();
     t.check('公布：管理者公布', pubRes.unit?.status === 'published' && typeof pubRes.unit?.publishedAt === 'number', JSON.stringify(pubRes));
     const pub1 = await (await resApi('results', 'GET')).json();
+
+    // 成績版本號（migration 0021）：since 一樣 → 只回 unchanged；有變動 → 整份；記錄組的標記和一般人不同
+    {
+      const tag = pub1.version;
+      t.check('版本：回應帶 version', typeof tag === 'string' && tag.endsWith('p'), String(tag));
+      const same = await (await resApi(`results?since=${encodeURIComponent(tag)}`, 'GET')).json();
+      t.check('版本：沒變 → unchanged', same.unchanged === true && same.version === tag && same.units === undefined, JSON.stringify(same));
+      const recSame = await (await resApi(`results?since=${encodeURIComponent(tag)}`, 'GET', undefined, asRec)).json();
+      t.check('版本：記錄組拿一般人的標記 → 整份', Array.isArray(recSame.units) && recSame.version?.endsWith('s'), JSON.stringify(recSame).slice(0, 200));
+      await resApi(unit('3-大隊接力-全-final'), 'PUT', { rows: [row('301-大隊接力-全', '301', '3:05.1')] }, asRec);
+      const after = await (await resApi(`results?since=${encodeURIComponent(tag)}`, 'GET')).json();
+      t.check('版本：存過草稿 → 版本變了、一般人仍看不到草稿', after.unchanged === undefined && after.version !== tag
+        && after.units?.length === 1 && after.units[0].id === U, JSON.stringify(after).slice(0, 300));
+      const recAfter = await (await resApi('results', 'GET', undefined, asRec)).json();
+      t.check('版本：暫存後記錄組讀到最新草稿', recAfter.units?.find((u) => u.id === '3-大隊接力-全-final')?.rows?.[0]?.mark === '3:05.1');
+    }
     t.check('公布：一般人只看到已公布的單位', pub1.units?.length === 1 && pub1.units[0].id === U && pub1.units[0].rows[0].mark === '8.50',
       JSON.stringify(pub1));
     t.check('照片：公布後一般人讀得到', (await photo()).ok);

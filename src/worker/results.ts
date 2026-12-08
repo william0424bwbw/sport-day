@@ -144,9 +144,13 @@ export async function readResults(
 /** 專案設定（settings_extra；讀不到 = undefined） */
 async function readSettings(db: D1Database, projectId: string): Promise<ProjectSettings | undefined> {
   const row = await db.prepare('SELECT settings_extra FROM projects WHERE id = ?1').bind(projectId).first<{ settings_extra: string | null }>();
-  if (!row?.settings_extra) return undefined;
+  return parseSettings(row?.settings_extra);
+}
+
+function parseSettings(text: string | null | undefined): ProjectSettings | undefined {
+  if (!text) return undefined;
   try {
-    const v = JSON.parse(row.settings_extra) as unknown;
+    const v = JSON.parse(text) as unknown;
     return v && typeof v === 'object' && !Array.isArray(v) ? (v as ProjectSettings) : undefined;
   } catch {
     return undefined;
@@ -168,6 +172,68 @@ export async function readResultsFor(
   if (staff) return { ...(await readResults(db, projectId, true)), publicPlaces: null };
   const [res, settings] = await Promise.all([readResults(db, projectId, false), readSettings(db, projectId)]);
   return { ...res, units: capPublicUnits(res.units, settings), publicPlaces: publicPlacesOf(settings) };
+}
+
+/** 成績版本號（migration 0021 的 trigger 在每次成績、照片變動時加 1；沒有 = 0）。讀 1 列。 */
+export async function readResultsVersion(db: D1Database, projectId: string): Promise<number> {
+  const row = await db.prepare('SELECT version FROM results_versions WHERE project_id = ?1').bind(projectId).first<{ version: number }>();
+  return row?.version ?? 0;
+}
+
+type AllResults = Awaited<ReturnType<typeof readResults>>;
+
+/**
+ * Worker 記憶體裡的暫存：版本號一樣就不重讀 D1（全部成績約 150 列 → 只讀版本號 1 列）。
+ * 每個 Worker 執行個體各一份；版本號由 trigger 在同一次寫入裡加好，讀到新版本號就一定讀得到新資料。
+ * 暫存的是含草稿的全部成績，一般人再過濾成已公布的（和 readResults(false) 結果相同）。
+ * （workers.dev 網址不能用 Cache API，所以放記憶體）
+ */
+const resultsCache = new Map<string, { version: number; data: AllResults }>();
+const RESULTS_CACHE_MAX = 20;
+
+/** 回應帶的版本標記：版本號＋身分（記錄組看得到草稿，內容不同） */
+export const resultsTag = (version: number, staff: boolean) => `${version}${staff ? 's' : 'p'}`;
+
+export type ResultsGetResponse =
+  | { units: ResultUnit[]; finalLanes: Record<string, FinalLane[]>; publicPlaces: number[] | null; version: string }
+  | { unchanged: true; version: string };
+
+/**
+ * GET /results（有暫存的版本）：since = 這台上次拿到的 version；一樣就只回 { unchanged: true }（只讀 1 列）。
+ * 內容和 readResultsFor 相同，另外帶 version。只讀不寫。
+ */
+export async function readResultsCached(db: D1Database, projectId: string, staff: boolean, since: string | null): Promise<ResultsGetResponse> {
+  // 一般人還要設定（看得到的名次）：版本號和設定合成一次查詢（2 列）
+  let version: number;
+  let settings: ProjectSettings | undefined;
+  if (staff) version = await readResultsVersion(db, projectId);
+  else {
+    const row = await db
+      .prepare('SELECT settings_extra, (SELECT version FROM results_versions WHERE project_id = ?1) AS version FROM projects WHERE id = ?1')
+      .bind(projectId)
+      .first<{ settings_extra: string | null; version: number | null }>();
+    version = row?.version ?? 0;
+    settings = parseSettings(row?.settings_extra);
+  }
+  const tag = resultsTag(version, staff);
+  if (since !== null && since === tag) return { unchanged: true, version: tag };
+  let hit = resultsCache.get(projectId);
+  if (!hit || hit.version !== version) {
+    const data = await readResults(db, projectId, true);
+    // 同時有兩個請求在讀：只留版本比較新的
+    const now = resultsCache.get(projectId);
+    if (!now || now.version <= version) {
+      if (!now && resultsCache.size >= RESULTS_CACHE_MAX) {
+        const oldest = resultsCache.keys().next().value;
+        if (oldest !== undefined) resultsCache.delete(oldest);
+      }
+      resultsCache.set(projectId, { version, data });
+    }
+    hit = { version, data };
+  }
+  if (staff) return { ...hit.data, publicPlaces: null, version: tag };
+  const units = hit.data.units.filter((u) => u.status === 'published');
+  return { units: capPublicUnits(units, settings), finalLanes: hit.data.finalLanes, publicPlaces: publicPlacesOf(settings), version: tag };
 }
 
 async function readUnitRow(db: D1Database, projectId: string, unitId: string): Promise<UnitRow | null> {

@@ -142,9 +142,9 @@ export interface UndoResult {
 /** 復原最近一次還沒復原的清除；沒有可以復原的 = null */
 export async function undoLastClear(db: D1Database, projectId: string): Promise<UndoResult | null> {
   const target = await db
-    .prepare('SELECT id FROM result_clears WHERE project_id = ?1 AND restored_at IS NULL ORDER BY id DESC LIMIT 1')
+    .prepare('SELECT id, unit_count, photo_count FROM result_clears WHERE project_id = ?1 AND restored_at IS NULL ORDER BY id DESC LIMIT 1')
     .bind(projectId)
-    .first<{ id: number }>();
+    .first<{ id: number; unit_count: number; photo_count: number }>();
   if (!target) return null;
   const now = Date.now();
   // 封存裡的單位（目前也有同一個單位 = 清除後才輸入的，會被蓋掉）
@@ -181,5 +181,6 @@ export async function undoLastClear(db: D1Database, projectId: string): Promise<
   const setAside = (res[0].meta.changes ?? 0) > 0
     ? { id: Number(res[0].meta.last_row_id), units: res[1].meta.changes ?? 0, photos: res[2].meta.changes ?? 0 }
     : null;
-  return { restoredId: target.id, units: res[5].meta.changes ?? 0, photos: res[6].meta.changes ?? 0, setAside };
+  // 筆數用封存紀錄的：放回 result_units／result_photos 時 trigger（migration 0021 成績版本號）也會寫，meta.changes 會多算
+  return { restoredId: target.id, units: target.unit_count, photos: target.photo_count, setAside };
 }

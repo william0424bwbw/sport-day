@@ -364,13 +364,25 @@ export interface ResultsResponse {
   finalLanes?: Record<string, FinalLane[]>;
   /** 一般人只看得到前幾名（伺服器已拿掉後面的成績；null、沒有 = 全部；記錄組、管理者一律 null） */
   publicPlaces?: number[] | number | null;
+  /** 成績版本標記（下次帶 since 問有沒有變；舊版伺服器沒有） */
+  version?: string;
+}
+
+/** 帶 since 時：成績沒變只回這個 */
+export interface ResultsUnchanged {
+  unchanged: true;
+  version: string;
 }
 
 const unitPath = (id: string, unitId: string) => `${projectPath(id)}/results/${encodeURIComponent(unitId)}`;
 
 /** 全部成績；一般人只拿到已公布的，記錄組、管理者拿到全部 */
-export async function fetchResults(id: string, auth?: Auth): Promise<ResultsResponse> {
-  return request(`${projectPath(id)}/results`, { headers: authHeaders(auth) });
+export async function fetchResults(id: string, auth?: Auth): Promise<ResultsResponse>;
+export async function fetchResults(id: string, auth: Auth | undefined, since: string): Promise<ResultsResponse | ResultsUnchanged>;
+/** since = 上次拿到的 version：沒變只回 { unchanged: true }（伺服器只讀 1 列） */
+export async function fetchResults(id: string, auth?: Auth, since?: string): Promise<ResultsResponse | ResultsUnchanged> {
+  const q = since ? `?since=${encodeURIComponent(since)}` : '';
+  return request(`${projectPath(id)}/results${q}`, { headers: authHeaders(auth) });
 }
 
 /** 存成績時別人剛存過（409）：unit = 雲端目前的單位（null = 雲端沒有這個單位） */

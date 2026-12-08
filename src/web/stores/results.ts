@@ -123,9 +123,12 @@ interface ResultsStore {
   loaded: boolean;
   /** 上次讀取成功的時間（毫秒；成績公告顯示「幾分鐘前更新」） */
   loadedAt: number | null;
+  /** 上次讀到的「專案代碼|伺服器成績版本」（null = 還沒讀過或舊版伺服器） */
+  remoteTag: string | null;
   loading: boolean;
   error: string | null;
-  load: (auth?: Auth) => Promise<void>;
+  /** check = true：先問伺服器成績有沒有變（只讀 1 列），沒變就不下載（5 分鐘保險重讀用） */
+  load: (auth?: Auth, opts?: { check?: boolean }) => Promise<void>;
   /**
    * 存一個單位。baseVersion = 這台看到的版本（updatedAt；null = 還沒有這個單位；不給 = 不檢查）。
    * 別人剛存過 → 丟出 ResultConflictError（帶雲端目前的單位），不會蓋掉別人的成績。
@@ -160,16 +163,25 @@ export const useResults = create<ResultsStore>()((set, get) => ({
   version: 0,
   loaded: false,
   loadedAt: null,
+  remoteTag: null,
   loading: false,
   error: null,
 
-  load: async (auth) => {
+  load: async (auth, opts) => {
     if (get().loading) return;
     set({ loading: true, error: null });
     try {
-      const res = await fetchResults(projectId(), auth ?? recordAuth());
+      // 換專案時版本號不能沿用：記成「專案代碼 + 版本」
+      const pid = projectId();
+      const prev = get().remoteTag;
+      const since = opts?.check && prev?.startsWith(`${pid}|`) ? prev.slice(pid.length + 1) : null;
+      const res = since ? await fetchResults(pid, auth ?? recordAuth(), since) : await fetchResults(pid, auth ?? recordAuth());
+      if ('unchanged' in res) {
+        set({ loading: false, loadedAt: Date.now() });
+        return;
+      }
       const units = Object.fromEntries((res.units ?? []).map((u) => [u.id, u]));
-      set({ units, finalLanes: res.finalLanes ?? {}, publicPlaces: normalizePublicPlaces(res.publicPlaces), version: get().version + 1, loaded: true, loading: false, loadedAt: Date.now() });
+      set({ units, finalLanes: res.finalLanes ?? {}, publicPlaces: normalizePublicPlaces(res.publicPlaces), version: get().version + 1, loaded: true, loading: false, loadedAt: Date.now(), remoteTag: res.version ? `${pid}|${res.version}` : null });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : '讀取成績失敗' });
     }
