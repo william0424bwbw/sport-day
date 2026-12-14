@@ -23,6 +23,8 @@ import {
   heatIdOf,
   isTeamItem,
   itemKind,
+  capRanks,
+  placeLimitOfUnit,
   rankRows,
   ruleFor,
   type UnitDef,
@@ -380,7 +382,7 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
   const base = baseRowsOf(def, input.defs, input.units, input.entries, input.drawCodes, classes);
   const kind: RecordSheetKind = itemKind(def.item) === 'track' ? 'track' : def.item === '跳高' ? 'high' : 'field';
   const people = peopleOf(def, input.entries);
-  const ranks = rankRows(def.item, base.rows);
+  const ranks = capRanks(rankRows(def.item, base.rows), placeLimitOfUnit(def, input.units[def.id] ?? null, input.rules, input.awardPlaces));
   const withHeat = finalHasHeat(def, input.defs);
   const savedFinal = withHeat ? input.units[def.id] : undefined;
   const fromHeat = withHeat && !savedFinal?.rows.length;

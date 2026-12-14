@@ -460,6 +460,31 @@ export interface Award {
 }
 
 /**
+ * 決賽名次最多排到第幾名（12/14 使用者：前 6 名自動算或手動調，第 7 名以後不排名次，老師手動也不能填）。
+ *   = 得獎名次和積分規則名次數取大的（積分要用到的名次一定要有）；管理者打開「名次不限」（awardPlaces.unlocked）= null。
+ *   同分照常並列，再看名次有沒有超過：第 5 名兩人並列 → 下一位是第 7 名 → 不排（沒有第 6 名）；
+ *   第 3 名三人並列 → 下一位第 6 名照排；第 6 名三人並列 → 三個都是第 6 名。
+ * 預賽不限（晉級要用全部名次）。
+ */
+export function placeLimitOfUnit(
+  def: Pick<UnitDef, 'item' | 'round'>,
+  unit: Pick<ResultUnit, 'ruleId'> | null,
+  rules: ScoringRule[],
+  config?: AwardPlacesConfig,
+): number | null {
+  if (def.round !== 'final' || config?.unlocked) return null;
+  return Math.max(ruleFor(def, unit, rules).points.length, awardPlacesOfUnit(def, unit, rules, config));
+}
+
+/** 超過 limit 的名次拿掉（不排名次）；limit = null 不限 */
+export function capRanks(ranks: Record<string, RowRank>, limit: number | null): Record<string, RowRank> {
+  if (limit === null) return ranks;
+  const out: Record<string, RowRank> = {};
+  for (const [k, v] of Object.entries(ranks)) out[k] = v.place !== null && v.place > limit ? { ...v, place: null, tie: false } : v;
+  return out;
+}
+
+/**
  * 頒獎名單（和成績公告）列到第幾名：settings.awardPlaces 的項目 → 積分規則 → 全部 → 單位積分規則的名次數（見 awardPlacesFor）。
  * config 沒給 = 跟積分規則的名次數一樣。
  */

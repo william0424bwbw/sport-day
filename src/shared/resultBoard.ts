@@ -1,7 +1,7 @@
 // 成績公告與總錦標（年級畫面的「成績」「總錦標」）：只看已公布的單位。純函式，前端與測試共用。
 import { GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
 import { isWholeClassRelay } from './draw';
-import { awardPlacesOfUnit, classPoints, compareRows, displayMark, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
+import { awardPlacesOfUnit, capRanks, classPoints, compareRows, displayMark, placeLimitOfUnit, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
 import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
 import { scheduleEventOfUnit } from './sheets';
 import { closeRaceKeys, nearRecord, recordResults, type MeetRecord, type NearLevel, type RecordNearConfig, type RecordResult } from './meetRecords';
@@ -110,7 +110,8 @@ export function boardTable(
 ): BoardTable {
   const recs = recordResults(def.item, unit.rows, meetRecord);
   const within = (r: BoardRow) => publicPlaces === null || (r.place !== null && publicPlaces.includes(r.place));
-  const ranks = rankRows(def.item, unit.rows);
+  // 決賽名次只排到得獎名次（設定可打開；見 placeLimitOfUnit）
+  const ranks = capRanks(rankRows(def.item, unit.rows), placeLimitOfUnit(def, unit, rules, awardPlaces));
   const sorted = sortByRank(unit.rows, ranks);
   const mark = (r: ResultRow) => (r.status ? STATUS_LABELS[r.status] : r.mark.trim() ? displayMark(def.item, r.mark) : '');
   const close = closeRaceKeys(
@@ -149,8 +150,10 @@ export function boardTable(
   if (def.round === 'heat') {
     const q = new Set(qualifiers(def.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N).qualified);
     const rows = sorted.map((r) => ({ ...base(r), qualified: q.has(r.key), points: null }));
-    if (shown) return { main: rows.filter((r) => r.qualified), rest: allInSheetOrder(q), restIsAll: true };
-    return { main: rows.filter((r) => r.qualified), rest: inSheetOrder(rows.filter((r) => !r.qualified && within(r))), restIsAll: false };
+    // 沒晉級的不顯示名次（使用者 12/14：避免小朋友互相比較；晉級照全部名次算）
+    const noPlace = (r: BoardRow): BoardRow => (r.qualified ? r : (({ close: _close, ...rest }) => ({ ...rest, place: null, tie: false }))(r));
+    if (shown) return { main: rows.filter((r) => r.qualified), rest: allInSheetOrder(q).map(noPlace), restIsAll: true };
+    return { main: rows.filter((r) => r.qualified), rest: inSheetOrder(rows.filter((r) => !r.qualified && within(r))).map(noPlace), restIsAll: false };
   }
   const rule = ruleFor(def, unit, rules);
   const places = awardPlacesOfUnit(def, unit, rules, awardPlaces);

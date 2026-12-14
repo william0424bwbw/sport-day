@@ -341,6 +341,8 @@ test('決賽：預賽晉級者自動帶入，道次依預賽名次自動排好�
   const rows = editor.getByTestId('result-table').locator('tbody tr');
   await expect(rows).toHaveCount(2);
   await expect(rows.nth(0)).toContainText('李跑二'); // 預賽最快
+  // 決賽名次只排到第 6 名（12/14）
+  await expect(editor.getByTestId('place-limit-note')).toContainText('名次只排到第 6 名');
   // 依預賽名次排道（預設規則）：第 1 名第 3 道、第 2 名第 4 道
   await expect(editor.getByTestId('lane-602-60M-男-1')).toHaveValue('3');
   await expect(editor.getByTestId('lane-603-60M-男-1')).toHaveValue('4');

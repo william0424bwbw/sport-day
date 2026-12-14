@@ -23,18 +23,21 @@ import {
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router';
 import {
+  capRanks,
   finalRosterDiff,
   heatIdOf,
   isTeamItem,
   itemKind,
   mergeResultRows,
   parseMark,
+  placeLimitOfUnit,
   qualifiers,
   rankRows,
   sortByRank,
   updateFinalRoster,
   type UnitDef,
 } from '@shared/results';
+import { awardPlacesOf, scoringRulesOf } from '@shared/competition';
 import { DEFAULT_QUALIFY_N, STATUS_LABELS, type ResultRow, type ResultStatus, type ResultUnit } from '@shared/resultTypes';
 import { formatDrawCode, isWholeClassRelay, lanesOf, parseDrawCode } from '@shared/draw';
 import { markWarning } from '@shared/markCheck';
@@ -158,7 +161,9 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
   // 決賽道次（預賽晉級後）由大會手動排：依預賽成績或重新抽籤都可以，直接填
   const laneEditable = !readOnly && !field && finalHasHeat(def, defs);
   const dirty = !sameRows(rows, base.rows) || (isHeat && qualifyN !== base.qualifyN);
-  const ranks = useMemo(() => rankRows(def.item, rows), [def.item, rows]);
+  // 決賽名次只排到得獎名次（例：前 6 名；後台「頒獎名單取前幾名」可以打開成不限）
+  const placeLimit = useMemo(() => placeLimitOfUnit(def, saved ?? null, scoringRulesOf(settings), awardPlacesOf(settings)), [def, saved, settings]);
+  const ranks = useMemo(() => capRanks(rankRows(def.item, rows), placeLimit), [def.item, rows, placeLimit]);
   const q = useMemo(() => (isHeat ? qualifiers(def.item, rows, qualifyN) : null), [isHeat, def.item, rows, qualifyN]);
   const qualified = useMemo(() => new Set(q?.qualified ?? []), [q]);
   const cutoffTie = useMemo(() => new Set(q?.tieAtCutoff ?? []), [q]);
@@ -794,6 +799,11 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
               {field
                 ? `照紙本打成績（最遠一次、跳高最高高度，${hint}），按 Enter 跳下一格。名次會自動算（越遠、越高越前面，同成績同名次）；同分要由裁判判定時，勾「手動指定名次」再填。沒有量成績的人空白就好（不排名次）。`
                 : `照紙本打成績（${hint}），按 Enter 跳下一格；從試算表複製一整欄，貼在第一格會往下填。棄權、未完成、犯規在「狀態」選，不用打成績。名次會自動算。`}
+              {placeLimit !== null && (
+                <span className="mt-1 block font-semibold text-slate-700" data-testid="place-limit-note">
+                  名次只排到第 {placeLimit} 名，第 {placeLimit + 1} 名以後不排名次（手動也不能填）。同分照常並列：例如第 5 名兩人並列，下一位是第 7 名，就沒有第 6 名；第 {placeLimit} 名三人並列就三個都是第 {placeLimit} 名。
+                </span>
+              )}
             </p>
           )}
 
@@ -921,6 +931,11 @@ export function UnitEditor({ def, defs, auth, isAdmin, onBack }: UnitEditorProps
                             onChange={(e) => {
                               const digits = e.target.value.replace(/[^0-9]/g, '');
                               const v = Number(digits);
+                              if (digits && placeLimit !== null && v > placeLimit) {
+                                toast(`名次只排到第 ${placeLimit} 名，第 ${placeLimit + 1} 名以後不排名次`, 'error');
+                                patchRow(r.key, { place: null });
+                                return;
+                              }
                               patchRow(r.key, { place: digits && Number.isInteger(v) && v >= 1 && v <= 200 ? v : null });
                             }}
                             aria-label={`${r.classCode}${p.name ? ` ${p.name}` : ''} 指定名次`}

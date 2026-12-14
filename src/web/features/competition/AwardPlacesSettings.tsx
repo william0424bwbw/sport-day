@@ -49,6 +49,23 @@ export function AwardPlacesSettings() {
         只影響名單，積分還是照積分規則算；超過積分規則名次的人不加分，得分欄顯示「—」。
       </p>
 
+      <label className="flex min-h-11 cursor-pointer items-start gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800">
+        <input
+          type="checkbox"
+          checked={!config.unlocked}
+          onChange={(e) => save({ ...config, unlocked: !e.target.checked || undefined })}
+          className="mt-0.5 size-4 shrink-0"
+          data-testid="award-places-lock"
+        />
+        <span>
+          <span className="font-bold">鎖定：決賽名次只排到上面設定的名次（建議）</span>
+          <span className="block text-xs text-slate-500">
+            例如前 6 名：成績登錄自動排到第 6 名，之後的人不排名次，手動也不能填。同分照常並列（第 5 名兩人並列就沒有第 6 名；第 6 名三人並列就三個第 6 名）。
+            不勾 = 名次排到最後一名。預賽不受影響（晉級要用全部名次）。
+          </span>
+        </span>
+      </label>
+
       <label className="block text-sm font-semibold text-slate-700">
         全部項目
         <PlacesSelect

@@ -263,6 +263,8 @@ export const projectSettingsSchema = z.looseObject({
         .record(z.string().min(1).max(20), z.number().int().min(1).max(MAX_AWARD_PLACES))
         .refine((r) => Object.keys(r).length <= 30, { message: '頒獎名單名次數的項目最多 30 個' })
         .optional(),
+      /** true = 決賽名次不限；沒有 = 只排到得獎名次（12/14 使用者：第 7 名以後不排名次，手動也不能填） */
+      unlocked: z.boolean().optional(),
     })
     .optional(),
   /** 決賽排道：依預賽名次（rank，預設）或抽籤（draw）；order = 第 1 名、第 2 名…排第幾道（見 shared/laneRule.ts） */

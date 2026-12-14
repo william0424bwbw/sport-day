@@ -75,14 +75,14 @@ describe('boardTable', () => {
       ['a', 1, 7], ['b', 2, 5], ['c', 2, 5], ['d', 4, 3], ['e', 5, 2], ['f', 6, 1],
     ]);
     expect(t.main[2]).toMatchObject({ tie: true, mark: '8.30' });
-    expect(t.rest.map((r) => [r.key, r.place, r.mark])).toEqual([['g', 7, '8.80'], ['h', null, '棄權']]);
+    expect(t.rest.map((r) => [r.key, r.place, r.mark])).toEqual([['g', null, '8.80'], ['h', null, '棄權']]); // 第 7 名以後不排名次（12/14）
   });
   it('預賽：晉級者在前', () => {
     const u = unit('6-60M-男-heat', [row('a', '601', '8.1'), row('b', '602', '8.9'), row('c', '603', '8.5')], 'published', 1, { qualifyN: 2 });
     const t = boardTable(def(u.id, '六男 60M 預賽'), u, rules);
     expect(t.main.map((r) => r.key)).toEqual(['a', 'c']);
     expect(t.main.every((r) => r.qualified && r.points === null)).toBe(true);
-    expect(t.rest.map((r) => r.key)).toEqual(['b']);
+    expect(t.rest.map((r) => [r.key, r.place])).toEqual([['b', null]]); // 沒晉級的不顯示名次（12/14）
   });
   it('沒得名、沒晉級的照成績記錄表順序（班級、編號），不照成績（12/14）', () => {
     const fin = unit('6-60M-男-final', [
@@ -91,7 +91,8 @@ describe('boardTable', () => {
       row('i', '609', '8.7'), row('h', '608', '9.9'), row('g', '607', '8.8'),
     ]);
     const t = boardTable(def(fin.id, '六男 60M 決賽'), fin, rules);
-    expect(t.rest.map((r) => [r.classCode, r.place])).toEqual([['607', 8], ['608', 9], ['609', 7]]);
+    // 照記錄表順序（607、608、609），第 7 名以後不排名次（12/14）
+    expect(t.rest.map((r) => [r.classCode, r.place])).toEqual([['607', null], ['608', null], ['609', null]]);
 
     const heat = unit('6-60M-男-heat', [row('a', '601', '9.5'), row('b', '602', '8.1'), row('c', '603', '9.1')], 'published', 1, { qualifyN: 1 });
     expect(boardTable(def(heat.id, '六男 60M 預賽'), heat, rules).rest.map((r) => r.classCode)).toEqual(['601', '603']);

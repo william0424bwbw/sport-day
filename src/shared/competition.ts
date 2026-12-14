@@ -117,6 +117,8 @@ export interface AwardPlacesConfig {
   all?: number;
   byRule: Record<string, number>;
   byItem: Record<string, number>;
+  /** true = 名次不限（成績登錄可以排到最後一名）；沒有 = 鎖定：決賽名次只排到得獎名次（見 shared/results.ts placeLimitOfUnit） */
+  unlocked?: boolean;
 }
 
 const isPlaces = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= MAX_AWARD_PLACES;
@@ -133,7 +135,12 @@ export function awardPlacesOf(settings: ProjectSettings | undefined): AwardPlace
   const raw = settings?.awardPlaces;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return { byRule: {}, byItem: {} };
   const r = raw as Record<string, unknown>;
-  return { ...(isPlaces(r.all) ? { all: r.all } : {}), byRule: placesMap(r.byRule), byItem: placesMap(r.byItem) };
+  return {
+    ...(isPlaces(r.all) ? { all: r.all } : {}),
+    byRule: placesMap(r.byRule),
+    byItem: placesMap(r.byItem),
+    ...(r.unlocked === true ? { unlocked: true } : {}),
+  };
 }
 
 /** 設定 → 存進 settings 的值（都沒設定 = undefined，settings 不留這個屬性） */
@@ -142,6 +149,7 @@ export function awardPlacesSetting(c: AwardPlacesConfig): Partial<AwardPlacesCon
   if (c.all !== undefined) out.all = c.all;
   if (Object.keys(c.byRule).length) out.byRule = c.byRule;
   if (Object.keys(c.byItem).length) out.byItem = c.byItem;
+  if (c.unlocked) out.unlocked = true;
   return Object.keys(out).length ? out : undefined;
 }
 

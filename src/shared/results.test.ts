@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_SCORING_RULES } from './competition';
 import type { ResultRow, ResultUnit } from './resultTypes';
 import {
+  capRanks,
+  placeLimitOfUnit,
   awards,
   classPoints,
   defaultRows,
@@ -400,5 +402,38 @@ describe('決賽自動名次（只填成績，不用填名次）', () => {
       ['604', 1, 7],
       ['601', 3, 4],
     ]);
+  });
+});
+
+describe('決賽名次只排到得獎名次（12/14）', () => {
+  const r = (key: string, mark: string): ResultRow => ({ key, classCode: '601', heat: 1, lane: 1, mark, status: '', place: null });
+  const fin = { item: '60M', round: 'final' as const };
+  const places = (rows: ResultRow[], unlocked = false) => {
+    const limit = placeLimitOfUnit(fin, null, DEFAULT_SCORING_RULES, { byRule: {}, byItem: {}, ...(unlocked ? { unlocked: true } : {}) });
+    const ranks = capRanks(rankRows('60M', rows), limit);
+    return rows.map((x) => ranks[x.key].place);
+  };
+  const marks = (...m: string[]) => m.map((v, i) => r(`k${i}`, v));
+
+  it('前 6 名照排，第 7 名以後不排', () => {
+    expect(places(marks('8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '8.7', '8.8'))).toEqual([1, 2, 3, 4, 5, 6, null, null]);
+  });
+  it('第 5 名兩人並列：沒有第 6 名', () => {
+    expect(places(marks('8.1', '8.2', '8.3', '8.4', '8.5', '8.5', '8.7'))).toEqual([1, 2, 3, 4, 5, 5, null]);
+  });
+  it('第 3 名三人並列：下一位第 6 名照排', () => {
+    expect(places(marks('8.1', '8.2', '8.3', '8.3', '8.3', '8.6', '8.7'))).toEqual([1, 2, 3, 3, 3, 6, null]);
+  });
+  it('第 6 名三人並列：三個都是第 6 名', () => {
+    expect(places(marks('8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '8.6', '8.6', '8.9'))).toEqual([1, 2, 3, 4, 5, 6, 6, 6, null]);
+  });
+  it('打開（不限）、預賽：排到最後', () => {
+    expect(places(marks('8.1', '8.2', '8.3', '8.4', '8.5', '8.6', '8.7'), true)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(placeLimitOfUnit({ item: '60M', round: 'heat' }, null, DEFAULT_SCORING_RULES)).toBeNull();
+  });
+  it('手動填超過的名次也不算', () => {
+    const rows = marks('8.1', '8.2');
+    rows[1] = { ...rows[1], place: 8 };
+    expect(places(rows)).toEqual([1, null]);
   });
 });
