@@ -3,6 +3,7 @@
 //   成績：已公布的成績（features/resultBoard/ResultsBoard）；總錦標：各班積分排名（ChampionBoard）
 // 網址 ?view=results／champion 可以直接打開成績、總錦標（公告、分享用；讀到後從網址拿掉）。
 // 欄位依「顯示設定」決定（受眾、場地、檢錄）；點一筆開啟賽程細節。
+// 年級選「全部項目」：不分年級列出所有賽程（家長要看整天賽程、印全校賽程表用；成績、總錦標仍要選年級）。
 // 年級選「裁判」（顯示設定有開裁判分工才有）：第二個選單改成裁判姓名，列出這位裁判負責的項目和職務（不分年級）。
 import { CalendarDays, Clock, MapPin, Printer } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -13,7 +14,7 @@ import { classesOfGrade, GRADES } from '@shared/competition';
 import { REFEREE_AUDIENCE, refereeDuties, refereeNames, refereeSchedule } from '@shared/refereeSchedule';
 import type { RosterEntry } from '@shared/roster';
 import { checkInStart } from '@shared/schedule';
-import { ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
+import { ALL_AUDIENCE, ALL_RANGE, gradeSchedule, rangeOptions } from '@shared/gradeSchedule';
 import { GRADE_MODES, parseGradeMode } from '@shared/resultBoard';
 import type { ScheduleEvent } from '@shared/types';
 import { formatRange } from '@shared/time';
@@ -62,7 +63,8 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
   const refereeName =
     isReferee && savedReferee && (referees.includes(savedReferee) || studentStaff.includes(savedReferee)) ? savedReferee : null;
   // 存過的選擇已被刪除（受眾積木或分類改了）時，當作沒選
-  const audience = isReferee ? null : (audiences.find((a) => a.id === savedAudience) ?? null);
+  const isAll = savedAudience === ALL_AUDIENCE;
+  const audience = isReferee || isAll ? null : (audiences.find((a) => a.id === savedAudience) ?? null);
   const ranges = rangeOptions(dates);
   const range = ranges.includes(savedRange) ? savedRange : ALL_RANGE;
   // 班級：選了年級才有（班級設定 + 名單裡有的班）；存過的班不屬於這個年級時當作沒選
@@ -71,13 +73,13 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
     ? [...new Set([...classesOfGrade(settings, grade), ...rosterEntries.filter((e) => e.grade === grade).map((e) => e.classCode)])].sort()
     : [];
   const classCode = savedClass && classes.includes(savedClass) ? savedClass : null;
-  const audienceId = audience?.id ?? null;
+  const audienceId = isAll ? ALL_AUDIENCE : (audience?.id ?? null);
   const allGroups = refereeName
     ? refereeSchedule(dates, events, refereeName, range)
     : audienceId
       ? gradeSchedule(dates, events, audienceId, range)
       : [];
-  const label = refereeName ?? audience?.label ?? '';
+  const label = refereeName ?? (isAll ? '全校' : (audience?.label ?? ''));
   // 選了班級：預賽已公布、本班沒有人晉級的決賽先收起來（清單最後可以點開）；沒選班級時不隱藏
   const hidden = useHiddenFinals(allGroups, rosterEntries, classCode);
   const [showHidden, setShowHidden] = useState(false);
@@ -118,11 +120,12 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
             年級
             <select
               data-testid="grade-audiences"
-              value={isReferee ? REFEREE_AUDIENCE : (audience?.id ?? '')}
+              value={isReferee ? REFEREE_AUDIENCE : (audienceId ?? '')}
               onChange={(e) => setAudience(e.target.value || null)}
               className="mt-1 block min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 text-base font-bold text-slate-900"
             >
-              {!audience && !isReferee && <option value="">請選擇</option>}
+              {!audienceId && !isReferee && <option value="">請選擇</option>}
+              <option value={ALL_AUDIENCE}>全部項目</option>
               {audiences.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
@@ -222,7 +225,7 @@ export function GradeScheduleView({ onPick, className }: { onPick: (ev: Schedule
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           先在上方選裁判姓名，就會依日期列出你負責的項目
         </p>
-      ) : !audience && !refereeName ? (
+      ) : !audienceId && !refereeName ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
           先在上方選一個年級，就會依日期列出所有相關賽程
         </p>

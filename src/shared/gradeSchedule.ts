@@ -3,6 +3,9 @@
 import { eventsOfDay, matchesFilter } from './schedule';
 import type { Day, ScheduleEvent } from './types';
 
+/** 年級選單的「全部項目」：不分受眾列出所有賽程（讓家長看整天的全校賽程、印全校賽程表） */
+export const ALL_AUDIENCE = '__all__';
+
 /** 範圍：全部比賽日，或某個比賽日分類（例如「會前賽」「運動會正式賽」） */
 export const ALL_RANGE = '全部';
 
@@ -18,12 +21,14 @@ export function dayInRange(day: Day, range: string): boolean {
 
 /**
  * 依比賽日順序列出某受眾在範圍內的賽程；沒有相關賽程的日子不列出。
- * 受眾判斷與篩選相同（沒指定受眾、或含「全校」的賽程每個年級都看得到）。
+ * 受眾判斷與篩選相同（沒指定受眾、或含「全校」的賽程每個年級都看得到）；
+ * audienceId 為 ALL_AUDIENCE 時不分受眾全部列出。
  */
 export function gradeSchedule(dates: Day[], events: ScheduleEvent[], audienceId: string, range: string): GradeDay[] {
+  const all = audienceId === ALL_AUDIENCE;
   return dates
     .filter((d) => dayInRange(d, range))
-    .map((day) => ({ day, events: eventsOfDay(events, day.id).filter((ev) => matchesFilter(ev, { grade: audienceId })) }))
+    .map((day) => ({ day, events: eventsOfDay(events, day.id).filter((ev) => all || matchesFilter(ev, { grade: audienceId })) }))
     .filter((g) => g.events.length > 0);
 }
 

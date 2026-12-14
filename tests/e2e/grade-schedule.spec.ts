@@ -130,3 +130,22 @@ test('裁判：年級選「裁判」→ 選姓名，列出負責的項目和職�
   await expect(preview).toContainText('測乙 運動會賽程表');
   await expect(preview.getByTestId('simple-referee-duty')).toHaveText(['職務：終點', '職務：發令（輪替）']);
 });
+
+test('全部項目：老師也能看、能印整天的全校賽程（各年級都列出）；成績仍要選年級', async ({ page }, testInfo) => {
+  const view = await openGrade(page, testInfo.project.name === 'mobile');
+  await view.getByTestId('grade-audiences').selectOption('__all__');
+  await expect(view).toContainText('100M + 60M'); // 五、六年級
+  await expect(view).toContainText('跨三個場地'); // 一年級
+  await expect(view).toContainText('從 Firebase 搬來'); // 全校
+  await expect(view.getByTestId('grade-classes')).toBeDisabled();
+  await expect(view.getByTestId('grade-summary')).toContainText('全校・全部');
+
+  await view.getByRole('button', { name: /簡易賽程表/ }).click();
+  const dialog = page.getByTestId('simple-schedule');
+  await expect(dialog.getByTestId('simple-preview')).toContainText('全校 運動會賽程表');
+  await expect(page.locator('#print-root')).toContainText('跨三個場地');
+  await page.keyboard.press('Escape');
+
+  await view.getByTestId('grade-modes').getByRole('radio', { name: '成績', exact: true }).click();
+  await expect(view.getByTestId('board-pick-grade')).toBeVisible();
+});

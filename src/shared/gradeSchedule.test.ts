@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ALL_RANGE, gradeSchedule, rangeOptions } from './gradeSchedule';
+import { ALL_AUDIENCE, ALL_RANGE, gradeSchedule, rangeOptions } from './gradeSchedule';
 import type { Day, ScheduleEvent } from './types';
 
 const days: Day[] = [
@@ -25,6 +25,13 @@ describe('gradeSchedule', () => {
     expect(r.map((g) => g.day.id)).toEqual(['d1', 'd3']);
     expect(r[0].events.map((e) => e.id)).toEqual(['60M 預賽', '五年級跳遠']);
     expect(r[1].events.map((e) => e.id)).toEqual(['預演', '沒指定']);
+  });
+
+  it('全部項目：不分受眾列出所有賽程', () => {
+    const r = gradeSchedule(days, events, ALL_AUDIENCE, ALL_RANGE);
+    expect(r.map((g) => g.day.id)).toEqual(['d1', 'd2', 'd3']);
+    expect(r.flatMap((g) => g.events)).toHaveLength(events.length);
+    expect(gradeSchedule(days, events, ALL_AUDIENCE, '運動會正式賽').flatMap((g) => g.events.map((e) => e.id))).toEqual(['預演', '沒指定']);
   });
 
   it('範圍只列出該分類的比賽日', () => {
