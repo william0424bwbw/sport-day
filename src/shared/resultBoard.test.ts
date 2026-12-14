@@ -84,6 +84,18 @@ describe('boardTable', () => {
     expect(t.main.every((r) => r.qualified && r.points === null)).toBe(true);
     expect(t.rest.map((r) => r.key)).toEqual(['b']);
   });
+  it('沒得名、沒晉級的照成績記錄表順序（班級、編號），不照成績（12/14）', () => {
+    const fin = unit('6-60M-男-final', [
+      row('a', '601', '8.1'), row('b', '602', '8.2'), row('c', '603', '8.3'), row('d', '604', '8.4'),
+      row('e', '605', '8.5'), row('f', '606', '8.6'),
+      row('i', '609', '8.7'), row('h', '608', '9.9'), row('g', '607', '8.8'),
+    ]);
+    const t = boardTable(def(fin.id, '六男 60M 決賽'), fin, rules);
+    expect(t.rest.map((r) => [r.classCode, r.place])).toEqual([['607', 8], ['608', 9], ['609', 7]]);
+
+    const heat = unit('6-60M-男-heat', [row('a', '601', '9.5'), row('b', '602', '8.1'), row('c', '603', '9.1')], 'published', 1, { qualifyN: 1 });
+    expect(boardTable(def(heat.id, '六男 60M 預賽'), heat, rules).rest.map((r) => r.classCode)).toEqual(['601', '603']);
+  });
 });
 
 describe('championBoard', () => {

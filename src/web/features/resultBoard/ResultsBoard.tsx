@@ -275,8 +275,8 @@ function UnitCard({
             {table.restIsAll
               ? `全部選手（依成績記錄表順序，${rest.length} 人）`
               : heat
-                ? `沒有晉級的選手（${rest.length}）`
-                : `其他名次（${rest.length}）`}
+                ? `沒有晉級的選手（依成績記錄表順序，${rest.length} 人）`
+                : `其他選手（依成績記錄表順序，${rest.length} 人）`}
           </summary>
           <BoardTable rows={rest} people={people} showName={showName} heat={heat} classCode={classCode} />
         </details>

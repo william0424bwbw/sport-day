@@ -131,6 +131,10 @@ export function boardTable(
     };
   };
 
+  // 下段（沒得名、沒晉級的）一律照成績記錄表的順序（組道、班級、編號），不照成績（使用者 11/23、12/14）
+  const sheetIndex = new Map([...unit.rows].sort(compareRows).map((r, i) => [r.key, i]));
+  const inSheetOrder = (rows: BoardRow[]) => [...rows].sort((a, b) => (sheetIndex.get(a.key) ?? 0) - (sheetIndex.get(b.key) ?? 0));
+
   // 導師畫面：下段是全部選手（成績記錄表的順序），沒勾的名次不標
   const shown = publicPlaces === null ? null : new Set(publicPlaces);
   const allInSheetOrder = (qualifiedKeys: Set<string>): BoardRow[] =>
@@ -146,7 +150,7 @@ export function boardTable(
     const q = new Set(qualifiers(def.item, unit.rows, unit.qualifyN ?? DEFAULT_QUALIFY_N).qualified);
     const rows = sorted.map((r) => ({ ...base(r), qualified: q.has(r.key), points: null }));
     if (shown) return { main: rows.filter((r) => r.qualified), rest: allInSheetOrder(q), restIsAll: true };
-    return { main: rows.filter((r) => r.qualified), rest: rows.filter((r) => !r.qualified && within(r)), restIsAll: false };
+    return { main: rows.filter((r) => r.qualified), rest: inSheetOrder(rows.filter((r) => !r.qualified && within(r))), restIsAll: false };
   }
   const rule = ruleFor(def, unit, rules);
   const places = awardPlacesOfUnit(def, unit, rules, awardPlaces);
@@ -156,7 +160,7 @@ export function boardTable(
   });
   if (shown) return { main: rows.filter((r) => r.place !== null && shown.has(r.place)), rest: allInSheetOrder(new Set()), restIsAll: true };
   const listed = (r: BoardRow) => r.place !== null && r.place <= places && within(r);
-  return { main: rows.filter(listed), rest: rows.filter((r) => !listed(r) && within(r)), restIsAll: false };
+  return { main: rows.filter(listed), rest: inSheetOrder(rows.filter((r) => !listed(r) && within(r))), restIsAll: false };
 }
 
 /** 冠軍、亞軍、季軍、殿軍（有得分才給；同名次同稱號） */
