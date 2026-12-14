@@ -58,7 +58,7 @@ test.beforeEach(async ({ page }) => {
     { id: 'ev-60h', dateId: 'd1', venueIds: ['A'], startMin: 480, endMin: 510, title: '六年級 60M 預賽', audienceIds: ['六年級'] },
     { id: 'ev-60f', dateId: 'd1', venueIds: ['A'], startMin: 600, endMin: 620, title: '六年級 60M 決賽', audienceIds: ['六年級'] },
   );
-  await seedProject(page, { ...data, settings: { classCounts: { 6: 3 }, rosterNameMode: 'mask' } });
+  await seedProject(page, { ...data, settings: { homeView: 'grade', classCounts: { 6: 3 }, rosterNameMode: 'mask' } });
   const left = (await (await page.request.get(api('/roster'))).json()) as { entries: { classCode: string }[] };
   const classes = [...new Set(['601', '602', '603', ...left.entries.map((e) => e.classCode)])];
   expect((await page.request.put(api('/roster'), { headers: admin, data: { classes, entries: RUNNERS } })).ok()).toBe(true);
