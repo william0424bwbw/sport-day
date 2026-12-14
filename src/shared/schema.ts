@@ -327,7 +327,7 @@ export const projectSettingsSchema = z.looseObject({
   awardBatchOrder: awardBatchOrderSchema.optional(),
   /** 頒獎備忘：項目 id → 念完要做的事（像簡報的備忘稿） */
   awardNotes: awardNotesSchema.optional(),
-  /** 司儀稿：比賽日 id → 文字（P11） */
+  /** 司儀稿：比賽日 id → 每位主持人的稿 [{ id, name, text }]（舊資料是一段文字；P11） */
   awardScripts: awardScriptsSchema.optional(),
 }).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 

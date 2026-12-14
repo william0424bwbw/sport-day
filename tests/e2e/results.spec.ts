@@ -420,14 +420,24 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await expect(first).toHaveAttribute('data-arrived', 'true');
   await expect(ceremony.getByTestId('ceremony-current').getByTestId('ceremony-missing')).toContainText('還缺 2 人');
   await expect(ceremony.locator(`[data-testid="ceremony-unit"][data-unit-id="${FINAL}"] [data-testid="ceremony-arrival"]`)).toHaveText('到 1/3');
-  // 司儀稿：每天一份，離開輸入框就存
+  // 司儀稿：每天可以有好幾位主持人，各寫各的；離開輸入框就存
   await ceremony.getByTestId('ceremony-script').locator('summary').click();
   const script = ceremony.getByTestId('ceremony-script-input');
   await script.fill('1. 校長致詞\n2. 頒發六年級獎項');
   await script.blur();
+  const hostsSaved = async () =>
+    (Object.values((await (await page.request.get(api(''))).json()).settings?.awardScripts ?? {})[0] ?? []) as { name: string; text: string }[];
+  await expect.poll(async () => (await hostsSaved()).map((h) => h.text), { timeout: 15_000 }).toEqual(['1. 校長致詞\n2. 頒發六年級獎項']);
+  await ceremony.getByTestId('ceremony-script-add').click();
+  await expect(ceremony.getByTestId('ceremony-script-host')).toHaveCount(2);
+  await ceremony.getByTestId('ceremony-script-name').fill('下午場');
+  await ceremony.getByTestId('ceremony-script-name').press('Enter');
+  await expect(ceremony.getByTestId('ceremony-script-host').nth(1)).toContainText('下午場');
+  await script.fill('下午頒獎流程');
+  await script.blur();
   await expect
-    .poll(async () => Object.values((await (await page.request.get(api(''))).json()).settings?.awardScripts ?? {})[0], { timeout: 15_000 })
-    .toBe('1. 校長致詞\n2. 頒發六年級獎項');
+    .poll(async () => (await hostsSaved()).map((h) => `${h.name}:${h.text}`), { timeout: 15_000 })
+    .toEqual(['主持人:1. 校長致詞\n2. 頒發六年級獎項', '下午場:下午頒獎流程']);
   await page.reload();
   await expect(page.getByTestId('ceremony-current').getByTestId('ceremony-winner').first()).toHaveAttribute('data-arrived', 'true', { timeout: 15_000 });
   // 頒獎人：填了之後「現在頒獎」也看得到

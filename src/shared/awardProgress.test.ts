@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardOrderOf, callingUnit, mergeBatchOrder, nextUnit, orderBatches, orderUnits, planFromList, readyQueue, type AwardProgress } from './awardProgress';
+import { awardOrderOf, awardScriptsOf, awardScriptsSchema, newHostId, callingUnit, mergeBatchOrder, nextUnit, orderBatches, orderUnits, planFromList, readyQueue, type AwardProgress } from './awardProgress';
 
 const u = (unitId: string, published = true) => ({ unitId, published });
 const p = (entries: Record<string, '' | 'calling' | 'done'>): AwardProgress =>
@@ -74,5 +74,22 @@ describe('整天的頒獎安排（拖到別的梯次）', () => {
   it('梯次先後：有列的照順序；併進其他天', () => {
     expect(orderBatches([{ key: 'e1' }, { key: 'e2' }, { key: 'e3' }], ['e3', 'e1']).map((x) => x.key)).toEqual(['e3', 'e1', 'e2']);
     expect(mergeBatchOrder(['d1a', 'e1', 'e2'], ['e1', 'e2'], ['e2', 'e1'])).toEqual(['d1a', 'e2', 'e1']);
+  });
+});
+
+describe('司儀稿：一天好幾位主持人', () => {
+  it('舊資料一段文字讀成一位「主持人」，空白略過', () => {
+    expect(awardScriptsOf({ awardScripts: { d1: '開場', d2: '  ' } })).toEqual({ d1: [{ id: 'host-1', name: '主持人', text: '開場' }] });
+  });
+  it('新格式照讀，新 id 不重複，schema 兩種都收', () => {
+    const hosts = [
+      { id: 'host-1', name: '上午場', text: 'A' },
+      { id: 'host-3', name: '下午場', text: '' },
+    ];
+    expect(awardScriptsOf({ awardScripts: { d1: hosts } })).toEqual({ d1: hosts });
+    expect(newHostId(hosts)).toBe('host-4');
+    expect(newHostId([{ id: 'host-2', name: '', text: '' }])).toBe('host-3');
+    expect(awardScriptsSchema.safeParse({ d1: hosts, d2: '舊的' }).success).toBe(true);
+    expect(awardScriptsSchema.safeParse({ d1: Array.from({ length: 9 }, (_, i) => ({ id: `h${i}`, name: '', text: '' })) }).success).toBe(false);
   });
 });

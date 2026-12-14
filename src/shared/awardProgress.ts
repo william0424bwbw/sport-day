@@ -193,14 +193,57 @@ export function awardNotesOf(settings: { awardNotes?: unknown; [key: string]: un
   return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''));
 }
 
-/** 司儀稿（比賽日 id → 文字；settings.awardScripts） */
+/**
+ * 司儀稿（settings.awardScripts：比賽日 id → 這一天每位主持人的稿）。
+ * 12/14 起一天可以有好幾位主持人，各寫各的；舊資料是「一天一段文字」，讀的時候當成一位「主持人」。
+ */
 export const AWARD_SCRIPT_MAX = 8000;
+export const AWARD_HOST_NAME_MAX = 20;
+export const AWARD_HOSTS_PER_DAY = 8;
+export interface HostScript {
+  id: string;
+  name: string;
+  text: string;
+}
+const hostScriptSchema = z.object({
+  id: z.string().min(1).max(40),
+  name: z.string().trim().max(AWARD_HOST_NAME_MAX, { message: `主持人名稱最多 ${AWARD_HOST_NAME_MAX} 個字` }),
+  text: z.string().max(AWARD_SCRIPT_MAX, { message: `司儀稿最多 ${AWARD_SCRIPT_MAX} 個字` }),
+});
 export const awardScriptsSchema = z
-  .record(z.string().min(1).max(64), z.string().max(AWARD_SCRIPT_MAX, { message: `司儀稿最多 ${AWARD_SCRIPT_MAX} 個字` }))
+  .record(
+    z.string().min(1).max(64),
+    z.union([
+      z.string().max(AWARD_SCRIPT_MAX, { message: `司儀稿最多 ${AWARD_SCRIPT_MAX} 個字` }),
+      z.array(hostScriptSchema).max(AWARD_HOSTS_PER_DAY, { message: `一天最多 ${AWARD_HOSTS_PER_DAY} 位主持人` }),
+    ]),
+  )
   .refine((r) => Object.keys(r).length <= 20, { message: '司儀稿最多 20 天' });
 
-export function awardScriptsOf(settings: { awardScripts?: unknown; [key: string]: unknown } | undefined): Record<string, string> {
+/** 舊資料只有一段文字時，給它的主持人 id／名稱 */
+export const LEGACY_HOST_ID = 'host-1';
+export const DEFAULT_HOST_NAME = '主持人';
+
+export function awardScriptsOf(settings: { awardScripts?: unknown; [key: string]: unknown } | undefined): Record<string, HostScript[]> {
   const raw = settings?.awardScripts;
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
-  return Object.fromEntries(Object.entries(raw as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === 'string' && e[1].trim() !== ''));
+  const out: Record<string, HostScript[]> = {};
+  for (const [day, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof value === 'string') {
+      if (value.trim()) out[day] = [{ id: LEGACY_HOST_ID, name: DEFAULT_HOST_NAME, text: value }];
+      continue;
+    }
+    if (!Array.isArray(value)) continue;
+    const hosts = value
+      .filter((h): h is Record<string, unknown> => !!h && typeof h === 'object' && typeof (h as { id?: unknown }).id === 'string')
+      .map((h) => ({ id: h.id as string, name: typeof h.name === 'string' ? h.name : '', text: typeof h.text === 'string' ? h.text : '' }));
+    if (hosts.length) out[day] = hosts;
+  }
+  return out;
+}
+
+/** 新主持人的 id（不跟這一天已有的重複） */
+export function newHostId(existing: HostScript[]): string {
+  const used = new Set(existing.map((h) => h.id));
+  for (let i = existing.length + 1; ; i++) if (!used.has(`host-${i}`)) return `host-${i}`;
 }
