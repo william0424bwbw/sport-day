@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   ChevronDown,
   EyeOff,
+  FileUp,
   ListOrdered,
   Lock,
   Megaphone,
@@ -52,6 +53,7 @@ import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
 import { shrinkPhoto } from './photo';
+import { isPdf, pdfToImages } from '../../components/venue/pdfToImage';
 import { baseRowsOf, finalHasHeat, rowFilled, unitProgress, useClassesByGrade, useRowPeople } from './resultData';
 import { PhotoThumb, PhotoViewer, ProgressChip } from './ResultBits';
 import { RecordSheetPrint } from './SheetPrint';
@@ -976,26 +978,33 @@ function Badge({ tone, testId, children }: { tone: 'amber' | 'green' | 'red'; te
   );
 }
 
-/** 蓋章成績單照片：拍照上傳（先縮小）、縮圖、看大圖、刪除 */
+const PDF_MAX_PAGES = 10;
+
+/** 蓋章成績單照片：拍照或選圖片／PDF 上傳（先縮小；PDF 每頁一張）、縮圖、看大圖、刪除 */
 function PhotoSection({ def, auth, readOnly }: { def: UnitDef; auth: Auth; readOnly: boolean }) {
   const unitPhotos = useResults((s) => s.units[def.id]?.photos);
   const photos = unitPhotos ?? [];
   const [uploading, setUploading] = useState(false);
   const [viewing, setViewing] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const pickRef = useRef<HTMLInputElement>(null);
 
   const onFile = async (file: File | undefined) => {
     if (!file) return;
     setUploading(true);
     try {
-      const blob = await shrinkPhoto(file);
-      await useResults.getState().uploadPhoto(def.id, blob, auth);
-      toast('照片已上傳', 'success');
+      const sources = isPdf(file) ? await pdfToImages(file, PDF_MAX_PAGES) : [file];
+      for (const src of sources) {
+        const blob = await shrinkPhoto(src);
+        await useResults.getState().uploadPhoto(def.id, blob, auth);
+      }
+      toast(sources.length > 1 ? `已上傳 ${sources.length} 頁` : '照片已上傳', 'success');
     } catch (err) {
       toast(err instanceof Error ? err.message : '上傳失敗', 'error');
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = '';
+      if (pickRef.current) pickRef.current.value = '';
     }
   };
 
@@ -1026,14 +1035,26 @@ function PhotoSection({ def, auth, readOnly }: { def: UnitDef; auth: Auth; readO
               aria-label="選擇成績單照片"
               onChange={(e) => void onFile(e.target.files?.[0])}
             />
+            <input
+              ref={pickRef}
+              type="file"
+              accept="image/*,application/pdf,.pdf"
+              className="sr-only"
+              data-testid="photo-file-input"
+              aria-label="選擇成績單圖片或 PDF"
+              onChange={(e) => void onFile(e.target.files?.[0])}
+            />
             <Button icon={<Camera className="size-4" />} onClick={() => fileRef.current?.click()} disabled={uploading}>
               {uploading ? '上傳中…' : '拍照上傳蓋章成績單'}
+            </Button>
+            <Button icon={<FileUp className="size-4" />} onClick={() => pickRef.current?.click()} disabled={uploading}>
+              選檔案（圖片／PDF）
             </Button>
           </>
         )}
       </div>
       {photos.length === 0 ? (
-        <p className="text-xs text-slate-500">還沒有照片。比賽完、裁判蓋章後，把紙本成績單拍下來上傳，之後有疑問可以對照。</p>
+        <p className="text-xs text-slate-500">還沒有照片。比賽完、裁判蓋章後，把紙本成績單拍下來上傳（也可以選掃描好的 PDF），之後有疑問可以對照。</p>
       ) : (
         <ul className="flex flex-wrap gap-2">
           {photos.map((p) => (

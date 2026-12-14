@@ -226,6 +226,48 @@ test('記錄組上傳、刪除蓋章成績單照片（還沒打成績也可以�
   await expect(photos).toContainText('（0 張）');
 });
 
+/** 最小的多頁 PDF（每頁一個色塊），給上傳測試用 */
+function tinyPdf(pages: number): Buffer {
+  const objs: string[] = [];
+  const kids = Array.from({ length: pages }, (_, i) => `${3 + i * 2} 0 R`).join(' ');
+  objs.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objs.push(`<< /Type /Pages /Kids [${kids}] /Count ${pages} >>`);
+  for (let i = 0; i < pages; i++) {
+    const stream = `${(i * 0.4).toFixed(1)} 0.4 0.8 rg 50 50 400 600 re f`;
+    objs.push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents ${4 + i * 2} 0 R >>`);
+    objs.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
+  }
+  let out = '%PDF-1.4\n';
+  const offsets: number[] = [];
+  objs.forEach((o, i) => {
+    offsets.push(out.length);
+    out += `${i + 1} 0 obj\n${o}\nendobj\n`;
+  });
+  const xref = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offsets.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(out, 'latin1');
+}
+
+test('蓋章成績單可以選 PDF：每一頁變成一張照片', async ({ page }) => {
+  expect((await page.request.put(api('/record-password'), { headers: admin, data: { password: RECORD_PASSWORD } })).ok()).toBe(true);
+  await page.addInitScript((pw) => localStorage.setItem('sport-day:v1:recordPassword:school-sports-115', pw), RECORD_PASSWORD);
+  await page.goto(`/record?unit=${encodeURIComponent(UNIT)}`);
+  const photos = page.getByTestId('unit-editor').getByTestId('photo-section');
+  await expect(photos).toContainText('（0 張）');
+  await expect(photos.getByRole('button', { name: '選檔案（圖片／PDF）' })).toBeVisible();
+
+  await photos.getByTestId('photo-file-input').setInputFiles({ name: 'sheet.pdf', mimeType: 'application/pdf', buffer: tinyPdf(2) });
+  await expect(photos).toContainText('（2 張）', { timeout: 15_000 });
+  await expect(photos.getByTestId('photo-thumb').locator('img')).toHaveCount(2);
+
+  for (let i = 0; i < 2; i++) {
+    await photos.getByRole('button', { name: '刪除照片' }).first().click();
+    await page.locator('[data-confirm-ok]').click();
+  }
+  await expect(photos).toContainText('（0 張）');
+});
+
 test('田賽：依班級順序編號、只填成績，名次自動算（越遠越前面）', async ({ page }) => {
   const FIELD = '6-跳遠-男-final';
   const jump = (classCode: string, slot: number, name: string) => ({
