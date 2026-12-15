@@ -131,14 +131,16 @@ describe('頒獎名單 awardBatches', () => {
     rules,
     awardPlaces,
   });
-  const counts = (i: SheetInput) => awardBatches(i)[0].units.map((u) => [u.unitId, u.rows.length]);
+  // 只看比賽項目（田徑總錦標另外測）
+  const races = (i: SheetInput) => awardBatches(i)[0].units.filter((u) => !u.unitId.startsWith('champion-'));
+  const counts = (i: SheetInput) => races(i).map((u) => [u.unitId, u.rows.length]);
 
   it('沒設定：個人 6 名、團體 4 名（行為不變）', () => {
     expect(counts(input())).toEqual([[throwUnit.id, 6], [runUnit.id, 6], [relayUnit.id, 4]]);
   });
   it('全部設 6：團體也列到第 6 名，第 5、6 名得 0 分', () => {
     const b = awardBatches(input({ all: 6, byRule: {}, byItem: {} }));
-    expect(b[0].units.map((u) => u.rows.length)).toEqual([6, 6, 6]);
+    expect(races(input({ all: 6, byRule: {}, byItem: {} })).map((u) => u.rows.length)).toEqual([6, 6, 6]);
     expect(b[0].units[2].rows.map((r) => r.points)).toEqual([10, 6, 4, 2, 0, 0]);
     expect(awardTable(b).rows.filter((r) => r[2] === '六女 4×100接力').map((r) => r[7])).toEqual(['10', '6', '4', '2', '—', '—']);
   });

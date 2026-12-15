@@ -41,6 +41,8 @@ import {
   type RecordNearConfig,
   type RecordResult,
 } from './meetRecords';
+// 循環引用（resultBoard 也引用本檔）：只在函式裡呼叫，載入時不會用到
+import { championBoard, championTitle } from './resultBoard';
 import { STATUS_LABELS, type ResultGender, type ResultRow, type ResultUnit, type Round } from './resultTypes';
 import { compareEntries, RELAY_ITEM, type RosterEntry } from './roster';
 import { checkInStart } from './schedule';
@@ -1022,22 +1024,58 @@ export function awardBatches(input: SheetInput, opts: { grade?: number | null } 
     };
   };
 
-  const byEvent = new Map<string, UnitDef[]>();
-  const other: UnitDef[] = [];
-  for (const def of finals) {
-    const id = slotOf(def).eventId;
-    if (id) byEvent.set(id, [...(byEvent.get(id) ?? []), def]);
-    else other.push(def);
+  const byEvent = new Map<string, AwardUnit[]>();
+  const other: AwardUnit[] = [];
+  const put = (id: string | null, u: AwardUnit) => {
+    if (id) byEvent.set(id, [...(byEvent.get(id) ?? []), u]);
+    else other.push(u);
+  };
+  for (const def of finals) put(slotOf(def).eventId, unitOf(def));
+  // 田徑總錦標（使用者 12/15）：每個年級一項，放在最後一個頒獎梯次的最後面（可以手動指定梯次，同其他項目）
+  const ids = new Set(ceremonies.map((ev) => ev.id));
+  const lastId = ceremonies.at(-1)?.id ?? null;
+  for (const u of championUnits(input, finals)) {
+    const pick = input.awardSlots?.[u.unitId];
+    put(pick === AWARD_OTHER ? null : pick && ids.has(pick) ? pick : lastId, u);
   }
   const out: AwardBatch[] = [];
   for (const ev of ceremonies) {
-    const defs = byEvent.get(ev.id);
-    if (!defs) continue;
+    const units = byEvent.get(ev.id);
+    if (!units) continue;
     const info = eventInfo(ev, input.days, input.venues);
-    out.push({ event: info, title: info.title, units: defs.map(unitOf) });
+    out.push({ event: info, title: info.title, units });
   }
-  if (other.length) out.push({ event: null, title: '其他', units: other.map(unitOf) });
+  if (other.length) out.push({ event: null, title: '其他', units: other });
   return out;
+}
+
+/** 田徑總錦標的頒獎項目 id（不是比賽單位，頒獎進度照樣用這個 id 記） */
+export const championUnitId = (grade: number) => `champion-${grade}`;
+export const CHAMPION_LABEL = '田徑總錦標';
+
+/**
+ * 各年級的田徑總錦標：直接用成績公告的「總錦標」（championBoard，同一份計算），只是放進頒獎流程。
+ * 這個年級的決賽全部公布後才算公布（published），之前顯示「成績還沒公布」，避免唱到還沒算完的名次。
+ * 每一列：名次、班級、name = 冠軍／亞軍…、mark = 積分。
+ */
+function championUnits(input: SheetInput, finals: UnitDef[]): AwardUnit[] {
+  const grades = [...new Set(finals.map((d) => d.grade))].sort((a, b) => a - b);
+  const units = Object.values(input.units);
+  return grades.map((grade) => {
+    const board = championBoard(grade, input.defs, units, input.rules, input.classesByGrade[grade] ?? []);
+    const published = board.total > 0 && board.published === board.total;
+    return {
+      unitId: championUnitId(grade),
+      label: `${gradeLabel(grade)} ${CHAMPION_LABEL}`,
+      published,
+      rows: published
+        ? board.ranking.flatMap((c) => {
+            const title = championTitle(c);
+            return title ? [{ key: `${championUnitId(grade)}-${c.classCode}`, place: c.rank, classCode: c.classCode, name: title, members: [], mark: `${c.points} 分`, points: 0 }] : [];
+          })
+        : [],
+    };
+  });
 }
 
 export function awardTable(batches: AwardBatch[]): FlatTable {

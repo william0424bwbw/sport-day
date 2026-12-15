@@ -553,7 +553,7 @@ describe('頒獎名單', () => {
       [2, '601', '王小明', '8.40', 5],
     ]);
     const second = batches[1].units;
-    expect(second.map((u) => u.unitId)).toEqual(['6-跳高-男-final', '6-跳遠-女-final', '6-4×100接力-女-final', '6-大隊接力-全-final']);
+    expect(second.map((u) => u.unitId)).toEqual(['6-跳高-男-final', '6-跳遠-女-final', '6-4×100接力-女-final', '6-大隊接力-全-final', 'champion-6']);
     expect(second[0].published).toBe(false);
     const r = second[2];
     expect(r.rows[0]).toMatchObject({ place: 1, classCode: '602', members: ['鄭接力1', '鄭接力2', '鄭接力3', '鄭接力4'], points: 10 });
@@ -565,7 +565,7 @@ describe('頒獎名單', () => {
     const batches = awardBatches({ ...input(units), awardSlots: slots });
     // 60M 決賽改到「六年級頒獎」後，「頒獎：六年級 60M」沒有項目就不列
     expect(batches.map((b) => b.title)).toEqual(['六年級頒獎', '其他']);
-    expect(batches[0].units.map((u) => u.unitId)).toEqual(['6-60M-男-final', '6-跳高-男-final', '6-4×100接力-女-final', '6-大隊接力-全-final']);
+    expect(batches[0].units.map((u) => u.unitId)).toEqual(['6-60M-男-final', '6-跳高-男-final', '6-4×100接力-女-final', '6-大隊接力-全-final', 'champion-6']);
     expect(batches[1].units.map((u) => u.unitId)).toEqual(['6-跳遠-女-final']);
 
     const slotOf = awardSlotResolver({ events, days, awardSlots: slots });
@@ -573,6 +573,27 @@ describe('頒獎名單', () => {
     expect(slotOf(def('6-跳遠-女-final'))).toEqual({ eventId: null, autoId: 'e-award2', manual: true });
     expect(slotOf(def('6-跳高-男-final'))).toEqual({ eventId: 'e-award2', autoId: 'e-award2', manual: false });
     expect(awardCeremonies({ events, days, venues }).map((c) => c.eventId)).toEqual(['e-award1', 'e-award2']);
+  });
+
+  it('田徑總錦標：每個年級一項，放在最後一個頒獎梯次的最後面；決賽全部公布才列名次', () => {
+    const units = { [heat.id]: heat, [fin.id]: fin, [relay.id]: relay };
+    const champ = (i: SheetInput) => awardBatches(i).flatMap((b) => b.units).find((u) => u.unitId === 'champion-6')!;
+    // 跳高、跳遠、大隊接力還沒公布
+    expect(champ(input(units))).toMatchObject({ label: '六年級 田徑總錦標', published: false, rows: [] });
+    // 全部公布（沒成績的項目公布了也算）：602 60M 第一 7 分＋接力第一 10 分
+    const all = Object.fromEntries(
+      input(units).defs.filter((d) => d.round === 'final').map((d) => [d.id, units[d.id as keyof typeof units] ?? unit(d.id, [], 'published')]),
+    );
+    const c = champ(input({ ...all, [heat.id]: heat }));
+    expect(c.published).toBe(true);
+    expect(c.rows.map((r) => [r.place, r.classCode, r.name, r.mark])).toEqual([
+      [1, '602', '冠軍', '17 分'],
+      [2, '601', '亞軍', '11 分'],
+    ]);
+    // 手動指定到其他梯次
+    const moved = awardBatches({ ...input(units), awardSlots: { 'champion-6': 'other' } });
+    expect(moved.at(-1)).toMatchObject({ title: '其他' });
+    expect(moved.at(-1)!.units.map((u) => u.unitId)).toEqual(['champion-6']);
   });
 
   it('沒有頒獎梯次時放在「其他」；CSV 平面表', () => {
