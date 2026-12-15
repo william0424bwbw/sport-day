@@ -93,12 +93,12 @@ describe('獎狀套印（awardMergeBook）', () => {
     );
     const sheet = book.find((s) => s.name === '立定跳遠')!;
     expect(sheet.title).toBe('大灣國小108周年校慶運動會立定跳遠決賽獲獎名單');
-    expect(sheet.header).toEqual(['參賽項目', '班級', '姓名', 'sex', '年級', '成績', '名次', '備註']);
+    expect(sheet.header).toEqual(['參賽項目', '班級', '姓名', 'sex', '年級', '成績', '名次', '分數', '備註']);
     expect(sheet.rows.map((r) => r.cells)).toEqual([
-      ['立定跳遠', '一年06班', '王一男', '男', '一年', '1.55 公尺', '第一名', ''],
-      ['立定跳遠', '一年07班', '李二男', '男', '一年', '1.49 公尺', '第二名', ''],
-      ['立定跳遠', '一年01班', '陳一女', '女', '一年', '1.44 公尺', '第一名', ''],
-      ['立定跳遠', '一年02班', '林二女', '女', '一年', '1.37 公尺', '第二名', ''],
+      ['立定跳遠', '一年06班', '王一男', '男', '一年', '1.55 公尺', '第一名', '', ''],
+      ['立定跳遠', '一年07班', '李二男', '男', '一年', '1.49 公尺', '第二名', '', ''],
+      ['立定跳遠', '一年01班', '陳一女', '女', '一年', '1.44 公尺', '第一名', '', ''],
+      ['立定跳遠', '一年02班', '林二女', '女', '一年', '1.37 公尺', '第二名', '', ''],
     ]);
     expect(sheet.rows.map((r) => r.band)).toEqual([0, 0, 1, 1]);
   });
@@ -114,7 +114,7 @@ describe('獎狀套印（awardMergeBook）', () => {
     );
     const relay = book.find((s) => s.name === '400接力')!;
     expect(relay.rows).toHaveLength(8);
-    expect(relay.rows[0].cells).toEqual(['400接力', '五年01班', '甲五一', '男', '五年', '1 分 03.78 秒', '第一名', '']);
+    expect(relay.rows[0].cells).toEqual(['400接力', '五年01班', '甲五一', '男', '五年', '1 分 03.78 秒', '第一名', '', '']);
     expect(relay.rows[7].cells.slice(1, 3)).toEqual(['五年02班', '辛五二']);
     expect(relay.rows[7].cells[6]).toBe('第二名');
     const podium = book.find((s) => s.name === '400公尺接力')!;
@@ -144,7 +144,7 @@ describe('獎狀套印（awardMergeBook）', () => {
     ]);
     // 303 決賽 15.50 比原紀錄好，但沒有比預賽的 15.09 好：不算破
     const list = book.find((s) => s.name === '100公尺')!;
-    expect(list.rows.map((r) => [r.cells[2], r.cells[7], r.record ?? false])).toEqual([
+    expect(list.rows.map((r) => [r.cells[2], r.cells[8], r.record ?? false])).toEqual([
       ['張三男', '破大會紀錄', true],
       ['黃四男', '', false],
     ]);

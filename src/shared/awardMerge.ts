@@ -3,7 +3,7 @@
 // 接力一位隊員一列），後面接 400 公尺接力、大隊接力、田徑總錦標的冠亞季殿表，最後是破大會紀錄表。
 // 純函式：只整理內容與分塊（底色），Excel 檔案格式在 web/features/awardMerge/。
 // 規則（使用者 12/15）：班級寫「一年06班」；成績照系統寫法加單位（markWithUnit，沒有例外）；
-// 備註只寫「破大會紀錄」；排序 年級 → 男 → 女 → 名次（照學校舊檔，和其他表的「女先男後」不同）。
+// 分數：獎狀「核發體育榮譽分數」用，先留空白由老師自己填（使用者 12/15）；備註只寫「破大會紀錄」；排序 年級 → 男 → 女 → 名次（照學校舊檔，和其他表的「女先男後」不同）。
 import { GRADES } from './competition';
 import { BIG_RELAY, CLASS_RELAY } from './draw';
 import { compareToRecord, markWithUnit, meetRecordKey, type MeetRecord } from './meetRecords';
@@ -14,7 +14,7 @@ import { ITEM_NAMES, RELAY_ITEM } from './roster';
 import type { UnitDef } from './results';
 
 /** 名單表的欄（Word 合併列印的欄位名稱；不要隨便改，學校的範本靠這些名字） */
-export const AWARD_MERGE_HEADER = ['參賽項目', '班級', '姓名', 'sex', '年級', '成績', '名次', '備註'] as const;
+export const AWARD_MERGE_HEADER = ['參賽項目', '班級', '姓名', 'sex', '年級', '成績', '名次', '分數', '備註'] as const;
 export const RECORD_BREAK_HEADER = ['參賽項目', '班級', '姓名', 'sex', '成績', '原紀錄', '備註'] as const;
 export const PODIUM_HEADER = ['年級/班', '冠軍', '亞軍', '季軍', '殿軍'] as const;
 
@@ -96,7 +96,7 @@ export function recordBreaks(input: SheetInput): RecordBreak[] {
 }
 
 const listRow = (def: { grade: number; item: string; gender: string }, r: AwardRow, name: string, record: boolean, band: number): AwardMergeRow => ({
-  cells: [mergeItemLabel(def.item), classLabel(r.classCode), name, def.gender, `${gradeChar(def.grade)}年`, markWithUnit(def.item, r.mark), placeLabel(r.place), record ? BREAK_NOTE : ''],
+  cells: [mergeItemLabel(def.item), classLabel(r.classCode), name, def.gender, `${gradeChar(def.grade)}年`, markWithUnit(def.item, r.mark), placeLabel(r.place), '', record ? BREAK_NOTE : ''],
   band,
   ...(record ? { record: true } : {}),
 });

@@ -22,7 +22,7 @@ function listSheet(s: AwardMergeSheet): XSheet {
   const n = s.header.length;
   return {
     name: s.name,
-    cols: [13, 13, 11, 6, 7, 15, 10, 13],
+    cols: [13, 13, 11, 6, 7, 15, 10, 7, 13],
     rows: [
       { cells: [{ v: s.title, style: { font: LIST_FONT, size: 18, border: true, fill: TITLE_FILL } }, ...Array.from({ length: n - 1 }, () => ({ v: '', style: { border: true, fill: TITLE_FILL } }))], height: 36 },
       { cells: s.header.map((v) => ({ v, style: { ...base, fill: HEADER_FILL } })), height: 24 },
