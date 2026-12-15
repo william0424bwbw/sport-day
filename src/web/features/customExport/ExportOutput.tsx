@@ -22,9 +22,11 @@ export interface ExportOutputProps {
   sheet: ReactNode;
   /** 存成圖片時用 A4 橫式寬度（檢錄名單） */
   landscape?: boolean;
+  /** 放在最前面的其他按鈕（例：下載獎狀套印 .xlsx） */
+  extra?: ReactNode;
 }
 
-export function ExportOutput({ countText, table, fileBase, emptyText, preview, sheet, landscape = false }: ExportOutputProps) {
+export function ExportOutput({ countText, table, fileBase, emptyText, preview, sheet, landscape = false, extra }: ExportOutputProps) {
   const [saving, setSaving] = useState(false);
   const imageRef = useRef<HTMLDivElement>(null);
   const empty = emptyText !== null;
@@ -54,6 +56,7 @@ export function ExportOutput({ countText, table, fileBase, emptyText, preview, s
           {countText}
         </p>
         <div className="flex flex-wrap gap-2">
+          {!empty && extra}
           {table && (
             <Button variant="success" icon={<Table className="size-4" />} onClick={exportCsv} disabled={empty}>
               匯出 Excel（.csv）

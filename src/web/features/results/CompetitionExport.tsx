@@ -2,6 +2,7 @@
 // 打開時讀名單、抽籤、成績；各班參賽名單、頒獎名單選年級；檢錄名單、成績記錄表用挑選清單（PrintPicker）勾要印的項目，
 // 再匯出 Excel（.csv）、列印／PDF 或存成圖片（只含勾選的項目，順序照原本的順序）。
 import { useMemo, useState, type ReactNode } from 'react';
+import { awardMergeBook } from '@shared/awardMerge';
 import { GRADES } from '@shared/competition';
 import {
   awardBatches,
@@ -21,6 +22,7 @@ import { staleFinalNotice } from '@shared/results';
 import type { Day } from '@shared/types';
 import { Segmented } from '../../components/settings/Segmented';
 import { A4Preview } from '../A4Preview';
+import { AwardMergeDownload, AwardMergePreview } from '../awardMerge/AwardMergePreview';
 import { ExportOutput } from '../customExport/ExportOutput';
 import { COMPETITION_TABLES, type CompetitionTableId } from './competitionTables';
 import { rosterMasked, useCompetitionLoading, useLoadCompetitionData, useSheetInput } from './sheetData';
@@ -72,6 +74,10 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
     notice?: string | null;
     /** 列印前檢查（成績記錄表、檢錄名單） */
     checks?: PrintCheckResult;
+    /** 其他下載按鈕（獎狀套印 .xlsx） */
+    extra?: ReactNode;
+    /** 不提供 Excel（.csv） */
+    noCsv?: boolean;
   } => {
     switch (kind) {
       case 'classRoster': {
@@ -170,6 +176,22 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         const published = batches.reduce((n, b) => n + b.units.filter((u) => u.published).length, 0);
         return { table: awardTable(batches), count: `${units} 個決賽項目，已公布 ${published} 個`, preview: node, sheet: node, empty: units === 0 };
       }
+      case 'awardMerge': {
+        // 學校用 Word 合併列印印獎狀的 Excel：一個項目一個工作表（全部年級，不分年級）
+        const sheets = awardMergeBook(input);
+        const node = <AwardMergePreview sheets={sheets} />;
+        const people = sheets.filter((s) => s.kind === 'list').reduce((n, s) => n + s.rows.length, 0);
+        const breaks = sheets.find((s) => s.kind === 'records')?.rows.length ?? 0;
+        return {
+          table: { header: [], rows: [] },
+          noCsv: true,
+          count: `${sheets.length} 個工作表，得獎名單 ${people} 列${breaks ? `，破大會紀錄 ${breaks} 筆` : ''}`,
+          preview: node,
+          sheet: node,
+          empty: !sheets.some((s) => s.kind === 'list'),
+          extra: <AwardMergeDownload sheets={sheets} fileBase="獎狀套印" />,
+        };
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- dayText 只依 dates
   }, [kind, input, grade, filled, awardStyle, checkInOrder, checkInStyle, excluded, dates]);
@@ -183,8 +205,9 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const output = (
     <ExportOutput
       countText={loading ? '讀取名單與成績中…' : out.count}
-      table={out.table}
+      table={out.noCsv ? null : out.table}
       fileBase={fileBase}
+      extra={out.extra}
       emptyText={
         loading
           ? '讀取名單與成績中…'
@@ -208,7 +231,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   return (
     <div className="space-y-4" data-testid="competition-export">
       <div className={picking ? 'space-y-3' : 'grid gap-4 sm:grid-cols-[auto_1fr]'}>
-        {!picking && (
+        {!picking && kind !== 'awardMerge' && (
           <div>
             <h3 className="mb-1.5 text-sm font-semibold text-slate-700">年級</h3>
             <select
@@ -316,6 +339,6 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
 
 function emptyHint(kind: CompetitionTableId): string {
   if (kind === 'checkIn') return '這個範圍沒有可以對到選手名單的賽程（賽程標題要寫項目，例如「六年級 60M 預賽」）。';
-  if (kind === 'awards') return '還沒有決賽項目：先到後台「選手名單」匯入名單。';
+  if (kind === 'awards' || kind === 'awardMerge') return '還沒有決賽項目：先到後台「選手名單」匯入名單。';
   return '還沒有選手名單：先到後台「選手名單」匯入。';
 }
