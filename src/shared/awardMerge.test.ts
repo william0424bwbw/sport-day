@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { awardMergeBook, classLabel, placeLabel } from './awardMerge';
+import { awardMergeBook, classLabel, honorPoints, placeLabel } from './awardMerge';
 import { DEFAULT_SCORING_RULES } from './competition';
 import { resultUnits } from './results';
 import type { ResultRow, ResultUnit } from './resultTypes';
@@ -82,6 +82,8 @@ describe('獎狀套印（awardMergeBook）', () => {
     expect(classLabel('106')).toBe('一年06班');
     expect(classLabel('510')).toBe('五年10班');
     expect(placeLabel(3)).toBe('第三名');
+    expect([1, 2, 3, 4, 5, 6, 7].map((p) => honorPoints('60M', p))).toEqual(['10', '8', '5', '3', '2', '1', '']);
+    expect([1, 2, 3, 4, 5, 6].map((p) => honorPoints('4×100接力', p))).toEqual(['5', '4', '3', '2', '1', '']);
   });
 
   it('一個項目一個工作表；男生在前；成績加單位；標題用大會名稱', () => {
@@ -95,10 +97,10 @@ describe('獎狀套印（awardMergeBook）', () => {
     expect(sheet.title).toBe('大灣國小108周年校慶運動會立定跳遠決賽獲獎名單');
     expect(sheet.header).toEqual(['參賽項目', '班級', '姓名', 'sex', '年級', '成績', '名次', '分數', '備註']);
     expect(sheet.rows.map((r) => r.cells)).toEqual([
-      ['立定跳遠', '一年06班', '王一男', '男', '一年', '1.55 公尺', '第一名', '', ''],
-      ['立定跳遠', '一年07班', '李二男', '男', '一年', '1.49 公尺', '第二名', '', ''],
-      ['立定跳遠', '一年01班', '陳一女', '女', '一年', '1.44 公尺', '第一名', '', ''],
-      ['立定跳遠', '一年02班', '林二女', '女', '一年', '1.37 公尺', '第二名', '', ''],
+      ['立定跳遠', '一年06班', '王一男', '男', '一年', '1.55 公尺', '第一名', '10', ''],
+      ['立定跳遠', '一年07班', '李二男', '男', '一年', '1.49 公尺', '第二名', '8', ''],
+      ['立定跳遠', '一年01班', '陳一女', '女', '一年', '1.44 公尺', '第一名', '10', ''],
+      ['立定跳遠', '一年02班', '林二女', '女', '一年', '1.37 公尺', '第二名', '8', ''],
     ]);
     expect(sheet.rows.map((r) => r.band)).toEqual([0, 0, 1, 1]);
   });
@@ -114,7 +116,7 @@ describe('獎狀套印（awardMergeBook）', () => {
     );
     const relay = book.find((s) => s.name === '400接力')!;
     expect(relay.rows).toHaveLength(8);
-    expect(relay.rows[0].cells).toEqual(['400接力', '五年01班', '甲五一', '男', '五年', '1 分 03.78 秒', '第一名', '', '']);
+    expect(relay.rows[0].cells).toEqual(['400接力', '五年01班', '甲五一', '男', '五年', '1 分 03.78 秒', '第一名', '5', '']);
     expect(relay.rows[7].cells.slice(1, 3)).toEqual(['五年02班', '辛五二']);
     expect(relay.rows[7].cells[6]).toBe('第二名');
     const podium = book.find((s) => s.name === '400公尺接力')!;
