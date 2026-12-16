@@ -53,6 +53,7 @@ import { Button } from '../../ui/Button';
 import { cn } from '../../ui/cn';
 import { confirmDialog } from '../../ui/ConfirmDialog';
 import { toast } from '../../ui/Toast';
+import { DayFlowCard } from './DayFlowCard';
 import { NowRunningCard } from './NowRunningCard';
 import { ScriptBox } from './ScriptBox';
 import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from '../results/sheetData';
@@ -205,6 +206,8 @@ export function CeremonyPage() {
       </p>
 
       <NowRunningCard />
+
+      {shown[0]?.event?.dateId && <DayFlowCard dateId={shown[0].event.dateId} />}
 
       {day && <ScriptBox dayKey={shown[0]?.event?.dateId || 'other'} dayLabel={day} editable={canOrder} />}
 
