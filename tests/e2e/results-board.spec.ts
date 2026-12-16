@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, PROJECT_ID, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, readProject, seedProject } from './helpers';
 
 // 成績公告與總錦標（年級畫面的「成績」「總錦標」）：導師（沒有管理者密碼）只看到已公布的成績、名字是遮過的；
 // 選班級標出本班、只看本班；總錦標只算已公布的決賽，同分比金牌；?view=champion 直接打開；公告連到成績公告。
@@ -172,7 +172,24 @@ test('總錦標：只算已公布的決賽、全部班級都列、同分比金�
   await view.getByTestId('grade-audiences').selectOption('六年級');
   await view.getByTestId('grade-classes').selectOption('602');
 
+  // 管理者把總錦標關起來：導師只看到「大會計算中」；再公布就看得到
   const board = view.getByTestId('champion-board');
+  await expect(board.getByTestId('champion-row')).toHaveCount(5);
+  await expect(board.getByTestId('champion-hidden')).toHaveCount(0);
+  let proj = await readProject(page);
+  await seedProject(page, { ...proj, settings: { ...proj.settings, championHidden: true } });
+  await page.reload();
+  await view.getByTestId('grade-audiences').selectOption('六年級');
+  await view.getByTestId('grade-classes').selectOption('602');
+  await expect(board.getByTestId('champion-hidden')).toHaveText('大會計算中，閉幕典禮公布');
+  await expect(board.getByTestId('champion-row')).toHaveCount(0);
+  proj = await readProject(page);
+  await seedProject(page, { ...proj, settings: { ...proj.settings, championHidden: false } });
+  await page.reload();
+  await view.getByTestId('grade-audiences').selectOption('六年級');
+  await view.getByTestId('grade-classes').selectOption('602');
+  await expect(board.getByTestId('champion-hidden')).toHaveCount(0);
+
   // 603：4 + 10 = 14；601：7 + 2 = 9（金 1）；602：5 + 4 = 9（銀 1、銅 1）；604：3 + 6 = 9（銀 1）；605：0
   const list = board.getByTestId('champion-row');
   await expect(list).toHaveCount(5);
@@ -270,4 +287,22 @@ test('老師只看得到勾選的名次：設前 3 名 → 上段 3 名；下段
   await expect(list.nth(0)).toHaveAttribute('data-class', '603');
   await expect(list.nth(0)).toHaveAttribute('data-points', '14');
   await expect(view.getByTestId('champion-board').locator('[data-class="604"]')).toHaveAttribute('data-points', '9');
+});
+
+test('管理者把總錦標關起來、再公布（12/16）', async ({ page }) => {
+  await openAsAdmin(page, '/?view=champion');
+  const view = page.getByTestId('grade-schedule');
+  await view.getByTestId('grade-audiences').selectOption('六年級');
+  const gate = view.getByTestId('champion-gate');
+  await expect(gate).toContainText('導師現在看得到總錦標');
+  await gate.getByTestId('champion-publish').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(gate).toContainText('總錦標關起來了');
+  // 管理者自己還看得到排名
+  await expect(view.getByTestId('champion-row')).toHaveCount(5);
+  await expect.poll(async () => (await readProject(page)).settings?.championHidden, { timeout: 15_000 }).toBe(true);
+  await gate.getByTestId('champion-publish').click();
+  await page.locator('[data-confirm-ok]').click();
+  await expect(gate).toContainText('導師現在看得到總錦標');
+  await expect.poll(async () => (await readProject(page)).settings?.championHidden, { timeout: 15_000 }).toBeUndefined();
 });

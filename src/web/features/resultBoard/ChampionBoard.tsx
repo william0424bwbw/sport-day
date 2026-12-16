@@ -2,12 +2,17 @@
 // 只算已公布的決賽；同分依金、銀、銅牌數比（TIEBREAK_NOTE）。前四名標冠軍、亞軍、季軍、殿軍。
 // 資料更新、名次改變時，各班的列滑到新位置（FLIP：先量位置、用 transform 從舊位置滑過去，約 600ms），長條長到新長度；
 // 系統設定「減少動態效果」時不做動畫。
+// 2026-12-16：管理者可以把總錦標關起來（settings.championHidden），關著時導師、沒登入的人只看到「大會計算中」（單項成績照常）；
+//   閉幕頒獎時再按「公布總錦標」打開。
+// 管理者、成績公布、頒獎・司令台的組別照常看得到（唱名要用）。只是畫面不顯示，各項成績本來就公開。
 import { ArrowDown, ArrowUp, Trophy } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GRADES, scoringRulesOf, TIEBREAK_NOTE } from '@shared/competition';
 import { championBoard, championTitle } from '@shared/resultBoard';
 import type { ClassRank } from '@shared/results';
 import { useProject } from '../../stores/project';
+import { saveSettings, useStaffIdentity } from '../../stores/staff';
+import { confirmDialog } from '../../ui/ConfirmDialog';
 import { useResults } from '../../stores/results';
 import { cn } from '../../ui/cn';
 import { useClassesByGrade, useUnitDefs } from '../results/resultData';
@@ -25,6 +30,9 @@ export function ChampionBoard({ grade, gradeLabel, classCode }: { grade: number;
   const loaded = useResults((s) => s.loaded);
   const settings = useProject((s) => s.settings);
   const classesByGrade = useClassesByGrade();
+  const who = useStaffIdentity();
+  const published = settings?.championHidden !== true;
+  const canPeek = who.admin || who.jobs.includes('awards') || who.jobs.includes('ceremony');
   const rules = useMemo(() => scoringRulesOf(settings), [settings]);
   const list = useMemo(() => Object.values(units), [units]);
   const board = useMemo(() => championBoard(grade, defs, list, rules, classesByGrade[grade] ?? []), [grade, defs, list, rules, classesByGrade]);
@@ -45,7 +53,15 @@ export function ChampionBoard({ grade, gradeLabel, classCode }: { grade: number;
         </p>
       </RefreshBar>
 
-      {!loaded ? (
+      {(!published ? canPeek : who.admin) ? (
+        <ChampionGate admin={who.admin} published={published} />
+      ) : !published ? (
+        <p className="rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-6 text-center text-lg font-bold text-amber-900" data-testid="champion-hidden">
+          大會計算中，閉幕典禮公布
+        </p>
+      ) : null}
+
+      {!published && !canPeek ? null : !loaded ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">讀取成績中…</p>
       ) : board.ranking.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500" data-testid="board-empty">
@@ -60,7 +76,7 @@ export function ChampionBoard({ grade, gradeLabel, classCode }: { grade: number;
         <p>{TIEBREAK_NOTE}</p>
       </div>
 
-      {overview.length > 1 && (
+      {(published || canPeek) && overview.length > 1 && (
         <section className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm" aria-label="全校各年級冠軍" data-testid="champion-overview">
           <h3 className="mb-2 flex items-center gap-1.5 text-sm font-bold text-slate-800">
             <Trophy className="size-4 text-amber-600" aria-hidden />
@@ -221,5 +237,44 @@ function RankingChart({ ranking, classCode, gradeLabel }: { ranking: ClassRank[]
         );
       })}
     </ol>
+  );
+}
+
+/** 管理者：關起來（導師看到「大會計算中」）／公布；關著時各組只看到說明 */
+function ChampionGate({ admin, published }: { admin: boolean; published: boolean }) {
+  const toggle = async () => {
+    const ok = await confirmDialog(
+      published
+        ? { title: '把總錦標關起來？', message: '導師和沒登入的人會改看到「大會計算中」，單項成績照常可以查。閉幕頒獎時再按「公布總錦標」。', confirmText: '關起來', danger: true }
+        : { title: '公布總錦標？', message: '公布後，導師和所有人都看得到各年級的總錦標排名。', confirmText: '公布' },
+    );
+    // 現在公開 → 關起來；現在關著 → 公布（清掉 championHidden）
+    if (ok) await saveSettings({ championHidden: published ? true : undefined });
+  };
+  return (
+    <div
+      className={cn(
+        'flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 text-sm',
+        published ? 'border-slate-200 bg-white text-slate-700' : 'border-amber-300 bg-amber-50 text-amber-900',
+      )}
+      data-testid="champion-gate"
+    >
+      <span className="min-w-0 flex-1">
+        {published ? '導師現在看得到總錦標。' : '總錦標關起來了：導師看到的是「大會計算中」。'}
+      </span>
+      {admin && (
+        <button
+          type="button"
+          onClick={() => void toggle()}
+          className={cn(
+            'min-h-10 rounded-lg px-3 font-bold',
+            published ? 'border border-amber-400 bg-white text-amber-800 hover:bg-amber-50' : 'bg-emerald-600 text-white hover:bg-emerald-700',
+          )}
+          data-testid="champion-publish"
+        >
+          {published ? '關起來（大會計算中）' : '公布總錦標'}
+        </button>
+      )}
+    </div>
   );
 }

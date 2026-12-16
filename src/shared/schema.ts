@@ -331,6 +331,8 @@ export const projectSettingsSchema = z.looseObject({
   awardNotes: awardNotesSchema.optional(),
   /** 司儀稿：比賽日 id → 每位主持人的稿 [{ id, name, text }]（舊資料是一段文字；P11） */
   awardScripts: awardScriptsSchema.optional(),
+  /** 總錦標對導師隱藏（2026-12-16 使用者：提早知道就沒意義；管理者自己決定什麼時候關、什麼時候公布，關著時顯示「大會計算中」） */
+  championHidden: z.boolean().optional(),
 }).superRefine(sizeWithin(SETTINGS_MAX, '設定'));
 
 export const projectDataSchema = z
