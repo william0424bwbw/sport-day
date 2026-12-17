@@ -1,7 +1,7 @@
 // 成績公告與總錦標（年級畫面的「成績」「總錦標」）：只看已公布的單位。純函式，前端與測試共用。
-import { GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
+import { GRADES, gradeOfClass, tiedPoints, type AwardPlacesConfig, type ScoringRule } from './competition';
 import { isWholeClassRelay } from './draw';
-import { awardPlacesOfUnit, capRanks, classPoints, compareRows, displayMark, placeLimitOfUnit, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, type ClassRank, type UnitDef } from './results';
+import { awardPlacesOfUnit, capRanks, classPoints, compareRows, displayMark, placeLimitOfUnit, qualifiers, rankClasses, rankRows, ruleFor, sortByRank, tieCounts, type ClassRank, type UnitDef } from './results';
 import { DEFAULT_QUALIFY_N, parseUnitId, STATUS_LABELS, type ResultRow, type ResultUnit } from './resultTypes';
 import { scheduleEventOfUnit } from './sheets';
 import { closeRaceKeys, nearRecord, recordResults, type MeetRecord, type NearLevel, type RecordNearConfig, type RecordResult } from './meetRecords';
@@ -157,9 +157,10 @@ export function boardTable(
   }
   const rule = ruleFor(def, unit, rules);
   const places = awardPlacesOfUnit(def, unit, rules, awardPlaces);
+  const tied = tieCounts(ranks);
   const rows = sorted.map((r) => {
     const place = ranks[r.key].place;
-    return { ...base(r), qualified: false, points: place !== null && place <= rule.points.length ? rule.points[place - 1] : null };
+    return { ...base(r), qualified: false, points: place !== null && place <= rule.points.length ? tiedPoints(rule.points, place, tied[place]) : null };
   });
   if (shown) return { main: rows.filter((r) => r.place !== null && shown.has(r.place)), rest: allInSheetOrder(new Set()), restIsAll: true };
   const listed = (r: BoardRow) => r.place !== null && r.place <= places && within(r);

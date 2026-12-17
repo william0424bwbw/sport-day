@@ -85,6 +85,27 @@ export const DEFAULT_SCORING_RULES: ScoringRule[] = [
   { id: 'team4', label: '團體項目（取前四名）', points: [10, 6, 4, 2] },
 ];
 
+/**
+ * 同名次的分數：把並列者佔掉的名次分數加起來平均分攤（使用者 12/17）。
+ * 例：5-3-2-1 三人並列第 1 → (5+3+2)/3 ≈ 3.33；三人並列第 2 → (3+2+1)/3 = 2。超出規則的名次算 0 分。不先進位。
+ */
+export function tiedPoints(points: number[], place: number, count: number): number {
+  const n = Math.max(1, count);
+  let sum = 0;
+  for (let i = 0; i < n; i++) sum += points[place - 1 + i] ?? 0;
+  return sum / n;
+}
+
+/** 分數顯示：最多到小數第 2 位，不補 0（3.33、2、3.5） */
+export function formatPoints(n: number): string {
+  return String(Math.round(n * 100) / 100);
+}
+
+/** 比較積分用：去掉浮點誤差（10/3 加三次不會變 9.9999…） */
+export function samePoints(a: number, b: number): boolean {
+  return Math.abs(a - b) < 1e-6;
+}
+
 /** 同分時的比法（固定，顯示在設定頁） */
 export const TIEBREAK_NOTE = '學年總積分相同時，依金牌、銀牌、銅牌的順序比牌數，多者勝。';
 

@@ -72,7 +72,7 @@ describe('boardTable', () => {
     ]);
     const t = boardTable(def(u.id, '六男 60M 決賽'), u, rules);
     expect(t.main.map((r) => [r.key, r.place, r.points])).toEqual([
-      ['a', 1, 7], ['b', 2, 5], ['c', 2, 5], ['d', 4, 3], ['e', 5, 2], ['f', 6, 1],
+      ['a', 1, 7], ['b', 2, 4.5], ['c', 2, 4.5], ['d', 4, 3], ['e', 5, 2], ['f', 6, 1],
     ]);
     expect(t.main[2]).toMatchObject({ tie: true, mark: '8.30' });
     expect(t.rest.map((r) => [r.key, r.place, r.mark])).toEqual([['g', null, '8.80'], ['h', null, '棄權']]); // 第 7 名以後不排名次（12/14）

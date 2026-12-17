@@ -6,6 +6,7 @@ import { checkInCopiesOf } from './checkInCopies';
 import {
   AWARD_OTHER,
   fieldRuleText,
+  formatPoints,
   GRADES,
   type AwardPlacesConfig,
   type BigRelayColors,
@@ -1071,7 +1072,7 @@ function championUnits(input: SheetInput, finals: UnitDef[]): AwardUnit[] {
       rows: published
         ? board.ranking.flatMap((c) => {
             const title = championTitle(c);
-            return title ? [{ key: `${championUnitId(grade)}-${c.classCode}`, place: c.rank, classCode: c.classCode, name: title, members: [], mark: `${c.points} 分`, points: 0 }] : [];
+            return title ? [{ key: `${championUnitId(grade)}-${c.classCode}`, place: c.rank, classCode: c.classCode, name: title, members: [], mark: `${formatPoints(c.points)} 分`, points: 0 }] : [];
           })
         : [],
     };
@@ -1084,7 +1085,7 @@ export function awardTable(batches: AwardBatch[]): FlatTable {
     const when = b.event ? `${b.event.day} ${b.event.time}` : '';
     for (const u of b.units) {
       if (!u.published) rows.push([b.title, when, u.label, '', '', '成績還沒公布', '', '']);
-      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.record ? `${r.mark}（${RECORD_LABELS[r.record]}）` : r.mark, r.points > 0 ? String(r.points) : '—']);
+      for (const r of u.rows) rows.push([b.title, when, u.label, String(r.place), r.classCode, personText(r), r.record ? `${r.mark}（${RECORD_LABELS[r.record]}）` : r.mark, r.points > 0 ? formatPoints(r.points) : '—']);
     }
   }
   return { header: ['頒獎梯次', '時間', '項目', '名次', '班級', '姓名／隊員', '成績', '得分'], rows };

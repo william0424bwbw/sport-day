@@ -1,6 +1,6 @@
 // 成績登錄的計算（純函式，前端、Worker 共用；設計見 docs/results.md 的「計算」）
 //   成績寫法 → 數值、排名（同分、棄權、手動名次）、預賽晉級、比賽單位清單、預設名單、頒獎與班級積分。
-import { awardPlacesFor, DEFAULT_SCORING_RULES, GRADES, gradeOfClass, type AwardPlacesConfig, type ScoringRule } from './competition';
+import { awardPlacesFor, DEFAULT_SCORING_RULES, GRADES, gradeOfClass, samePoints, tiedPoints, type AwardPlacesConfig, type ScoringRule } from './competition';
 import { BIG_RELAY, bigRelayGrades, CLASS_RELAY, classRelayGrades, drawId, drawIdOfEntry, fieldOrderNo, parseDrawCode } from './draw';
 import { eventRosterMatch } from './eventRoster';
 import { RELAY_ITEM, type RosterEntry } from './roster';
@@ -499,13 +499,15 @@ export function awardPlacesOfUnit(
 
 /**
  * 得獎名單（決賽單位用）：名次 1～places（沒給 = 規則的分數個數；積分一律用這個）。
- * 同名次的每一列都列入、都拿那個名次的全部分數（不平分），例：兩人並列第 2 都拿第 2 名的分數，下一位是第 4 名。
+ * 同名次的每一列都列入，分數是並列者佔掉的名次分數平均分攤（tiedPoints，使用者 12/17），
+ * 例：5-3-2-1 三人並列第 1 各得 (5+3+2)/3，下一位是第 4 名。
  * places 超過規則的分數個數時，多出來的名次得 0 分（只列在頒獎名單上）。
  */
 export function awards(def: Pick<UnitDef, 'item'>, unit: Pick<ResultUnit, 'ruleId' | 'rows'>, rules: ScoringRule[], places?: number): Award[] {
   const rule = ruleFor(def, unit, rules);
   const limit = places ?? rule.points.length;
   const ranks = rankRows(def.item, unit.rows);
+  const tied = tieCounts(ranks);
   return sortByRank(unit.rows, ranks)
     .filter((r) => {
       const p = ranks[r.key].place;
@@ -513,8 +515,15 @@ export function awards(def: Pick<UnitDef, 'item'>, unit: Pick<ResultUnit, 'ruleI
     })
     .map((r) => {
       const place = ranks[r.key].place!;
-      return { place, rowKey: r.key, classCode: r.classCode, mark: displayMark(def.item, r.mark), points: rule.points[place - 1] ?? 0 };
+      return { place, rowKey: r.key, classCode: r.classCode, mark: displayMark(def.item, r.mark), points: tiedPoints(rule.points, place, tied[place]) };
     });
+}
+
+/** 每個名次有幾列（同名次平均分攤分數用） */
+export function tieCounts(ranks: Record<string, { place: number | null }>): Record<number, number> {
+  const out: Record<number, number> = {};
+  for (const { place } of Object.values(ranks)) if (place !== null) out[place] = (out[place] ?? 0) + 1;
+  return out;
 }
 
 export interface ClassScore {
@@ -526,7 +535,7 @@ export interface ClassScore {
 
 /**
  * 各班積分與獎牌數：只算已公布的決賽單位。
- * 同名次的每一列都拿那個名次的分數與獎牌（見 awards）。
+ * 同名次平均分攤分數（見 awards）；獎牌每一列都給那個名次的牌。
  */
 export function classPoints(defs: UnitDef[], units: ResultUnit[], rules: ScoringRule[]): Record<string, ClassScore> {
   const out: Record<string, ClassScore> = {};
@@ -554,7 +563,7 @@ export interface ClassRank extends ClassScore {
 
 /** 一個年級的總錦標排名：積分 → 金牌 → 銀牌 → 銅牌（TIEBREAK_NOTE），都一樣同名次 */
 export function rankClasses(grade: number, pointsMap: Record<string, ClassScore>): ClassRank[] {
-  const cmp = (a: ClassScore, b: ClassScore) => b.points - a.points || b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze;
+  const cmp = (a: ClassScore, b: ClassScore) => (samePoints(a.points, b.points) ? 0 : b.points - a.points) || b.gold - a.gold || b.silver - a.silver || b.bronze - a.bronze;
   const list = Object.entries(pointsMap)
     .filter(([cls]) => gradeOfClass(cls) === grade)
     .map(([classCode, s]) => ({ classCode, ...s }))

@@ -7,7 +7,7 @@
 // 管理者、成績公布、頒獎・司令台的組別照常看得到（唱名要用）。只是畫面不顯示，各項成績本來就公開。
 import { ArrowDown, ArrowUp, Trophy } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GRADES, scoringRulesOf, TIEBREAK_NOTE } from '@shared/competition';
+import { formatPoints, GRADES, scoringRulesOf, TIEBREAK_NOTE } from '@shared/competition';
 import { championBoard, championTitle } from '@shared/resultBoard';
 import type { ClassRank } from '@shared/results';
 import { useProject } from '../../stores/project';
@@ -72,7 +72,7 @@ export function ChampionBoard({ grade, gradeLabel, classCode }: { grade: number;
       )}
 
       <div className="space-y-1 rounded-xl bg-slate-100 px-3 py-2 text-xs leading-relaxed text-slate-600" data-testid="champion-note">
-        <p>只計算已公布的決賽成績；預賽不計分。同名次的每一班都拿那個名次的分數。</p>
+        <p>只計算已公布的決賽成績；預賽不計分。同名次時，把並列者佔掉的名次分數加起來平均分攤（例：三人並列第 1，第 1～3 名的分數加起來三人平分），顯示到小數第 2 位。</p>
         <p>{TIEBREAK_NOTE}</p>
       </div>
 
@@ -91,7 +91,7 @@ export function ChampionBoard({ grade, gradeLabel, classCode }: { grade: number;
                   {winners.length ? (
                     <span className="font-bold text-slate-900 tabular-nums">
                       {winners.map((w) => w.classCode).join('、')}
-                      <span className="ml-1 text-xs font-semibold text-slate-500">{winners[0].points} 分</span>
+                      <span className="ml-1 text-xs font-semibold text-slate-500">{formatPoints(winners[0].points)} 分</span>
                     </span>
                   ) : (
                     <span className="text-xs text-slate-400">還沒有成績</span>
@@ -170,7 +170,7 @@ function RankingChart({ ranking, classCode, gradeLabel }: { ranking: ClassRank[]
         const title = championTitle(c);
         const move = track.moves[c.classCode] ?? 0;
         const pct = grown ? (c.points / max) * 100 : 0;
-        const summary = `第 ${c.rank} 名 ${c.classCode}${title ? `（${title}）` : ''}：${c.points} 分，金牌 ${c.gold}、銀牌 ${c.silver}、銅牌 ${c.bronze}`;
+        const summary = `第 ${c.rank} 名 ${c.classCode}${title ? `（${title}）` : ''}：${formatPoints(c.points)} 分，金牌 ${c.gold}、銀牌 ${c.silver}、銅牌 ${c.bronze}`;
         return (
           <li
             key={c.classCode}
@@ -226,7 +226,7 @@ function RankingChart({ ranking, classCode, gradeLabel }: { ranking: ClassRank[]
                   style={{ left: `${pct}%` }}
                   data-testid="champion-points"
                 >
-                  {c.points} 分
+                  {formatPoints(c.points)} 分
                 </span>
               </span>
               <span className="mt-1 block text-xs text-slate-500 tabular-nums" data-testid="champion-medals">

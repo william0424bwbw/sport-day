@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SCORING_RULES } from './competition';
+import { DEFAULT_SCORING_RULES, formatPoints } from './competition';
 import type { ResultRow, ResultUnit } from './resultTypes';
 import {
   capRanks,
@@ -329,12 +329,12 @@ describe('ruleFor / awards / classPoints / rankClasses', () => {
     expect(ruleFor(d60, null, [{ id: 'x', label: 'x', points: [3] }]).id).toBe('x');
   });
 
-  it('頒獎名單：取規則的名次數，同分都列入、都拿那個名次的分數', () => {
+  it('頒獎名單：取規則的名次數，同分都列入、平均分攤佔掉的名次分數', () => {
     const u = unit(relay.id, [row('601', '55.1'), row('602', '53.0'), row('603', '55.1'), row('604', '56'), row('605', '57')]);
     expect(awards(relay, u, rules)).toEqual([
       { place: 1, rowKey: '602', classCode: '602', mark: '53.00', points: 10 },
-      { place: 2, rowKey: '601', classCode: '601', mark: '55.10', points: 6 },
-      { place: 2, rowKey: '603', classCode: '603', mark: '55.10', points: 6 },
+      { place: 2, rowKey: '601', classCode: '601', mark: '55.10', points: 5 },
+      { place: 2, rowKey: '603', classCode: '603', mark: '55.10', points: 5 },
       { place: 4, rowKey: '604', classCode: '604', mark: '56.00', points: 2 },
     ]);
   });
@@ -395,13 +395,31 @@ describe('決賽自動名次（只填成績，不用填名次）', () => {
     const rows = [row('601-a', '3.10'), row('602-a', '3.55'), row('603-a', ''), row('604-a', '3.55'), row('605-a', '2.9')];
     expect(places(rankRows('跳遠', rows))).toEqual({ '601-a': 3, '602-a': 1, '603-a': null, '604-a': 1, '605-a': 4 });
   });
-  it('頒獎、積分用算出來的名次（同名次都拿那個名次的分數）', () => {
+  it('頒獎、積分用算出來的名次（同名次平均分攤）', () => {
     const u = unit('6-跳遠-女-final', [row('601-a', '3.10'), row('602-a', '3.55'), row('604-a', '3.55')]);
     expect(awards({ item: '跳遠' }, u, rules).map((a) => [a.classCode, a.place, a.points])).toEqual([
-      ['602', 1, 7],
-      ['604', 1, 7],
+      ['602', 1, 6],
+      ['604', 1, 6],
       ['601', 3, 4],
     ]);
+  });
+  it('使用者 12/17 的例子：5-3-2-1 三人並列第 1 各 3.33；三人並列第 2 各 2 分', () => {
+    const four = { item: '跳遠' };
+    const rule = [{ id: 'individual4', label: '前四名', points: [5, 3, 2, 1] }];
+    const first = unit('5-跳遠-男-final', [row('501-a', '3.5'), row('502-a', '3.5'), row('503-a', '3.5'), row('504-a', '3.0')]);
+    const a = awards(four, first, rule);
+    expect(a.slice(0, 3).every((x) => Math.abs(x.points - 10 / 3) < 1e-9)).toBe(true);
+    expect(a[3]).toMatchObject({ place: 4, points: 1 });
+    expect(formatPoints(a[0].points)).toBe('3.33');
+    const second = unit('5-跳遠-女-final', [row('501-b', '3.6'), row('502-b', '3.5'), row('503-b', '3.5'), row('504-b', '3.5')]);
+    expect(awards(four, second, rule).map((x) => x.points)).toEqual([5, 2, 2, 2]);
+    // 三班各拿 10/3 三次：總分 10，和拿 10 分的班同分（不會因浮點誤差分出高低）
+    const pts = classPoints(
+      [0, 1, 2].map((i): UnitDef => ({ id: `5-x${i}-男-final`, grade: 5, item: '跳遠', gender: '男', round: 'final', label: '五男跳遠' })),
+      [0, 1, 2].map((i) => unit(`5-x${i}-男-final`, [row('501-' + i, '3.5'), row('502-' + i, '3.5'), row('503-' + i, '3.5')])),
+      rule,
+    );
+    expect(rankClasses(5, { ...pts, '504': { points: 10, gold: 3, silver: 0, bronze: 0 } }).map((c) => c.rank)).toEqual([1, 1, 1, 1]);
   });
 });
 

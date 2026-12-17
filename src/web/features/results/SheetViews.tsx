@@ -1,6 +1,7 @@
 // 競賽表格的紙本樣式（預覽、列印、存成圖片共用）：成績記錄表、檢錄名單、頒獎名單、各班參賽名單。
 // 資料由 shared/sheets.ts 產生；這裡只負責排版。紙張內容寬 186mm、高 273mm（A4 直式扣掉 12mm 邊界）；檢錄名單、徑賽成績記錄表是橫式（277×190mm）。
 import type { ReactNode } from 'react';
+import { formatPoints } from '@shared/competition';
 import { RECORD_LABELS } from '@shared/meetRecords';
 import {
   checkInGridColumns,
@@ -837,7 +838,7 @@ export function AwardSheets({
                               </span>
                             )}
                           </td>
-                          <td className={cn(cell, 'text-center tabular-nums')}>{r.points > 0 ? r.points : '—'}</td>
+                          <td className={cn(cell, 'text-center tabular-nums')}>{r.points > 0 ? formatPoints(r.points) : '—'}</td>
                           {checkColumns && <td className={cn(cell, 'text-center')} data-testid="award-check-print">{box}</td>}
                           {checkColumns && <td className={cn(cell, 'text-center')}>{box}</td>}
                         </tr>
