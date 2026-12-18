@@ -128,7 +128,7 @@ test('成績記錄表：60M 預賽橫式（欄 = 道次）、決賽帶出預賽�
   const jump = editor.getByTestId('record-sheet');
   await expect(editor.getByTestId('a4-page')).toHaveAttribute('data-orientation', 'portrait');
   await expect(jump.getByTestId('record-sheet-title')).toHaveText('跳遠項目競賽記錄表＿女童六年級組');
-  await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳1次，正式比賽跳3次，取6名。　B 跳高/壘球');
+  await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳1次，正式比賽跳3次，取4名。　B 跳高/壘球');
   await expect(jump.getByRole('columnheader', { name: '編號' })).toBeVisible();
   await expect(jump.getByRole('columnheader', { name: '姓名', exact: true })).toBeVisible();
   await expect(jump.getByRole('columnheader', { name: /^第\d次成績$/ })).toHaveCount(3);
@@ -164,7 +164,7 @@ test('後台「設定」：活動名稱（網站標題、後台、表格抬頭�
   await editor.getByRole('button', { name: '列印成績記錄表' }).click();
   const jump = editor.getByTestId('record-sheet');
   await expect(jump.getByTestId('record-sheet-title')).toHaveText('107週年校慶運動會跳遠項目競賽記錄表＿女童六年級組');
-  await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳2次，正式比賽跳3次，取6名。　B 跳高/壘球');
+  await expect(jump.getByTestId('record-sheet-rules')).toHaveText('熱身試跳2次，正式比賽跳3次，取4名。　B 跳高/壘球');
 
   // 前台：網站標題 = 活動名稱；電腦版頁首顯示（≥1280px）
   await page.goto('/');

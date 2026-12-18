@@ -444,10 +444,19 @@ export function mergeResultRows(cloud: ResultRow[], mine: ResultRow[]): { rows: 
 
 // ---- 計分與頒獎 ----
 
-/** 單位用的計分規則：單位指定的 → 團體 team4、個人 individual6 → 第一條規則 */
+/**
+ * 單位用的計分規則：單位指定的 → 規則「適用項目」有這個項目的（例：跳高、跳遠 → 個人前四名 5-3-2-1；12/18 修正）
+ *   → 團體 team4、個人 individual6 → 第一條規則
+ */
 export function ruleFor(def: Pick<UnitDef, 'item'>, unit: Pick<ResultUnit, 'ruleId'> | null, rules: ScoringRule[]): ScoringRule {
   const byId = (id: string | null | undefined) => (id ? rules.find((r) => r.id === id) : undefined);
-  return byId(unit?.ruleId) ?? byId(isTeamItem(def.item) ? 'team4' : 'individual6') ?? rules[0] ?? DEFAULT_SCORING_RULES[0];
+  return (
+    byId(unit?.ruleId) ??
+    rules.find((r) => r.items?.includes(def.item)) ??
+    byId(isTeamItem(def.item) ? 'team4' : 'individual6') ??
+    rules[0] ??
+    DEFAULT_SCORING_RULES[0]
+  );
 }
 
 export interface Award {

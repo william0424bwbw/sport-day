@@ -329,6 +329,22 @@ describe('ruleFor / awards / classPoints / rankClasses', () => {
     expect(ruleFor(d60, null, [{ id: 'x', label: 'x', points: [3] }]).id).toBe('x');
   });
 
+  it('計分規則：跳高、跳遠預設用個人前四名 5-3-2-1（學校規則；12/18 504 總錦標多算）', () => {
+    const jump: UnitDef = { id: '5-跳高-女-final', grade: 5, item: '跳高', gender: '女', round: 'final', label: '五女 跳高' };
+    expect(ruleFor(jump, null, rules).id).toBe('individual4');
+    expect(ruleFor({ item: '跳遠' }, null, rules).points).toEqual([5, 3, 2, 1]);
+    expect(ruleFor({ item: '壘球擲遠' }, null, rules).id).toBe('individual6');
+    expect(ruleFor(jump, { ruleId: 'individual6' }, rules).id).toBe('individual6');
+    // 504 實例：跳高三班並列第 2 → 各得 (3+2+1)/3 = 2
+    const u = unit(jump.id, [row('507', '0.95', { place: 1 }), row('502', '0.90', { place: 2 }), row('504', '0.90', { place: 2 }), row('510', '0.90', { place: 2 })]);
+    expect(awards(jump, u, rules).map((a) => [a.classCode, a.points])).toEqual([
+      ['507', 5],
+      ['502', 2],
+      ['504', 2],
+      ['510', 2],
+    ]);
+  });
+
   it('頒獎名單：取規則的名次數，同分都列入、平均分攤佔掉的名次分數', () => {
     const u = unit(relay.id, [row('601', '55.1'), row('602', '53.0'), row('603', '55.1'), row('604', '56'), row('605', '57')]);
     expect(awards(relay, u, rules)).toEqual([
@@ -398,9 +414,9 @@ describe('決賽自動名次（只填成績，不用填名次）', () => {
   it('頒獎、積分用算出來的名次（同名次平均分攤）', () => {
     const u = unit('6-跳遠-女-final', [row('601-a', '3.10'), row('602-a', '3.55'), row('604-a', '3.55')]);
     expect(awards({ item: '跳遠' }, u, rules).map((a) => [a.classCode, a.place, a.points])).toEqual([
-      ['602', 1, 6],
-      ['604', 1, 6],
-      ['601', 3, 4],
+      ['602', 1, 4],
+      ['604', 1, 4],
+      ['601', 3, 2],
     ]);
   });
   it('使用者 12/17 的例子：5-3-2-1 三人並列第 1 各 3.33；三人並列第 2 各 2 分', () => {

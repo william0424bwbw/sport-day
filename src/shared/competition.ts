@@ -76,12 +76,14 @@ export interface ScoringRule {
   label: string;
   /** 第 1 名、第 2 名…的分數 */
   points: number[];
+  /** 預設套用這條規則的項目（例：跳高、跳遠用前四名）；沒列到的項目：團體 team4、個人 individual6（見 shared/results.ts ruleFor） */
+  items?: string[];
 }
 
 /** 學校積分辦法（107 週年校慶運動會競賽規則）：沒設定過時的預設值 */
 export const DEFAULT_SCORING_RULES: ScoringRule[] = [
   { id: 'individual6', label: '個人項目（取前六名）', points: [7, 5, 4, 3, 2, 1] },
-  { id: 'individual4', label: '個人項目（取前四名）', points: [5, 3, 2, 1] },
+  { id: 'individual4', label: '個人項目（取前四名）', points: [5, 3, 2, 1], items: ['跳高', '跳遠'] },
   { id: 'team4', label: '團體項目（取前四名）', points: [10, 6, 4, 2] },
 ];
 
@@ -116,7 +118,8 @@ const isRule = (r: unknown): r is ScoringRule =>
   typeof (r as ScoringRule).id === 'string' &&
   typeof (r as ScoringRule).label === 'string' &&
   Array.isArray((r as ScoringRule).points) &&
-  (r as ScoringRule).points.every((p) => typeof p === 'number' && p >= 0);
+  (r as ScoringRule).points.every((p) => typeof p === 'number' && p >= 0) &&
+  ((r as ScoringRule).items === undefined || (Array.isArray((r as ScoringRule).items) && (r as ScoringRule).items!.every((x) => typeof x === 'string')));
 
 export function scoringRulesOf(settings: ProjectSettings | undefined): ScoringRule[] {
   const list = settings?.scoringRules;

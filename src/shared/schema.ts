@@ -235,6 +235,8 @@ export const projectSettingsSchema = z.looseObject({
         id: z.string().min(1).max(64),
         label: z.string().max(60),
         points: z.array(z.number().min(0).max(1000)).max(12),
+        /** 預設套用這條規則的項目（見 shared/results.ts ruleFor） */
+        items: z.array(z.string().min(1).max(40)).max(50).optional(),
       }),
     )
     .max(20)

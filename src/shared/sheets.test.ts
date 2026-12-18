@@ -196,7 +196,7 @@ describe('成績記錄表', () => {
     const s = recordSheet(def('6-跳遠-女-final'), input());
     expect(s.kind).toBe('field');
     expect(s.title).toBe('跳遠項目競賽記錄表＿女童六年級組');
-    expect(s.rules).toBe('熱身試跳1次，正式比賽跳3次，取6名。　B 沙坑');
+    expect(s.rules).toBe('熱身試跳1次，正式比賽跳3次，取4名。　B 沙坑');
     expect(s.event?.venue).toBe('B 沙坑');
     expect(s.blocks).toEqual([]);
     expect(s.groups[0].rows.map((r) => [r.no, r.name])).toEqual([
@@ -210,15 +210,15 @@ describe('成績記錄表', () => {
 
     const named = recordSheet(def('6-跳遠-女-final'), { ...input(), meetName: '107週年校慶運動會', fieldRuleTexts: { 跳遠: '試跳3次，取{N}名，不得助跑。' } });
     expect(named.title).toBe('107週年校慶運動會跳遠項目競賽記錄表＿女童六年級組');
-    expect(named.rules).toBe('試跳3次，取6名，不得助跑。　B 沙坑');
-    // 取幾名看單位的計分規則
-    const four = { ...unit('6-跳遠-女-final', []), ruleId: 'individual4' };
-    expect(recordSheet(def('6-跳遠-女-final'), input({ [four.id]: four })).rules).toContain('取4名。');
+    expect(named.rules).toBe('試跳3次，取4名，不得助跑。　B 沙坑');
+    // 取幾名看單位的計分規則（跳遠預設前四名；單位另選前六名就取 6 名）
+    const four = { ...unit('6-跳遠-女-final', []), ruleId: 'individual6' };
+    expect(recordSheet(def('6-跳遠-女-final'), input({ [four.id]: four })).rules).toContain('取6名。');
 
     // 跳高：一個高度一欄（表頭空白，裁判現場寫高度），同樣有標題、規則（沒有賽程 = 沒有場地）
     const high = recordSheet(def('6-跳高-男-final'), input());
     expect(high.title).toBe('跳高項目競賽記錄表＿男童六年級組');
-    expect(high.rules).toBe('取6名。');
+    expect(high.rules).toBe('取4名。');
     expect(high.kind).toBe('high');
     expect(recordColumns(high)).toEqual([
       '參賽項目', '班級', '姓名', '編號',

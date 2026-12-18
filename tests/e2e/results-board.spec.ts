@@ -209,11 +209,11 @@ test('總錦標：只算已公布的決賽、全部班級都列、同分比金�
   await expect(board.getByTestId('champion-progress')).toContainText('2 個項目已公布 / 共 3 個');
   await expect(board.getByTestId('champion-note')).toContainText('金牌、銀牌、銅牌');
 
-  // 管理者公布跳遠（601 第 1：+7）→ 按「更新」，601 變第 1
+  // 管理者公布跳遠（前四名 5-3-2-1：601 第 1 +5 = 14，和 603 同分，金牌 2 比 1）→ 按「更新」，601 變第 1
   await saveUnit(page, '6-跳遠-女-final', [row(JUMP[0].id, '601', '3.50'), row(JUMP[1].id, '602', '3.20')], true);
   await board.getByRole('button', { name: '更新' }).click();
   await expect(list.nth(0)).toHaveAttribute('data-class', '601');
-  await expect(list.nth(0)).toHaveAttribute('data-points', '16');
+  await expect(list.nth(0)).toHaveAttribute('data-points', '14');
   await expect(list.nth(0).getByTestId('champion-move')).toContainText('1');
   await expect(board.getByTestId('champion-progress')).toContainText('3 個項目已公布 / 共 3 個');
 });

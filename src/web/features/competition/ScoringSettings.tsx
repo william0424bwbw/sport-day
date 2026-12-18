@@ -22,18 +22,18 @@ export function ScoringSettings() {
     save(rules.filter((x) => x.id !== r.id));
   };
   const reset = async () => {
-    if (!(await confirmDialog({ title: '恢復學校積分辦法', message: '會把積分規則改回：個人前六名 7-5-4-3-2-1、個人前四名 5-3-2-1、團體前四名 10-6-4-2。', confirmText: '恢復' }))) return;
+    if (!(await confirmDialog({ title: '恢復學校積分辦法', message: '會把積分規則改回：個人前六名 7-5-4-3-2-1、個人前四名 5-3-2-1（跳高、跳遠）、團體前四名 10-6-4-2。', confirmText: '恢復' }))) return;
     save(DEFAULT_SCORING_RULES);
     toast('已恢復學校積分辦法', 'success');
   };
 
   return (
     <div className="space-y-3" data-testid="scoring-settings">
-      <p className="text-sm text-slate-600">每個名次幾分，用逗號隔開，第一個是第 1 名。之後每個競賽項目選一種規則，總錦標會自動算分。</p>
+      <p className="text-sm text-slate-600">每個名次幾分，用逗號隔開，第一個是第 1 名。「適用項目」填哪些項目用這條規則（例：跳高、跳遠）；沒填到的項目，團體用「團體項目」、個人用「個人項目（取前六名）」。</p>
       {/* key 含內容：別人改了規則或按「恢復」時，輸入框跟著更新 */}
       <ul className="space-y-2">
         {rules.map((r) => (
-          <RuleRow key={`${r.id}|${r.label}|${r.points.join()}`} rule={r} onChange={(patch) => update(r.id, patch)} onRemove={() => remove(r)} />
+          <RuleRow key={`${r.id}|${r.label}|${r.points.join()}|${(r.items ?? []).join()}`} rule={r} onChange={(patch) => update(r.id, patch)} onRemove={() => remove(r)} />
         ))}
       </ul>
       <p className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900">同分：{TIEBREAK_NOTE}</p>
@@ -53,6 +53,7 @@ function RuleRow({ rule, onChange, onRemove }: { rule: ScoringRule; onChange: (p
   // 分數先存在輸入框，離開時才檢查、存檔（打字到一半不會被改掉）
   const [pointsText, setPointsText] = useState(rule.points.join(', '));
   const [label, setLabel] = useState(rule.label);
+  const [itemsText, setItemsText] = useState((rule.items ?? []).join('、'));
 
   const commitPoints = () => {
     const pts = parsePoints(pointsText);
@@ -68,6 +69,12 @@ function RuleRow({ rule, onChange, onRemove }: { rule: ScoringRule; onChange: (p
     const v = label.trim();
     if (!v) return setLabel(rule.label);
     if (v !== rule.label) onChange({ label: v });
+  };
+
+  const commitItems = () => {
+    const items = [...new Set(itemsText.split(/[,，、\s]+/).map((x) => x.trim()).filter(Boolean))];
+    setItemsText(items.join('、'));
+    if (items.join() !== (rule.items ?? []).join()) onChange({ items: items.length ? items : undefined });
   };
 
   return (
@@ -93,6 +100,18 @@ function RuleRow({ rule, onChange, onRemove }: { rule: ScoringRule; onChange: (p
               onBlur={commitPoints}
               onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
               className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 px-2.5 font-mono text-sm font-normal text-slate-900"
+            />
+          </label>
+          <label className="text-xs font-semibold text-slate-600 sm:col-span-2">
+            適用項目（用頓號隔開，可空白）
+            <input
+              value={itemsText}
+              placeholder="例：跳高、跳遠"
+              onChange={(e) => setItemsText(e.target.value)}
+              onBlur={commitItems}
+              onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+              data-testid="scoring-rule-items"
+              className="mt-1 block min-h-10 w-full rounded-lg border border-slate-300 px-2.5 text-sm font-normal text-slate-900"
             />
           </label>
         </div>
