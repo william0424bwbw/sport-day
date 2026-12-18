@@ -112,7 +112,31 @@ export function RecordWorkspace({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
+/** 項目清單：還沒公布的在上面、已公布的集中到下面（使用者 12/18：容易忘記哪些還沒公布）；各段內照原本順序 */
 function UnitList({ defs, onOpen }: { defs: UnitDef[]; onOpen: (id: string) => void }) {
+  const units = useResults((s) => s.units);
+  const isPublished = (d: UnitDef) => units[d.id]?.status === 'published';
+  const todo = defs.filter((d) => !isPublished(d));
+  const done = defs.filter(isPublished);
+  return (
+    <div className="space-y-4">
+      {todo.length > 0 && (
+        <section className="space-y-2" data-testid="unit-section-todo">
+          <h3 className="text-sm font-bold text-amber-800">還沒公布 {todo.length} 項</h3>
+          <UnitGrid defs={todo} onOpen={onOpen} />
+        </section>
+      )}
+      {done.length > 0 && (
+        <section className="space-y-2" data-testid="unit-section-published">
+          <h3 className="text-sm font-bold text-emerald-700">已公布 {done.length} 項</h3>
+          <UnitGrid defs={done} onOpen={onOpen} />
+        </section>
+      )}
+    </div>
+  );
+}
+
+function UnitGrid({ defs, onOpen }: { defs: UnitDef[]; onOpen: (id: string) => void }) {
   const units = useResults((s) => s.units);
   return (
     <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
