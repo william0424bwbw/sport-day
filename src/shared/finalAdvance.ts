@@ -184,3 +184,40 @@ export function finalAdvanceSummary(groups: FinalAdvanceGroup[]): 'pending' | 'n
   if (groups.every((g) => g.state === 'none')) return 'none';
   return 'mixed';
 }
+
+/**
+ * 看不到草稿的人（導師、沒登入、司令台等沒有成績權限的組別）：把公開的決賽道次補成一個只有組道的決賽單位，
+ * 讓司令台道次介紹、賽程細節的「組別道次」也照得到決賽道次（12/19 使用者：各班看得到、這兩處沒有）。
+ * 已經有這個單位（管理者、記錄組讀得到草稿；或決賽已公布）就不動。補的單位是草稿、沒有成績。
+ */
+export function withPublicFinalLanes(units: Record<string, ResultUnit>, finalLanes: Record<string, FinalLane[]>): Record<string, ResultUnit> {
+  const ids = Object.keys(finalLanes).filter((id) => !units[id] && finalLanes[id].length);
+  if (!ids.length) return units;
+  const out = { ...units };
+  for (const id of ids) {
+    const p = parseUnitId(id);
+    if (!p) continue;
+    const heatRows = new Map((units[unitIdOf(p.grade, p.item, p.gender, 'heat')]?.rows ?? []).map((r) => [r.key, r]));
+    out[id] = {
+      id,
+      status: 'draft',
+      ruleId: null,
+      qualifyN: null,
+      rows: finalLanes[id].map((l) => ({
+        key: l.key,
+        classCode: heatRows.get(l.key)?.classCode ?? l.key.split('-')[0],
+        heat: l.heat,
+        lane: l.lane,
+        mark: '',
+        status: '',
+        place: null,
+      })),
+      photos: [],
+      updatedAt: 0,
+      updatedBy: 'admin',
+      publishedAt: null,
+      lanesPublishedAt: 1,
+    };
+  }
+  return out;
+}

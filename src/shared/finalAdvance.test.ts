@@ -228,3 +228,19 @@ describe('classFinalAdvance', () => {
     expect(classFinalAdvance(input({ entries: reserveOnly }))).toEqual([]);
   });
 });
+
+describe('withPublicFinalLanes', () => {
+  it('讀不到草稿決賽：用公開的組道補一個沒有成績的決賽單位', async () => {
+    const { withPublicFinalLanes } = await import('./finalAdvance');
+    const units = { '3-60M-男-heat': unit('3-60M-男-heat', 'published', [row('301-60M-男-1', '301', '9.8')]) };
+    const out = withPublicFinalLanes(units, { '3-60M-男-final': [{ key: '301-60M-男-1', heat: null, lane: 3 }] });
+    expect(out['3-60M-男-final'].rows).toEqual([row('301-60M-男-1', '301', '', { lane: 3 })]);
+    expect(out['3-60M-男-final'].status).toBe('draft');
+    expect(out['3-60M-男-heat']).toBe(units['3-60M-男-heat']);
+  });
+  it('已經有決賽單位（管理者讀得到草稿）就不動', async () => {
+    const { withPublicFinalLanes } = await import('./finalAdvance');
+    const units = { '3-60M-男-final': unit('3-60M-男-final', 'draft', [row('301-60M-男-1', '301', '', { lane: 5 })]) };
+    expect(withPublicFinalLanes(units, { '3-60M-男-final': [{ key: '301-60M-男-1', heat: null, lane: 3 }] })).toBe(units);
+  });
+});

@@ -2,6 +2,7 @@
 import { useEffect, useMemo } from 'react';
 import { awardPlacesOf, awardSlotsOf, bigRelayOf, relayBibsOf, fieldRuleTextsOf, meetNameOf, scoringRulesOf } from '@shared/competition';
 import { lanesOf } from '@shared/draw';
+import { withPublicFinalLanes } from '@shared/finalAdvance';
 import { meetRecordsOf, recordNearOf } from '@shared/meetRecords';
 import type { SheetInput } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
@@ -14,7 +15,10 @@ import { useClassesByGrade, useUnitDefs } from './resultData';
 
 export function useSheetInput(): SheetInput {
   const defs = useUnitDefs();
-  const units = useResults((s) => s.units);
+  const savedUnits = useResults((s) => s.units);
+  const finalLanes = useResults((s) => s.finalLanes);
+  // 看不到草稿的人：公開的決賽道次補進來（司令台道次介紹、賽程細節的組別道次）
+  const units = useMemo(() => withPublicFinalLanes(savedUnits, finalLanes), [savedUnits, finalLanes]);
   const entries = useRoster((s) => s.entries);
   const drawCodes = useDraws((s) => s.codes);
   const classesByGrade = useClassesByGrade();

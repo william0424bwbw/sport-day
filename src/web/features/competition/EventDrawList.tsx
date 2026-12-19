@@ -4,7 +4,7 @@ import { ListOrdered } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { checkInSheets, type CheckInGroup } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
-import { staffAuth } from '../../stores/results';
+import { staffAuth, useResults } from '../../stores/results';
 import { useRoster } from '../../stores/roster';
 import { useSheetInput } from '../results/sheetData';
 
@@ -34,6 +34,8 @@ export function EventDrawList({ eventId, dateId }: { eventId: string; dateId: st
   useEffect(() => {
     if (!useRoster.getState().loaded) void useRoster.getState().load(staffAuth());
     if (!useDraws.getState().loaded) void useDraws.getState().load();
+    // 決賽的組道要有成績資料（已公布的預賽、公開的決賽道次）；「全部項目」沒選班級時賽程頁不會讀
+    if (!useResults.getState().loaded) void useResults.getState().load(staffAuth());
   }, []);
 
   const groups = useMemo(() => {
