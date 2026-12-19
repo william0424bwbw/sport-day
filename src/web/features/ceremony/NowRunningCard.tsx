@@ -170,6 +170,11 @@ export function NowRunningCard() {
                   {heat.lines.map((l, i) => (
                     <li key={`${l.classCode}-${i}`} className="py-1.5 text-2xl font-black text-slate-900 sm:text-3xl" data-testid="now-running-line">
                       {introLineText(l)}
+                      {l.heatMark && (
+                        <span className="ml-3 whitespace-nowrap text-lg font-bold text-slate-500 sm:text-xl" data-testid="now-running-heat-mark">
+                          預賽 {l.heatMark}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ol>

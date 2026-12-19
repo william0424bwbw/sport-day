@@ -61,3 +61,14 @@ describe('司令台道次介紹', () => {
     expect(liveIntroEvent(evs, days, 475, new Date(2026, 11, 7, 8, 0))).toBeNull();
   });
 });
+
+describe('司令台道次介紹：決賽附預賽成績（12/19 使用者）', () => {
+  it('有預賽成績才帶，加單位；念的那一句不變', () => {
+    const s = sheet({
+      blocks: [block('3-100M-女-final', '三年級女生組100公尺 決賽', null, [{ ...lane(3, '301', '王小明'), heatMark: '15.32' }, lane(4, '302', '陳小美')])],
+    });
+    const lines = introHeats([s])[0].lines;
+    expect(lines.map((l) => l.heatMark)).toEqual(['15.32 秒', undefined]);
+    expect(introLineText(lines[0])).toBe('第 3 道　301　王小明');
+  });
+});

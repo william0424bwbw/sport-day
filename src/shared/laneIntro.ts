@@ -5,6 +5,7 @@
 import { BIG_RELAY, CLASS_RELAY, isTeamRelay } from './draw';
 import type { BigRelayGrade } from './competition';
 import { dayRelation, type DayLike } from './meetDate';
+import { markWithUnit } from './meetRecords';
 import type { RecordSheet } from './sheets';
 
 export interface IntroLine {
@@ -15,6 +16,8 @@ export interface IntroLine {
   extra: string;
   /** 要抽道次但還沒抽（對列接力不抽，不算） */
   undrawn?: boolean;
+  /** 決賽：預賽成績（加單位，例 8.95 秒；12/19 使用者：要看有沒有破大會紀錄）；沒有就不放 */
+  heatMark?: string;
 }
 
 export interface IntroHeat {
@@ -48,6 +51,7 @@ export function introHeats(sheets: readonly RecordSheet[], bigRelay: Record<numb
         .map((l) => ({
           lane: s.item === CLASS_RELAY ? null : l.lane,
           ...(s.item !== CLASS_RELAY && l.lane === null && { undrawn: true }),
+          ...(l.heatMark && { heatMark: markWithUnit(s.item, l.heatMark) }),
           classCode: l.classCode,
           extra:
             s.item === BIG_RELAY

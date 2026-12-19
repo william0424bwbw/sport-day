@@ -1,5 +1,6 @@
 // 賽程細節裡的「組別道次」：直接列抽籤結果，不用再拍照上傳道次表（使用者 11/29）。
 // 資料和檢錄名單同一份（shared/sheets.ts 的 checkInSheets）；導師只讀得到已公布的年級（伺服器過濾），沒有組道就不顯示。
+// 決賽每一列後面附預賽成績（12/19 使用者：要看有沒有破大會紀錄）。
 import { ListOrdered } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { checkInSheets, type CheckInGroup } from '@shared/sheets';
@@ -13,6 +14,8 @@ interface Line {
   code: string;
   classCode: string;
   text: string;
+  /** 決賽：預賽成績（加單位） */
+  heatMark?: string;
 }
 
 /** 一組的每一列；接力一隊合成一行（隊員用頓號連起來） */
@@ -24,7 +27,7 @@ function linesOf(group: CheckInGroup): Line[] {
       continue;
     }
     const colors = r.colors ? [r.colors.baton && `${r.colors.baton}棒`, r.colors.bib && `${r.colors.bib}衣`].filter(Boolean).join('・') : '';
-    out.push({ key: r.key, code: r.code, classCode: r.classCode, text: colors || r.name || '' });
+    out.push({ key: r.key, code: r.code, classCode: r.classCode, text: colors || r.name || '', heatMark: r.heatMark });
   }
   return out;
 }
@@ -60,6 +63,7 @@ export function EventDrawList({ eventId, dateId }: { eventId: string; dateId: st
                   <span className="w-10 shrink-0 font-mono font-bold text-violet-700">{l.code || '—'}</span>
                   <span className="w-10 shrink-0 font-semibold text-slate-700">{l.classCode}</span>
                   <span className="min-w-0 break-words text-slate-600">{l.text}</span>
+                  {l.heatMark && <span className="ml-auto shrink-0 whitespace-nowrap text-slate-500" data-testid="event-draw-heat-mark">預賽 {l.heatMark}</span>}
                 </li>
               ))}
             </ul>

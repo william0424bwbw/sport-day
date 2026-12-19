@@ -34,6 +34,7 @@ import {
   closeRaceKeys,
   meetRecordKey,
   meetRecordLine,
+  markWithUnit,
   nearRecord,
   RECORD_LABELS,
   recordResults,
@@ -643,6 +644,8 @@ export interface CheckInRow {
   span: number;
   /** 大隊接力：這班的棒子／號碼衣顏色；其他項目 null */
   colors: BigRelayColors | null;
+  /** 有預賽的決賽：預賽成績（加單位；賽程細節的組別道次顯示，12/19 使用者）；沒有就不放 */
+  heatMark?: string;
 }
 
 export interface CheckInGroup {
@@ -808,6 +811,11 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       const cells = new Map<string, CheckInLine[]>((input.classesByGrade[def.grade] ?? []).map((c) => [c, []]));
       let blockCount = 0;
       const blockGroups: CheckInGroup[] = [];
+      const heatMarks = new Map(
+        (finalHasHeat(def, input.defs) ? (input.units[heatIdOf(def)]?.rows ?? []) : [])
+          .filter((r) => r.mark.trim())
+          .map((r) => [r.key, markWithUnit(def.item, r.mark.trim())]),
+      );
       for (const g of sheet.groups) {
         const rows: CheckInRow[] = [];
         for (const r of g.rows) {
@@ -816,8 +824,10 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
           const team = runners?.get(r.classCode) ?? [];
           const colors = colorsOf(r.classCode);
           const key = r.key;
-          if (team.length === 0) rows.push({ key, code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors });
-          else team.forEach((m, i) => rows.push({ key, code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors }));
+          const heatMark = heatMarks.get(key);
+          const hm = heatMark ? { heatMark } : {};
+          if (team.length === 0) rows.push({ key, code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors, ...hm });
+          else team.forEach((m, i) => rows.push({ key, code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors, ...(i === 0 ? hm : {}) }));
           const lines = cells.get(r.classCode) ?? [];
           if (team.length === 0) lines.push({ key, code, slot: null, name: r.name });
           else lines.push(...team.map((m) => ({ key, code, slot: m.slot, name: m.name })));
