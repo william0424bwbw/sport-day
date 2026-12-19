@@ -185,6 +185,12 @@ describe('成績記錄表', () => {
     const s3 = recordSheet(def('6-60M-男-final'), input({ [pub.id]: pub, [fin.id]: fin }), true);
     expect(s3.blocks[0].lanes[1]).toMatchObject({ heatMark: '8.50', mark: '8.00', place: '1' });
 
+    // 大會紀錄 8.2 秒：預賽 8.2 平紀錄、8.5 不是（司令台、組別道次標出來；12/19 使用者）
+    const withRecord = { ...input({ [pub.id]: pub, [fin.id]: fin }), meetRecords: { '6-60M-男': { mark: '8.2', holder: '' } } };
+    expect(recordSheet(def('6-60M-男-final'), withRecord).blocks[0].lanes.slice(0, 2).map((l) => l.heatRecord)).toEqual(['equal', undefined]);
+    const ci = checkInSheets(withRecord).flatMap((s) => s.groups).flatMap((g) => g.rows).filter((r) => r.heatMark);
+    expect(ci.map((r) => [r.classCode, r.heatMark, r.heatRecord])).toEqual([['602', '8.20 秒', 'equal'], ['601', '8.50 秒', undefined]]);
+
     // 還不能印的跳過：列印頁沒有、CSV 沒有、提醒列出來
     expect(recordPages([none, s2]).map((p) => p.key)).toHaveLength(1);
     expect(recordTable([none]).rows).toEqual([]);

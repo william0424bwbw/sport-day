@@ -5,7 +5,7 @@
 import { BIG_RELAY, CLASS_RELAY, isTeamRelay } from './draw';
 import type { BigRelayGrade } from './competition';
 import { dayRelation, type DayLike } from './meetDate';
-import { markWithUnit } from './meetRecords';
+import { markWithUnit, type RecordResult } from './meetRecords';
 import type { RecordSheet } from './sheets';
 
 export interface IntroLine {
@@ -18,6 +18,8 @@ export interface IntroLine {
   undrawn?: boolean;
   /** 決賽：預賽成績（加單位，例 8.95 秒；12/19 使用者：要看有沒有破大會紀錄）；沒有就不放 */
   heatMark?: string;
+  /** 預賽成績破／平大會紀錄 */
+  heatRecord?: RecordResult;
 }
 
 export interface IntroHeat {
@@ -27,6 +29,8 @@ export interface IntroHeat {
   lines: IntroLine[];
   /** 還不能介紹的原因（決賽還沒排道次等）；可以介紹 = null */
   note: string | null;
+  /** 這個項目的大會紀錄一行（大會紀錄：8.90 秒（王小明））；沒有紀錄不放 */
+  meetRecord?: string;
 }
 
 /** 大隊接力的顏色：紅棒・黃衣 */
@@ -42,7 +46,7 @@ export function introHeats(sheets: readonly RecordSheet[], bigRelay: Record<numb
   for (const s of sheets) {
     if (s.kind !== 'track') continue;
     if (s.blocked) {
-      out.push({ key: `${s.unitId}-blocked`, title: s.blocked.title, lines: [], note: s.blocked.reason });
+      out.push({ key: `${s.unitId}-blocked`, title: s.blocked.title, lines: [], note: s.blocked.reason, ...(s.meetRecord && { meetRecord: s.meetRecord }) });
       continue;
     }
     for (const b of s.blocks) {
@@ -52,6 +56,7 @@ export function introHeats(sheets: readonly RecordSheet[], bigRelay: Record<numb
           lane: s.item === CLASS_RELAY ? null : l.lane,
           ...(s.item !== CLASS_RELAY && l.lane === null && { undrawn: true }),
           ...(l.heatMark && { heatMark: markWithUnit(s.item, l.heatMark) }),
+          ...(l.heatRecord && { heatRecord: l.heatRecord }),
           classCode: l.classCode,
           extra:
             s.item === BIG_RELAY
@@ -62,7 +67,7 @@ export function introHeats(sheets: readonly RecordSheet[], bigRelay: Record<numb
                   ? vestText(l.color)
                   : (l.name ?? ''),
         }));
-      out.push({ key: `${b.unitId}-${b.heat ?? 0}`, title: b.title, lines, note: lines.length ? null : (b.note ?? '還沒有名單') });
+      out.push({ key: `${b.unitId}-${b.heat ?? 0}`, title: b.title, lines, note: lines.length ? null : (b.note ?? '還沒有名單'), ...(b.meetRecord && { meetRecord: b.meetRecord }) });
     }
   }
   return out;

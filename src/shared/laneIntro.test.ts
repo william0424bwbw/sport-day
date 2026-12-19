@@ -72,3 +72,20 @@ describe('司令台道次介紹：決賽附預賽成績（12/19 使用者）', (
     expect(introLineText(lines[0])).toBe('第 3 道　301　王小明');
   });
 });
+
+describe('司令台道次介紹：大會紀錄、預賽破紀錄（12/19 使用者）', () => {
+  it('每組帶大會紀錄一行；預賽破／平紀錄的選手標出來', () => {
+    const b = { ...block('3-60M-男-final', '三年級男生組60公尺 決賽', null, [
+      { ...lane(3, '301', '王小明'), heatMark: '8.85', heatRecord: 'break' as const },
+      { ...lane(4, '302', '陳大同'), heatMark: '8.90', heatRecord: 'equal' as const },
+      { ...lane(5, '303', '李小華'), heatMark: '9.10' },
+    ]), meetRecord: '大會紀錄：8.90 秒（王同學）' };
+    const h = introHeats([sheet({ item: '60M', blocks: [b] })])[0];
+    expect(h.meetRecord).toBe('大會紀錄：8.90 秒（王同學）');
+    expect(h.lines.map((l) => l.heatRecord)).toEqual(['break', 'equal', undefined]);
+  });
+  it('沒有大會紀錄就不放', () => {
+    const h = introHeats([sheet({ blocks: [block('3-100M-女-final', 't', null, [lane(1, '301', '王小明')])] })])[0];
+    expect('meetRecord' in h).toBe(false);
+  });
+});

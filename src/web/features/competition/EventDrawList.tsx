@@ -3,6 +3,7 @@
 // 決賽每一列後面附預賽成績（12/19 使用者：要看有沒有破大會紀錄）。
 import { ListOrdered } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
+import { RECORD_LABELS, type RecordResult } from '@shared/meetRecords';
 import { checkInSheets, type CheckInGroup } from '@shared/sheets';
 import { useDraws } from '../../stores/draws';
 import { staffAuth, useResults } from '../../stores/results';
@@ -16,6 +17,7 @@ interface Line {
   text: string;
   /** 決賽：預賽成績（加單位） */
   heatMark?: string;
+  heatRecord?: RecordResult;
 }
 
 /** 一組的每一列；接力一隊合成一行（隊員用頓號連起來） */
@@ -27,7 +29,7 @@ function linesOf(group: CheckInGroup): Line[] {
       continue;
     }
     const colors = r.colors ? [r.colors.baton && `${r.colors.baton}棒`, r.colors.bib && `${r.colors.bib}衣`].filter(Boolean).join('・') : '';
-    out.push({ key: r.key, code: r.code, classCode: r.classCode, text: colors || r.name || '', heatMark: r.heatMark });
+    out.push({ key: r.key, code: r.code, classCode: r.classCode, text: colors || r.name || '', heatMark: r.heatMark, heatRecord: r.heatRecord });
   }
   return out;
 }
@@ -64,6 +66,11 @@ export function EventDrawList({ eventId, dateId }: { eventId: string; dateId: st
                   <span className="w-10 shrink-0 font-semibold text-slate-700">{l.classCode}</span>
                   <span className="min-w-0 break-words text-slate-600">{l.text}</span>
                   {l.heatMark && <span className="ml-auto shrink-0 whitespace-nowrap text-slate-500" data-testid="event-draw-heat-mark">預賽 {l.heatMark}</span>}
+                  {l.heatRecord && (
+                    <span className={`shrink-0 whitespace-nowrap rounded px-1.5 text-xs font-bold text-white ${l.heatRecord === 'break' ? 'bg-red-600' : 'bg-amber-500'}`} data-testid="event-draw-heat-record">
+                      {RECORD_LABELS[l.heatRecord]}
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>

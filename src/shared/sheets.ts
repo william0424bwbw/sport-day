@@ -32,6 +32,7 @@ import {
 } from './results';
 import {
   closeRaceKeys,
+  compareToRecord,
   meetRecordKey,
   meetRecordLine,
   markWithUnit,
@@ -265,6 +266,8 @@ export interface TrackLane {
   members: string[];
   /** 決賽：預賽成績（預賽沒有成績時空白） */
   heatMark: string;
+  /** 決賽：預賽成績破／平大會紀錄（12/19 使用者：司令台要看得到）；都不是就不放 */
+  heatRecord?: RecordResult;
   /** 對列接力：這班的顏色（settings.bigRelay 的 baton）；大隊接力：號碼背心顏色（bib）；沒填空字串；其他項目沒有 */
   color?: string;
   mark: string;
@@ -391,6 +394,7 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
   const savedFinal = withHeat ? input.units[def.id] : undefined;
   const fromHeat = withHeat && !savedFinal?.rows.length;
   const heatRows = new Map((withHeat ? (input.units[heatIdOf(def)]?.rows ?? []) : []).map((r) => [r.key, r]));
+  const record = input.meetRecords?.[meetRecordKey(def)];
   const meetName = (input.meetName ?? '').trim();
   const event = eventOfUnit(def, input);
 
@@ -458,7 +462,8 @@ export function recordSheet(def: UnitDef, input: SheetInput, filled = false): Re
     parts.forEach((g, i) => {
       const lanes = g.rows.map((r) => {
         const h = heatRows.get(r.key);
-        const lane: TrackLane = { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '' };
+        const heatRecord = h && !h.status ? compareToRecord(def.item, h.mark, record) : null;
+        const lane: TrackLane = { ...toRow(r), lane: r.lane, heatMark: h?.mark.trim() ? displayMark(def.item, h.mark) : '', ...(heatRecord && { heatRecord }) };
         // 成績列的 key 是「班級-項目-性別」，抽籤格多一個「-1」
         if (bibs) {
           const bib = bibs[drawId(r.classCode, def.item, def.gender as DrawGender, 1)];
@@ -646,6 +651,8 @@ export interface CheckInRow {
   colors: BigRelayColors | null;
   /** 有預賽的決賽：預賽成績（加單位；賽程細節的組別道次顯示，12/19 使用者）；沒有就不放 */
   heatMark?: string;
+  /** 預賽成績破／平大會紀錄；都不是就不放 */
+  heatRecord?: RecordResult;
 }
 
 export interface CheckInGroup {
@@ -811,10 +818,14 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       const cells = new Map<string, CheckInLine[]>((input.classesByGrade[def.grade] ?? []).map((c) => [c, []]));
       let blockCount = 0;
       const blockGroups: CheckInGroup[] = [];
+      const record = input.meetRecords?.[meetRecordKey(def)];
       const heatMarks = new Map(
         (finalHasHeat(def, input.defs) ? (input.units[heatIdOf(def)]?.rows ?? []) : [])
           .filter((r) => r.mark.trim())
-          .map((r) => [r.key, markWithUnit(def.item, r.mark.trim())]),
+          .map((r) => {
+            const rec = r.status ? null : compareToRecord(def.item, r.mark, record);
+            return [r.key, { heatMark: markWithUnit(def.item, r.mark.trim()), ...(rec && { heatRecord: rec }) }] as const;
+          }),
       );
       for (const g of sheet.groups) {
         const rows: CheckInRow[] = [];
@@ -824,8 +835,7 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
           const team = runners?.get(r.classCode) ?? [];
           const colors = colorsOf(r.classCode);
           const key = r.key;
-          const heatMark = heatMarks.get(key);
-          const hm = heatMark ? { heatMark } : {};
+          const hm = heatMarks.get(key) ?? {};
           if (team.length === 0) rows.push({ key, code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors, ...hm });
           else team.forEach((m, i) => rows.push({ key, code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors, ...(i === 0 ? hm : {}) }));
           const lines = cells.get(r.classCode) ?? [];

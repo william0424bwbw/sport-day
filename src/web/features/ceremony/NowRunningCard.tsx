@@ -6,6 +6,7 @@
 import { Check, ChevronDown, ChevronLeft, ChevronRight, Megaphone } from 'lucide-react';
 import { useMemo, useRef, useState, type PointerEvent } from 'react';
 import { introHeats, introLineText, liveIntroEvent } from '@shared/laneIntro';
+import { RECORD_LABELS } from '@shared/meetRecords';
 import { itemKind } from '@shared/results';
 import { checkInSheets, recordSheets } from '@shared/sheets';
 import { useNowMin } from '../../hooks/useNowMin';
@@ -163,6 +164,11 @@ export function NowRunningCard() {
               <h3 className="text-xl font-black text-rose-900 sm:text-2xl" data-testid="now-running-title">
                 {heat.title}
               </h3>
+              {heat.meetRecord && (
+                <p className="mt-1 text-base font-bold text-amber-800 sm:text-lg" data-testid="now-running-meet-record">
+                  {heat.meetRecord}
+                </p>
+              )}
               {heat.note ? (
                 <p className="mt-2 text-base font-semibold text-slate-600">{heat.note}</p>
               ) : (
@@ -173,6 +179,17 @@ export function NowRunningCard() {
                       {l.heatMark && (
                         <span className="ml-3 whitespace-nowrap text-lg font-bold text-slate-500 sm:text-xl" data-testid="now-running-heat-mark">
                           預賽 {l.heatMark}
+                        </span>
+                      )}
+                      {l.heatRecord && (
+                        <span
+                          className={cn(
+                            'ml-2 inline-block whitespace-nowrap rounded-md px-2 py-0.5 align-middle text-base font-black text-white sm:text-lg',
+                            l.heatRecord === 'break' ? 'bg-red-600' : 'bg-amber-500',
+                          )}
+                          data-testid="now-running-heat-record"
+                        >
+                          {RECORD_LABELS[l.heatRecord]}
                         </span>
                       )}
                     </li>
