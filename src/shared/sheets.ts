@@ -649,6 +649,8 @@ export interface CheckInRow {
   span: number;
   /** 大隊接力：這班的棒子／號碼衣顏色；其他項目 null */
   colors: BigRelayColors | null;
+  /** 4×100 接力：這一隊的號碼背心顏色（settings.relayBibs；沒填空字串）；其他項目沒有 */
+  bib?: string;
   /** 有預賽的決賽：預賽成績（加單位；賽程細節的組別道次顯示，12/19 使用者）；沒有就不放 */
   heatMark?: string;
   /** 預賽成績破／平大會紀錄；都不是就不放 */
@@ -693,6 +695,8 @@ export interface CheckInClassCell {
   lines: CheckInLine[];
   /** 大隊接力：棒子／號碼衣顏色（沒填是空字串）；其他項目 null */
   colors: BigRelayColors | null;
+  /** 4×100 接力：這一隊的號碼背心顏色（沒填空字串）；其他項目沒有 */
+  bib?: string;
 }
 
 /** 紙本的一個區塊（一個年級＋性別）：班級格排成格子，上排 601～605、下排 606～610 */
@@ -714,7 +718,7 @@ export interface CheckInBlock {
   cells: CheckInClassCell[];
   /** 人數（接力 = 隊數） */
   count: number;
-  /** 個人徑賽、抽好組道的大隊接力：可以改印成「依組道」的分組名單 */
+  /** 個人徑賽、抽好組道的接力／大隊接力：可以改印成「依組道」的分組名單 */
   byHeat: boolean;
   /** 這一區塊的各組名單（依組道印時用；組內依道次） */
   groups: CheckInGroup[];
@@ -802,6 +806,9 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
       const relaySet = bigRelay ? input.bigRelay?.[def.grade] : undefined;
       const expected = relaySet?.count ?? null;
       const colorsOf = (cls: string): BigRelayColors | null => (bigRelay ? (relaySet?.colors[cls] ?? { baton: '', bib: '' }) : null);
+      // 4×100 接力：每一隊的號碼背心顏色（settings.relayBibs，依抽籤格 id）
+      const bibOf = (cls: string): { bib?: string } =>
+        isTeamRelay(def.item) ? { bib: (input.relayBibs ?? {})[drawId(cls, def.item, def.gender as DrawGender, 1)] ?? '' } : {};
       const sheet = recordSheet(def, input);
       const track = sheet.kind === 'track';
       const relay = def.item === RELAY_ITEM;
@@ -836,8 +843,9 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
           const colors = colorsOf(r.classCode);
           const key = r.key;
           const hm = heatMarks.get(key) ?? {};
-          if (team.length === 0) rows.push({ key, code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors, ...hm });
-          else team.forEach((m, i) => rows.push({ key, code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors, ...(i === 0 ? hm : {}) }));
+          const bib = bibOf(r.classCode);
+          if (team.length === 0) rows.push({ key, code, classCode: r.classCode, name: r.name, slot: null, span: 1, colors, ...bib, ...hm });
+          else team.forEach((m, i) => rows.push({ key, code, classCode: r.classCode, name: m.name, slot: m.slot, span: i === 0 ? team.length : 0, colors, ...bib, ...(i === 0 ? hm : {}) }));
           const lines = cells.get(r.classCode) ?? [];
           if (team.length === 0) lines.push({ key, code, slot: null, name: r.name });
           else lines.push(...team.map((m) => ({ key, code, slot: m.slot, name: m.name })));
@@ -866,10 +874,10 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
         expected,
         note: null,
         // 班級格裡依名額排（601 王○○ 5-2、601 許○○ 1-1 → 名額 1 在前）
-        cells: [...cells].map(([classCode, lines]) => ({ classCode, lines: byKey(lines), colors: colorsOf(classCode) })),
+        cells: [...cells].map(([classCode, lines]) => ({ classCode, lines: byKey(lines), colors: colorsOf(classCode), ...bibOf(classCode) })),
         count: blockCount,
-        // 大隊接力抽好組道後也依組道印（12/21 使用者：檢錄單照組別排、要有號碼衣顏色）；對列接力不抽籤，只有班級格
-        byHeat: track && !relay && !oneColor && (!bigRelay || blockGroups.some((g) => g.rows.some((r) => r.code))),
+        // 接力、大隊接力抽好組道後也依組道印（12/21 使用者：檢錄單照組別排、要有號碼衣顏色）；對列接力不抽籤，只有班級格
+        byHeat: track && !oneColor && (!(relay || bigRelay) || blockGroups.some((g) => g.rows.some((r) => r.code))),
         groups: blockGroups,
       });
     }
@@ -893,7 +901,7 @@ export function checkInTable(sheets: CheckInSheet[], order: CheckInOrder = 'heat
       if (g.rows.length === 0) rows.push([...head, '', '', '', g.note ?? '', '', '', '', '', '']);
       for (const r of g.rows) {
         // 大隊接力一班一列：顏色、應到人數，實到人數現場寫
-        const relay = r.colors ? [r.colors.baton, r.colors.bib, g.expected === null ? '' : String(g.expected), ''] : ['', '', '', ''];
+        const relay = r.colors ? [r.colors.baton, r.colors.bib, g.expected === null ? '' : String(g.expected), ''] : ['', r.bib ?? '', '', ''];
         rows.push([...head, r.code, r.classCode, r.slot ?? '', r.name ?? '', ...relay, '']);
       }
     }

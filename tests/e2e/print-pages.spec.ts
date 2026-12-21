@@ -100,6 +100,15 @@ test('4×100 接力：抽籤分組填各隊背心顏色，記錄表印出來', a
   await unitEditor.getByRole('button', { name: '列印成績記錄表' }).click();
   const colors = unitEditor.getByTestId('record-sheet-print').getByTestId('sheet-preview').getByTestId('record-lane-color');
   await expect(colors).toHaveText(['（螢光綠背心）', '（橘背心）']);
+
+  // 檢錄名單（依組道，預設）：一組一排、照道次，每隊表頭有背心顏色（12/21 使用者）
+  await page.goto('/?role=admin');
+  await page.getByRole('button', { name: '自訂匯出' }).click();
+  const panel = page.getByTestId('custom-export');
+  await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();
+  const relay = panel.getByTestId('export-preview').getByTestId('checkin-block').filter({ hasText: '六年級 女' }).filter({ has: page.getByTestId('checkin-heat') }).first();
+  await expect(relay.getByTestId('checkin-heat').first()).toBeVisible();
+  await expect(relay.locator('[data-class="601"]').getByTestId('checkin-bib')).toHaveText('螢光綠背心');
 });
 
 test('檢錄名單印好幾張時，每一張都有抬頭和右上角「給誰」（12/7 使用者：少一張會不知道是哪一項、給誰）', async ({ page }) => {

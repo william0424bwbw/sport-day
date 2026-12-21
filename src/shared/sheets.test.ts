@@ -523,10 +523,15 @@ describe('檢錄名單', () => {
       ['六男 60M 預賽', '1-1', '602', '李大同'],
       ['六男 60M 預賽', '3-4', '602', '林家豪'],
     ]);
-    // 田賽、接力、沒抽籤的大隊接力只有班級格
+    // 田賽、沒抽籤的大隊接力只有班級格
     const all = checkInSheets(input());
     expect(all.find((s) => s.eventId === 'e-jump')!.blocks[0].byHeat).toBe(false);
-    expect(all.find((s) => s.eventId === 'e-relay')!.blocks[0].byHeat).toBe(false);
+    // 4×100 接力抽好組道：可以依組道印；每一隊帶背心顏色（settings.relayBibs）
+    const withBib = checkInSheets({ ...input(), relayBibs: { '601-4×100接力-女-1': '紅' } }).find((s) => s.eventId === 'e-relay')!;
+    expect(withBib.blocks[0].byHeat).toBe(true);
+    expect(withBib.blocks[0].cells.find((c) => c.classCode === '601')?.bib).toBe('紅');
+    expect(withBib.blocks[0].groups.flatMap((g) => g.rows).filter((r) => r.classCode === '601').every((r) => r.bib === '紅')).toBe(true);
+    expect(checkInTable([withBib]).rows.find((r) => r[7] === '601')?.[11]).toBe('紅');
     expect(all.find((s) => s.eventId === 'e-big')!.blocks[0].byHeat).toBe(false);
     // 接力依班級：同一隊的隊員維持棒次順序
     const both = { ...input(), drawCodes: { ...drawCodes, '602-4×100接力-女-1': '1-1' } };

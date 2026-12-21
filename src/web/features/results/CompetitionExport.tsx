@@ -289,7 +289,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
               ]}
               onChange={setCheckInOrder}
             />
-            <p className="mt-1 text-xs text-slate-500">個人徑賽、大隊接力才有差別（大隊接力依組道印棒子、號碼衣顏色）；4×100 接力、對列接力、田賽都是一班一格。</p>
+            <p className="mt-1 text-xs text-slate-500">個人徑賽、接力、大隊接力才有差別（依組道：一組一排、照道次；印號碼衣顏色）；對列接力、田賽都是一班一格。</p>
           </div>
         )}
         {kind === 'recordSheet' && (

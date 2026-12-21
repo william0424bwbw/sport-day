@@ -494,7 +494,7 @@ function fieldCell(col: string, r: RecordSheetRow, sheet: RecordSheet): ReactNod
 // 一個年級＋性別一個區塊。order = 'class'（依班級）：一班一格（上排 601～605、下排 606～610），每班表頭一個「全班到齊 ☐」，
 // 每位選手（大隊接力每班一行）後面也有 ☐。order = 'heat'（依組道，預設）：個人徑賽改成一組一張小表（依道次：組-道｜班級｜姓名｜☐），
 // 抽好組道的大隊接力也是一組一張表（組-道｜班級｜棒子｜號碼衣｜應到｜實到｜☐）；
-// 4×100 接力、對列接力、田賽兩種都印班級格。
+// 4×100 接力依組道是一組一排班級格（照道次）；對列接力、田賽兩種都印班級格。
 
 /** 一筆賽程的檢錄名單（一張橫式 A4） */
 export function CheckInSheetPage({ sheet: s, order = 'heat', copy = null }: { sheet: CheckInSheet; order?: CheckInOrder; copy?: string | null }) {
@@ -561,7 +561,7 @@ function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; headi
           <span>{b.label}</span>
           {b.note === null && (
             <span className="text-[12px] font-semibold text-slate-600">
-              {b.relay ? '棒次＋姓名' : b.oneColor ? '顏色・人數' : b.bigRelay ? `${b.codeLabel}・顏色・人數` : byHeat ? '依組道' : `${b.codeLabel}＋姓名`}
+              {b.relay ? (byHeat ? '依組道・棒次＋姓名' : '棒次＋姓名') : b.oneColor ? '顏色・人數' : b.bigRelay ? `${b.codeLabel}・顏色・人數` : byHeat ? '依組道' : `${b.codeLabel}＋姓名`}
               ・共 {b.count} {b.relay || b.bigRelay ? '隊' : '人'}
               {b.bigRelay && b.expected !== null && `・每班 ${b.expected} 人`}
             </span>
@@ -573,6 +573,8 @@ function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; headi
       ) : byHeat ? (
         b.bigRelay ? (
           <BigRelayHeatLists groups={b.groups} />
+        ) : b.relay ? (
+          <RelayHeatRows block={b} />
         ) : (
           <HeatLists groups={b.groups} />
         )
@@ -584,6 +586,41 @@ function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; headi
         </div>
       )}
     </section>
+  );
+}
+
+/**
+ * 4×100 接力依組道：一組一排班級格，依道次（1-1、1-2…）；格子和依班級一樣（表頭班級、組道、背心顏色，下面棒次＋姓名）
+ * （12/21 使用者：檢錄單照組別排、要有號碼衣顏色）
+ */
+function RelayHeatRows({ block: b }: { block: CheckInBlock }) {
+  const teamsOf = (g: CheckInGroup): CheckInClassCell[] => {
+    const out: CheckInClassCell[] = [];
+    for (const r of g.rows) {
+      const line = { key: r.key, code: r.code, slot: r.slot, name: r.name };
+      if (r.span === 0 && out.length) out[out.length - 1].lines.push(line);
+      else out.push({ classCode: r.classCode, lines: [line], colors: null, ...(r.bib !== undefined && { bib: r.bib }) });
+    }
+    return out;
+  };
+  const heats = b.groups.map((g) => ({ g, teams: teamsOf(g) }));
+  const cols = Math.max(1, ...heats.map((h) => h.teams.length));
+  return (
+    <div className="space-y-1.5">
+      {heats.map(({ g, teams }, i) => (
+        <div key={i} data-testid="checkin-heat" data-heat={g.heat ?? undefined}>
+          <p className="text-[13.5px] font-black">
+            {g.heat === null ? '未抽籤' : `第 ${g.heat} 組`}
+            <span className="ml-1.5 text-[12px] font-semibold text-slate-600">{teams.length} 隊</span>
+          </p>
+          <div className="grid border-t border-l border-black" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+            {teams.map((c) => (
+              <ClassCell key={c.classCode} cell={c} block={b} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -695,6 +732,12 @@ function ClassCell({ cell: c, block: b }: { cell: CheckInClassCell; block: Check
           全班到齊<span className="text-[19px] leading-none font-normal">☐</span>
         </span>
       </div>
+      {/* 4×100 接力：這一隊的號碼背心顏色（抽籤分組填的；表頭放不下，獨立一行） */}
+      {c.bib && (
+        <p className="truncate border-b border-black px-1.5 py-0.5 text-[13.5px] font-black" data-testid="checkin-bib">
+          {c.bib.endsWith('背心') ? c.bib : `${c.bib}背心`}
+        </p>
+      )}
       {empty ? (
         <p className="flex flex-1 items-center justify-center py-2 text-[13px] font-semibold text-slate-400" data-testid="checkin-empty">
           未報名
