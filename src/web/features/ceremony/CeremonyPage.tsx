@@ -1,10 +1,14 @@
 // P11 後台「頒獎・司令台」：唱名（司令台）、叫人、檢錄清點三方看同一份順序。
 //   最上面：現在頒獎中的項目（得獎名單大字、誰沒到）→「頒完，下一項」；下一項（請先叫這些人到司令台旁）。
-//   下面三區（2026-11-29）：已頒・頒獎中 → 待頒（檢錄組點名確定後放進來、拖曳排順序；第一項 = 下一項）→ 還沒頒（依梯次，可以拖曳排順序）。
+//   下面三區（2026-11-29）：已頒・頒獎中 → 待頒（檢錄組點名確定後放進來；橫向排、照順序，可以左右移；第一項 = 下一項）→ 還沒頒。
+//   還沒頒（12/21 使用者：一長條太亂）：先按年級（六個大按鈕），才列出那個年級的項目；還沒處理的在上面，放進待頒、頒完的縮到最下面。
+//   管理者另外有「全部（照梯次）」：原本依頒獎梯次、可以拖曳排順序的清單（前一天排梯次用）。
 //   所有「取消、改回、退回」都先跳確認視窗，避免誤按。
 // 進度存在雲端（award_progress），三台以上同時開也會即時同步；順序存在設定 awardOrder。
 import {
   ArrowDownToLine,
+  ArrowLeft,
+  ArrowRight,
   Check,
   ChevronDown,
   ClipboardCheck,
@@ -37,7 +41,7 @@ import {
   type AwardProgress,
 } from '@shared/awardProgress';
 import { MarkBadges, RecordFooter } from '../resultBoard/MarkBadges';
-import { AWARD_OTHER, awardSlotsOf } from '@shared/competition';
+import { AWARD_OTHER, awardSlotsOf, GRADES } from '@shared/competition';
 import {
   awardBatches,
   awardCeremonies,
@@ -60,6 +64,21 @@ import { useCompetitionLoading, useLoadCompetitionData, useSheetInput } from '..
 
 interface Batch extends AwardBatch {
   key: string;
+}
+
+/** 決賽單位是幾年級（6-60M-男-final → 6；田徑總錦標 champion-6 → 6） */
+const gradeOfUnit = (unitId: string) => Number(/^(?:champion-)?(\d+)/.exec(unitId)?.[1] ?? 0);
+
+/** 「還沒頒」選的年級（這台裝置記住，重新整理還在）；all = 全部（照梯次） */
+const GRADE_KEY = 'sport-day:ceremony-grade';
+type PlanView = number | 'all' | null;
+function readPlanView(): PlanView {
+  try {
+    const v = sessionStorage.getItem(GRADE_KEY);
+    return v === 'all' ? 'all' : v ? Number(v) || null : null;
+  } catch {
+    return null;
+  }
 }
 
 async function run(op: AwardOp) {
@@ -136,6 +155,34 @@ export function CeremonyPage() {
     .map((id) => ordered.find((u) => u.unitId === id))
     .filter((u): u is AwardUnit => Boolean(u));
   const reorderQueue = (list: AwardUnit[]) => void run({ op: 'queue', unitIds: list.map((u) => u.unitId) });
+  /** 待頒：第 i 項往前（-1）或往後（+1） */
+  const moveQueue = (i: number, d: -1 | 1) => {
+    const j = i + d;
+    if (j < 0 || j >= queue.length) return;
+    const next = [...queue];
+    [next[i], next[j]] = [next[j], next[i]];
+    reorderQueue(next);
+  };
+
+  // 還沒頒：先選年級
+  const [planView, setPlanViewState] = useState<PlanView>(readPlanView);
+  const setPlanView = (v: PlanView) => {
+    setPlanViewState(v);
+    try {
+      if (v === null) sessionStorage.removeItem(GRADE_KEY);
+      else sessionStorage.setItem(GRADE_KEY, String(v));
+    } catch {
+      // 無痕模式等不能存：只是不記住
+    }
+  };
+  const gradesHere = GRADES.filter((g) => ordered.some((u) => gradeOfUnit(u.unitId) === g.n));
+  const gradeUnits = typeof planView === 'number' ? ordered.filter((u) => gradeOfUnit(u.unitId) === planView) : [];
+  // 還沒處理的在上面（已公布的先），放進待頒、頒獎中、已頒的縮到最下面
+  const gradeTodo = [
+    ...gradeUnits.filter((u) => statusOf(progress, u.unitId) === '' && u.published),
+    ...gradeUnits.filter((u) => statusOf(progress, u.unitId) === '' && !u.published),
+  ];
+  const gradeHandled = gradeUnits.filter((u) => statusOf(progress, u.unitId) !== '');
 
   // 還沒頒：梯次標題列＋項目放在同一個清單，拖到別的梯次 = 換頒獎梯次（awardSlots）
   const plan: DayPlanItem[] = shown.flatMap((b) => [
@@ -174,6 +221,18 @@ export function CeremonyPage() {
     void saveSettings({ awardPresenters: Object.keys(next).length ? next : undefined });
   };
   const batchOf = (key: string) => shown.find((b) => b.key === key)!;
+  /** 頒獎人（12/21 使用者：在待頒、已頒這邊填，點名的人不用管）：存在這一項的頒獎梯次，同梯次一起改 */
+  const presenterOf = (u: AwardUnit) => {
+    const b = batches.find((x) => x.units.some((y) => y.unitId === u.unitId));
+    if (!b) return null;
+    return (
+      <PresenterField
+        batchTitle={b.title}
+        value={presenters[b.key] ?? ''}
+        onChange={canOrder ? (v) => setPresenter(b.key, v) : undefined}
+      />
+    );
+  };
   const unitOf = (id: string) => all.find((u) => u.unitId === id)!;
 
   const resetAll = async () => {
@@ -352,7 +411,7 @@ export function CeremonyPage() {
         {finished.length ? (
           <ul className="space-y-1.5">
             {finished.map((u) => (
-              <li key={u.unitId}>
+              <li key={u.unitId} className="space-y-1">
                 <UnitLine
                   unit={u}
                   progress={progress}
@@ -360,6 +419,7 @@ export function CeremonyPage() {
                   canRun={canRun}
                   canCheckin={canCheckin}
                 />
+                {presenterOf(u)}
               </li>
             ))}
           </ul>
@@ -376,40 +436,48 @@ export function CeremonyPage() {
         <h3 className="font-bold text-amber-900">
           ② 待頒{' '}
           <span className="text-sm font-semibold text-amber-800">
-            （{queue.length} 項；第一項就是主持人的「下一項」，可以拖曳換順序）
+            （{queue.length} 項；第一項就是主持人的「下一項」，按左右箭頭換順序）
           </span>
         </h3>
         {queue.length === 0 ? (
           <p className="text-sm text-amber-900/80">
             檢錄組在下面「還沒頒」點名，人到齊後按「確定」，那一項就會排到這裡。
           </p>
-        ) : canCheckin ? (
-          <SortableList
-            items={queue}
-            idPrefix="award-queue"
-            onReorder={reorderQueue}
-            itemLabel={(u) => u.label}
-            renderItem={(u) => (
-              <UnitLine
-                unit={u}
-                progress={progress}
-                editable={canOrder}
-                canRun={canRun}
-                canCheckin={canCheckin}
-              />
-            )}
-          />
         ) : (
-          <ol className="space-y-1.5">
-            {queue.map((u) => (
-              <li key={u.unitId}>
-                <UnitLine
-                  unit={u}
-                  progress={progress}
-                  editable={canOrder}
-                  canRun={canRun}
-                  canCheckin={canCheckin}
-                />
+          // 橫向排、照順序（12/21 使用者）：1 → 2 → 3…，按左右箭頭換順序
+          <ol className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="ceremony-queue">
+            {queue.map((u, i) => (
+              <li key={u.unitId} className="flex min-w-0 flex-col gap-1 rounded-xl border-2 border-amber-300 bg-white p-1.5" data-testid="ceremony-queue-item">
+                <div className="flex items-center gap-1.5">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-amber-500 text-sm font-black text-white tabular-nums">
+                    {i + 1}
+                  </span>
+                  {i === 0 && <span className="text-xs font-bold text-amber-800">下一項</span>}
+                  {canCheckin && queue.length > 1 && (
+                    <span className="ml-auto flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => moveQueue(i, -1)}
+                        disabled={i === 0}
+                        aria-label={`${u.label} 往前`}
+                        className="flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-30"
+                      >
+                        <ArrowLeft className="size-4" aria-hidden />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveQueue(i, 1)}
+                        disabled={i === queue.length - 1}
+                        aria-label={`${u.label} 往後`}
+                        className="flex size-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-30"
+                      >
+                        <ArrowRight className="size-4" aria-hidden />
+                      </button>
+                    </span>
+                  )}
+                </div>
+                <UnitLine unit={u} progress={progress} editable={canOrder} canRun={canRun} canCheckin={canCheckin} />
+                {presenterOf(u)}
               </li>
             ))}
           </ol>
@@ -421,8 +489,68 @@ export function CeremonyPage() {
         aria-label="還沒頒"
         data-testid="ceremony-plan"
       >
-        <h3 className="font-bold text-slate-900">③ 還沒頒</h3>
-        {canOrder ? (
+        <h3 className="font-bold text-slate-900">
+          ③ 還沒頒・點名 <span className="text-sm font-semibold text-slate-500">（先選年級）</span>
+        </h3>
+        <div className="grid grid-cols-3 gap-2 sm:grid-cols-6" role="group" aria-label="選擇年級" data-testid="ceremony-grades">
+          {gradesHere.map((g) => (
+            <button
+              key={g.n}
+              type="button"
+              onClick={() => setPlanView(planView === g.n ? null : g.n)}
+              aria-pressed={planView === g.n}
+              className={cn(
+                'min-h-16 rounded-2xl border-2 text-xl font-black',
+                planView === g.n ? 'border-blue-600 bg-blue-600 text-white' : 'border-slate-300 bg-white text-slate-800 hover:bg-slate-50',
+              )}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        {canOrder && (
+          <button
+            type="button"
+            onClick={() => setPlanView(planView === 'all' ? null : 'all')}
+            aria-pressed={planView === 'all'}
+            className={cn(
+              'min-h-9 rounded-xl border px-3 text-sm font-semibold',
+              planView === 'all' ? 'border-slate-700 bg-slate-700 text-white' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50',
+            )}
+            data-testid="ceremony-plan-all"
+          >
+            全部（照頒獎梯次排、可以拖曳；前一天排順序用）
+          </button>
+        )}
+        {planView === null ? (
+          <p className="text-sm text-slate-500">先按上面的年級，才會列出那個年級的項目。</p>
+        ) : typeof planView === 'number' ? (
+          <div className="space-y-2" data-testid="ceremony-grade-list">
+            {gradeTodo.length ? (
+              <ul className="space-y-1.5">
+                {gradeTodo.map((u) => (
+                  <li key={u.unitId}>
+                    <UnitLine unit={u} progress={progress} editable={canOrder} canRun={canRun} canCheckin={canCheckin} />
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-slate-500">{GRADES[planView - 1]?.label} 這一天的項目都點完了。</p>
+            )}
+            {gradeHandled.length > 0 && (
+              <div className="border-t border-dashed border-slate-300 pt-2" data-testid="ceremony-grade-handled">
+                <p className="mb-1 text-xs font-semibold text-slate-500">已放進待頒・頒獎中・已頒（在上面 ①、② 操作）</p>
+                <ul className="flex flex-wrap gap-1.5">
+                  {gradeHandled.map((u) => (
+                    <li key={u.unitId} className="rounded-lg bg-slate-100 px-2 py-1 text-sm text-slate-500" data-handled-unit={u.unitId}>
+                      {u.label}・{AWARD_STATUS_LABELS[statusOf(progress, u.unitId)]}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        ) : canOrder ? (
           <SortableList
             items={plan}
             idPrefix="award-plan"
@@ -434,7 +562,6 @@ export function CeremonyPage() {
                   batch={batchOf(x.key)}
                   progress={progress}
                   presenter={presenters[x.key] ?? ''}
-                  onPresenter={(v) => setPresenter(x.key, v)}
                 />
               ) : (
                 <UnitLine
@@ -537,18 +664,28 @@ function CurrentNoteBar({ unitId, label }: { unitId: string; label: string }) {
   );
 }
 
-/** 梯次標題列：名稱、時間、已頒幾項、頒獎人 */
-function BatchHead({
-  batch,
-  progress,
-  presenter,
-  onPresenter,
-}: {
-  batch: Batch;
-  progress: AwardProgress;
-  presenter: string;
-  onPresenter?: (v: string) => void;
-}) {
+/** 頒獎人：可以改的（司儀、管理者）是輸入框，其他人只看得到填好的；存在頒獎梯次 */
+function PresenterField({ batchTitle, value, onChange }: { batchTitle: string; value: string; onChange?: (v: string) => void }) {
+  if (!onChange) return value ? <p className="px-1 text-sm text-slate-600">頒獎人：{value}</p> : null;
+  return (
+    <label className="flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-sm">
+      <span className="shrink-0 font-semibold text-slate-600">頒獎人</span>
+      <input
+        key={value}
+        defaultValue={value}
+        maxLength={AWARD_PRESENTER_MAX}
+        placeholder="例如：校長（可以不填）"
+        onBlur={(e) => onChange(e.target.value)}
+        className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-base sm:text-sm"
+        data-testid="ceremony-presenter"
+      />
+      <span className="w-full text-xs text-slate-400">「{batchTitle}」同一梯次一起改</span>
+    </label>
+  );
+}
+
+/** 梯次標題列：名稱、時間、已頒幾項、頒獎人（只顯示；在待頒、已頒填） */
+function BatchHead({ batch, progress, presenter }: { batch: Batch; progress: AwardProgress; presenter: string }) {
   const done = batch.units.filter((u) => statusOf(progress, u.unitId) === 'done').length;
   return (
     <div className="rounded-xl bg-slate-100 px-3 py-2" data-testid="ceremony-batch" data-batch={batch.key}>
@@ -559,22 +696,7 @@ function BatchHead({
           已頒 {done} / {batch.units.length}
         </span>
       </p>
-      {onPresenter ? (
-        <label className="mt-1 flex items-center gap-2 text-sm">
-          <span className="shrink-0 font-semibold text-slate-600">頒獎人</span>
-          <input
-            key={presenter}
-            defaultValue={presenter}
-            maxLength={AWARD_PRESENTER_MAX}
-            placeholder="例如：校長（可以不填）"
-            onBlur={(e) => onPresenter(e.target.value)}
-            className="min-h-9 min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-2 text-base sm:text-sm"
-            data-testid="ceremony-presenter"
-          />
-        </label>
-      ) : (
-        presenter && <p className="mt-0.5 text-sm text-slate-600">頒獎人：{presenter}</p>
-      )}
+      {presenter && <p className="mt-0.5 text-sm text-slate-600">頒獎人：{presenter}</p>}
     </div>
   );
 }
