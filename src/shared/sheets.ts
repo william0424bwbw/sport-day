@@ -714,7 +714,7 @@ export interface CheckInBlock {
   cells: CheckInClassCell[];
   /** 人數（接力 = 隊數） */
   count: number;
-  /** 個人徑賽（分組道次）：可以改印成「依組道」的分組名單 */
+  /** 個人徑賽、抽好組道的大隊接力：可以改印成「依組道」的分組名單 */
   byHeat: boolean;
   /** 這一區塊的各組名單（依組道印時用；組內依道次） */
   groups: CheckInGroup[];
@@ -868,7 +868,8 @@ export function checkInSheets(input: SheetInput, opts: { dayIds?: string[] | nul
         // 班級格裡依名額排（601 王○○ 5-2、601 許○○ 1-1 → 名額 1 在前）
         cells: [...cells].map(([classCode, lines]) => ({ classCode, lines: byKey(lines), colors: colorsOf(classCode) })),
         count: blockCount,
-        byHeat: track && !relay && !bigRelay,
+        // 大隊接力抽好組道後也依組道印（12/21 使用者：檢錄單照組別排、要有號碼衣顏色）；對列接力不抽籤，只有班級格
+        byHeat: track && !relay && !oneColor && (!bigRelay || blockGroups.some((g) => g.rows.some((r) => r.code))),
         groups: blockGroups,
       });
     }

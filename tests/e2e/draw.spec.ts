@@ -171,7 +171,7 @@ test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數�
   await expect(sheetBlock).toContainText('每班 16 人');
   await expect(sheetBlock.getByRole('row').filter({ hasText: '601' })).toHaveText(/6011-3紅黃/);
 
-  // 檢錄名單：大隊接力一班一格，組-道、顏色、應到／實到，沒有姓名
+  // 檢錄名單：大隊接力組-道、顏色、應到／實到，沒有姓名
   if (mobile) {
     await page.goto('/settings?role=admin');
     await page.getByRole('button', { name: /自訂匯出/ }).click();
@@ -182,6 +182,14 @@ test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數�
   const panel = page.getByTestId('custom-export');
   await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();
   const big = panel.getByTestId('export-preview').getByTestId('checkin-sheet').filter({ hasText: '六年級 大隊接力' });
+  // 依組道（預設）：一組一張表，每列棒子、號碼衣顏色
+  const r601 = big.getByTestId('checkin-heat').locator('[data-class="601"]');
+  await expect(r601).toContainText('1-3');
+  await expect(r601.getByTestId('checkin-baton')).toHaveText('紅');
+  await expect(r601.getByTestId('checkin-bib')).toHaveText('黃');
+  await expect(r601.getByTestId('checkin-expected')).toHaveText('16 人');
+  // 依班級：一班一格
+  await panel.getByTestId('checkin-order').getByRole('radio', { name: /依班級/ }).click();
   const c601 = big.locator('[data-class="601"]');
   await expect(c601.getByTestId('checkin-team-code')).toHaveText('1-3');
   await expect(c601.getByTestId('checkin-baton')).toHaveText('紅');

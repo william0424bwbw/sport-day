@@ -491,6 +491,10 @@ describe('檢錄名單', () => {
     // 沒填人數、顏色
     const plain = checkInSheets(input()).find((s) => s.eventId === 'e-big')!;
     expect(plain.blocks[0].expected).toBeNull();
+    // 抽好組道：可以依組道印（一組一張表，依道次，每列有號碼衣顏色）；沒抽籤只有班級格
+    expect(big.blocks[0].byHeat).toBe(true);
+    expect(big.blocks[0].groups.flatMap((g) => g.rows.map((r) => [r.code, r.classCode, r.colors?.bib]))).toContainEqual(['1-3', '601', '黃']);
+    expect(plain.blocks[0].byHeat).toBe(false);
   });
 
   it('依組道或依班級排：個人徑賽可以印成一組一張小表；Excel 依班級時各組合併、依班級和名額排', () => {
@@ -519,7 +523,7 @@ describe('檢錄名單', () => {
       ['六男 60M 預賽', '1-1', '602', '李大同'],
       ['六男 60M 預賽', '3-4', '602', '林家豪'],
     ]);
-    // 田賽、接力、大隊接力只有班級格
+    // 田賽、接力、沒抽籤的大隊接力只有班級格
     const all = checkInSheets(input());
     expect(all.find((s) => s.eventId === 'e-jump')!.blocks[0].byHeat).toBe(false);
     expect(all.find((s) => s.eventId === 'e-relay')!.blocks[0].byHeat).toBe(false);

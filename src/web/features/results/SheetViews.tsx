@@ -492,8 +492,9 @@ function fieldCell(col: string, r: RecordSheetRow, sheet: RecordSheet): ReactNod
 // ---- 檢錄名單 ----
 // 一筆賽程一張 A4 橫式（列印時用 @page checkin，見 index.css）；紙張內容寬 277mm、高 190mm（扣掉 10mm 邊界）。
 // 一個年級＋性別一個區塊。order = 'class'（依班級）：一班一格（上排 601～605、下排 606～610），每班表頭一個「全班到齊 ☐」，
-// 每位選手（大隊接力每班一行）後面也有 ☐。order = 'heat'（依組道，預設）：個人徑賽改成一組一張小表（依道次：組-道｜班級｜姓名｜☐）；
-// 接力、大隊接力、田賽兩種都印班級格。
+// 每位選手（大隊接力每班一行）後面也有 ☐。order = 'heat'（依組道，預設）：個人徑賽改成一組一張小表（依道次：組-道｜班級｜姓名｜☐），
+// 抽好組道的大隊接力也是一組一張表（組-道｜班級｜棒子｜號碼衣｜應到｜實到｜☐）；
+// 4×100 接力、對列接力、田賽兩種都印班級格。
 
 /** 一筆賽程的檢錄名單（一張橫式 A4） */
 export function CheckInSheetPage({ sheet: s, order = 'heat', copy = null }: { sheet: CheckInSheet; order?: CheckInOrder; copy?: string | null }) {
@@ -570,7 +571,11 @@ function CheckInGrid({ block: b, heading, byHeat }: { block: CheckInBlock; headi
       {b.note !== null ? (
         <p className="border border-dashed border-black px-3 py-3 text-center text-[14px] font-bold text-slate-700">{b.note}</p>
       ) : byHeat ? (
-        <HeatLists groups={b.groups} />
+        b.bigRelay ? (
+          <BigRelayHeatLists groups={b.groups} />
+        ) : (
+          <HeatLists groups={b.groups} />
+        )
       ) : (
         <div className="grid border-t border-l border-black" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
           {b.cells.map((c) => (
@@ -604,6 +609,64 @@ function HeatLists({ groups }: { groups: CheckInGroup[] }) {
                   ☐
                 </td>
                 <td className="w-[15mm] border border-black" data-testid="checkin-line-note" />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 大隊接力依組道：一組一張表（一排 2 組），依道次一班一列：組-道｜班級｜棒子｜號碼衣｜應到｜實到｜☐｜備註
+ * （12/21 使用者：檢錄單照組別排、要有號碼衣顏色）
+ */
+function BigRelayHeatLists({ groups }: { groups: CheckInGroup[] }) {
+  const cols = Math.min(2, Math.max(1, groups.length));
+  const th = 'border border-black bg-slate-50 px-1 py-0.5 text-[11.5px] font-bold whitespace-nowrap';
+  const blank = <span className="text-slate-400">＿＿</span>;
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }}>
+      {groups.map((g, i) => (
+        <table key={i} className="w-full border-collapse text-[15px]" data-testid="checkin-heat" data-heat={g.heat ?? undefined}>
+          <caption className="border border-b-0 border-black bg-slate-100 py-0.5 text-[14px] font-black">
+            {g.heat === null ? '未抽籤' : `第 ${g.heat} 組`}
+            <span className="ml-1.5 text-[12px] font-semibold text-slate-600">{g.count} 隊</span>
+          </caption>
+          <thead>
+            <tr>
+              <th className={cn(th, 'w-[13mm]')}>組-道</th>
+              <th className={cn(th, 'w-[12mm]')}>班級</th>
+              <th className={th}>棒子</th>
+              <th className={th}>號碼衣</th>
+              <th className={cn(th, 'w-[12mm]')}>應到</th>
+              <th className={cn(th, 'w-[14mm]')}>實到</th>
+              <th className={cn(th, 'w-[9mm]')}>報到</th>
+              <th className={cn(th, 'w-[20mm]')}>備註</th>
+            </tr>
+          </thead>
+          <tbody>
+            {g.rows.map((r, k) => (
+              <tr key={k} className="h-[9mm]" data-testid="checkin-row" data-class={r.classCode}>
+                <td className="border border-black px-1 text-center font-mono text-[14px] font-bold tabular-nums">{r.code || '＿＿'}</td>
+                <td className="border border-black px-1 text-center font-mono text-[16px] font-black tabular-nums">{r.classCode}</td>
+                <td className="border border-black px-1 text-center font-bold" data-testid="checkin-baton">
+                  {r.colors?.baton || blank}
+                </td>
+                <td className="border border-black px-1 text-center font-black" data-testid="checkin-bib">
+                  {r.colors?.bib || blank}
+                </td>
+                <td className="border border-black px-1 text-center text-[13px] tabular-nums" data-testid="checkin-expected">
+                  {g.expected === null ? '' : `${g.expected} 人`}
+                </td>
+                <td className="border border-black px-1 text-right text-[12px]" data-testid="checkin-actual">
+                  人
+                </td>
+                <td className="border border-black text-center text-[20px] leading-none" data-testid="checkin-line-tick">
+                  ☐
+                </td>
+                <td className="border border-black" data-testid="checkin-line-note" />
               </tr>
             ))}
           </tbody>
