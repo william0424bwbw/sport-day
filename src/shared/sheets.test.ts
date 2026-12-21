@@ -4,6 +4,9 @@ import { resultUnits } from './results';
 import type { ResultRow, ResultUnit } from './resultTypes';
 import type { RosterEntry } from './roster';
 import {
+  awardCardPages,
+  awardCards,
+  awardCardTable,
   awardBatches,
   awardCeremonies,
   awardSlotResolver,
@@ -618,6 +621,25 @@ describe('頒獎名單', () => {
     const t = awardTable(batches);
     expect(t.rows).toContainEqual(['其他', '', '六男 60M 決賽', '1', '602', '李大同', '8.10', '7']);
     expect(t.rows).toContainEqual(['其他', '', '六女 跳遠', '', '', '成績還沒公布', '', '']);
+  });
+
+  it('頒獎點名卡：只有已公布的決賽，一項一張；接力只寫班級；一張 A4 四張', () => {
+    const cards = awardCards(input({ [heat.id]: heat, [fin.id]: fin, [relay.id]: relay }));
+    expect(cards.map((c) => [c.gradeLabel, c.itemLabel, c.batch])).toEqual([
+      ['六年級', '男生組 60公尺', '頒獎：六年級 60M'],
+      ['六年級', '女生組 4×100接力', '六年級頒獎'],
+    ]);
+    expect(cards[0].rows).toEqual([
+      { place: 1, classCode: '602', name: '李大同' },
+      { place: 2, classCode: '601', name: '王小明' },
+    ]);
+    expect(cards[1].rows.map((r) => [r.classCode, r.name])).toEqual([
+      ['602', null],
+      ['601', null],
+    ]);
+    expect(awardCards(input({ [heat.id]: heat, [fin.id]: fin, [relay.id]: relay }), { grade: 5 })).toEqual([]);
+    expect(awardCardPages([...cards, ...cards, cards[0]]).map((p) => p.length)).toEqual([4, 1]);
+    expect(awardCardTable(cards).rows[0]).toEqual(['六年級', '男生組 60公尺', '1', '602', '李大同', '頒獎：六年級 60M', cards[0].when]);
   });
 });
 

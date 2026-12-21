@@ -1120,6 +1120,76 @@ export function awardTable(batches: AwardBatch[]): FlatTable {
   return { header: ['頒獎梯次', '時間', '項目', '名次', '班級', '姓名／隊員', '成績', '得分'], rows };
 }
 
+// ---- 頒獎點名卡 ----
+
+/**
+ * 頒獎點名卡（12/21 使用者）：一個已公布的決賽項目一張小卡（A4 切 4 張），大字「○年級」＋項目，下面第 1～N 名的班級、姓名。
+ * 老師點完名把卡交給第 1 名，帶到司令台後台；後台照卡再點一次。接力（4×100、大隊接力、對列接力）只寫班級。
+ */
+export interface AwardCard {
+  unitId: string;
+  grade: number;
+  /** 六年級 */
+  gradeLabel: string;
+  /** 女生組 立定跳遠、大隊接力 */
+  itemLabel: string;
+  rows: { place: number; classCode: string; name: string | null }[];
+  /** 頒獎梯次（印在卡片最下面，小字）；沒有對到頒獎梯次 = 空字串 */
+  batch: string;
+  /** 梯次的日期時間（沒有 = 空字串） */
+  when: string;
+}
+
+/** 頒獎點名卡：只有已公布的決賽；依年級 → 賽程順序 → 同一筆賽程照標題項目、女生在前 */
+export function awardCards(input: SheetInput, opts: { grade?: number | null } = {}): AwardCard[] {
+  const batches = awardBatches(input, opts);
+  const defs = new Map(input.defs.map((d) => [d.id, d]));
+  const order = new Map(sortEvents(input.events, input.days).map((ev, i) => [ev.id, i]));
+  const cards: { card: AwardCard; ev: number; item: number; gender: number }[] = [];
+  for (const b of batches) {
+    for (const u of b.units) {
+      const def = defs.get(u.unitId);
+      if (!def || !u.published || u.rows.length === 0) continue;
+      const ev = scheduleEventOfUnit(def, input);
+      const team = isTeamRelay(def.item) || isWholeClassRelay(def.item);
+      const gender = def.gender === '全' ? '' : `${def.gender}生組 `;
+      cards.push({
+        card: {
+          unitId: u.unitId,
+          grade: def.grade,
+          gradeLabel: gradeLabel(def.grade),
+          // 4×100 接力寫短名（卡片窄，「4×100公尺接力」會斷行）
+          itemLabel: `${gender}${isTeamRelay(def.item) ? def.item : itemFullName(def.item)}`,
+          rows: u.rows.map((r) => ({ place: r.place, classCode: r.classCode, name: team ? null : r.name })),
+          batch: b.event ? b.title : '',
+          when: b.event ? `${b.event.day} ${b.event.time}`.trim() : '',
+        },
+        ev: ev ? (order.get(ev.id) ?? Number.MAX_SAFE_INTEGER) : Number.MAX_SAFE_INTEGER,
+        item: ev ? itemOrder(ev, def.item) : 0,
+        gender: GENDER_ORDER[def.gender],
+      });
+    }
+  }
+  return cards
+    .sort((a, b) => a.card.grade - b.card.grade || a.ev - b.ev || a.item - b.item || a.gender - b.gender)
+    .map((c) => c.card);
+}
+
+/** 一張 A4 幾張點名卡（2×2） */
+export const AWARD_CARDS_PER_PAGE = 4;
+
+/** 每 4 張卡一頁 */
+export function awardCardPages(cards: AwardCard[]): AwardCard[][] {
+  const pages: AwardCard[][] = [];
+  for (let i = 0; i < cards.length; i += AWARD_CARDS_PER_PAGE) pages.push(cards.slice(i, i + AWARD_CARDS_PER_PAGE));
+  return pages;
+}
+
+export function awardCardTable(cards: AwardCard[]): FlatTable {
+  const rows = cards.flatMap((c) => c.rows.map((r) => [c.gradeLabel, c.itemLabel, String(r.place), r.classCode, r.name ?? '', c.batch, c.when]));
+  return { header: ['年級', '項目', '名次', '班級', '姓名', '頒獎梯次', '時間'], rows };
+}
+
 // ---- 各班參賽名單 ----
 
 export interface ClassRosterRow {

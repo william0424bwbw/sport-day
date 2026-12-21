@@ -402,10 +402,14 @@ test('頒獎梯次：在「成績公布・頒獎」改決賽項目的頒獎梯�
 
   // 改回自動
   await jumpSelect.selectOption('');
-  // 60M 決賽仍在「其他」，「頒獎：六年級 60M」沒有項目就不列
-  await expect(batches).toHaveCount(1);
-  await expect(batches.first()).toContainText('其他');
-  await expect(batches.first().locator('[data-unit-id="6-跳遠-女-final"]')).toHaveCount(1);
+  // 60M 決賽仍在「其他」；「頒獎：六年級 60M」只剩田徑總錦標（固定放最後一個頒獎梯次，12/15 使用者）
+  await expect(batches).toHaveCount(2);
+  await expect(batches.first()).toContainText('頒獎：六年級 60M');
+  await expect(batches.first().locator('[data-unit-id="6-跳遠-女-final"]')).toHaveCount(0);
+  await expect(batches.first().locator('[data-unit-id="6-60M-男-final"]')).toHaveCount(0);
+  await expect(batches.first().locator('[data-unit-id="champion-6"]')).toHaveCount(1);
+  await expect(batches.nth(1)).toContainText('其他');
+  await expect(batches.nth(1).locator('[data-unit-id="6-跳遠-女-final"]')).toHaveCount(1);
   await expect(jumpSelect.locator('option:checked')).toHaveText('自動：其他');
 });
 

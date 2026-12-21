@@ -158,3 +158,37 @@ test('檢錄名單印好幾張時，每一張都有抬頭和右上角「給誰�
   await page.emulateMedia({ media: 'screen' });
   expect(headersPerPage).toEqual([true, true]);
 });
+
+test('頒獎點名卡：一張 A4 切 4 張，已公布的決賽一項一張，大字年級＋項目、名次＋姓名（接力只寫班級）', async ({ page }) => {
+  test.setTimeout(120_000);
+  const publish = async (unitId: string, rows: { key: string; classCode: string; mark: string }[]) => {
+    const u = encodeURIComponent(unitId);
+    const data = { rows: rows.map((r) => ({ ...r, heat: null, lane: null, status: '', place: null })) };
+    expect((await page.request.put(api(`/results/${u}`), { headers: admin, data })).ok()).toBe(true);
+    expect((await page.request.post(api(`/results/${u}/publish`), { headers: admin, data: { published: true } })).ok()).toBe(true);
+  };
+  await publish('6-跳高-男-final', CLASSES.map((c, i) => ({ key: `${c}-跳高-男-1`, classCode: c, mark: (1.3 - i * 0.02).toFixed(2) })));
+  await publish('6-4×100接力-女-final', CLASSES.map((c, i) => ({ key: `${c}-4×100接力-女`, classCode: c, mark: `1:${String(5 + i).padStart(2, '0')}.00` })));
+
+  const app = await openAdmin(page, 'tables');
+  await app.getByTestId('admin-table-kinds').getByRole('button', { name: '頒獎點名卡' }).click();
+  const preview = app.getByTestId('export-preview');
+  const cards = preview.getByTestId('award-card');
+  await expect(cards).toHaveCount(2, { timeout: 15_000 });
+  await expect(preview.getByTestId('award-card-page')).toHaveCount(1);
+  const high = cards.nth(0);
+  await expect(high.getByTestId('award-card-grade')).toHaveText('六年級');
+  await expect(high.getByTestId('award-card-item')).toHaveText('男生組 跳高');
+  await expect(high.getByTestId('award-card-row').first()).toHaveText('1601諸葛跳0');
+  const relay = cards.nth(1);
+  await expect(relay.getByTestId('award-card-item')).toHaveText('女生組 4×100接力');
+  await expect(relay.getByTestId('award-card-row').first()).toHaveText('1601');
+  await expect(relay.getByTestId('award-card-name')).toHaveCount(0);
+  await expect(preview.getByTestId('a4-page-overflow')).toHaveCount(0);
+
+  await page.emulateMedia({ media: 'print' });
+  const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+  await page.emulateMedia({ media: 'screen' });
+  if (process.env.PDF_OUT) writeFileSync(process.env.PDF_OUT, pdf);
+  expect((pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) ?? []).length).toBe(1);
+});

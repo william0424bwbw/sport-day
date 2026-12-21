@@ -6,6 +6,9 @@ import { awardMergeBook } from '@shared/awardMerge';
 import { GRADES } from '@shared/competition';
 import {
   awardBatches,
+  awardCardPages,
+  awardCards,
+  awardCardTable,
   awardTable,
   blockedNotice,
   checkInSheets,
@@ -32,6 +35,7 @@ import { isPicked, useExcluded, type PickItem } from './printPick';
 import { PrintPages } from './SheetPrint';
 import { recordPageNodes } from './recordPageNodes';
 import { AwardSheets, CheckInSheetPage, ClassRosterSheets } from './SheetViews';
+import { AwardCardPage } from './AwardCards';
 
 /** 比賽日按鈕上的短名稱，例如「12/14 (一) 立定跳遠」→「12/14」 */
 const shortDay = (label: string) => label.split(/\s/)[0] || label;
@@ -175,6 +179,20 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         const units = batches.reduce((n, b) => n + b.units.length, 0);
         const published = batches.reduce((n, b) => n + b.units.filter((u) => u.published).length, 0);
         return { table: awardTable(batches), count: `${units} 個決賽項目，已公布 ${published} 個`, preview: node, sheet: node, empty: units === 0 };
+      }
+      case 'awardCards': {
+        // 頒獎點名卡：已公布的決賽一項一張，一張 A4 切 4 張（依年級 → 賽程順序）
+        const cards = awardCards(input, { grade });
+        const pages = awardCardPages(cards).map((p, i) => <AwardCardPage key={i} cards={p} />);
+        const all = awardBatches(input, { grade }).reduce((n, b) => n + b.units.filter((u) => !u.unitId.startsWith('champion-')).length, 0);
+        return {
+          table: awardCardTable(cards),
+          count: `${cards.length} 張點名卡（已公布的決賽；共 ${all} 項），${pages.length} 張 A4，一張切 4 張`,
+          preview: pages,
+          sheet: <PrintPages pages={pages} />,
+          empty: cards.length === 0,
+          landscape: false,
+        };
       }
       case 'awardMerge': {
         // 學校用 Word 合併列印印獎狀的 Excel：一個項目一個工作表（全部年級，不分年級）
@@ -339,6 +357,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
 
 function emptyHint(kind: CompetitionTableId): string {
   if (kind === 'checkIn') return '這個範圍沒有可以對到選手名單的賽程（賽程標題要寫項目，例如「六年級 60M 預賽」）。';
+  if (kind === 'awardCards') return '還沒有公布成績的決賽：成績公布後才有點名卡。';
   if (kind === 'awards' || kind === 'awardMerge') return '還沒有決賽項目：先到後台「選手名單」匯入名單。';
   return '還沒有選手名單：先到後台「選手名單」匯入。';
 }
