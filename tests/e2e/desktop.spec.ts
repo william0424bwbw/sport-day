@@ -47,6 +47,8 @@ const eventOf = async (page: Page, id: string) =>
   );
 
 test('格狀表顯示場地與選取比賽日的賽程，可切換比賽日', async ({ page }) => {
+  // 沒選比賽日時依今天自動選（今天 → 下一個比賽日 → 最後一天）：固定在比賽前，預設才會是第一天
+  await page.clock.setFixedTime(new Date('2026-12-01T09:00:00+08:00'));
   await page.goto('/?role=staff');
   const grid = page.getByTestId('timeline-grid');
   await expect(grid).toBeVisible();
