@@ -1,23 +1,23 @@
-// 後台「系統 → 用量」：Cloudflare 免費額度用了多少（TODO.md「運動會期間大家狂查成績」）。
+// 後台「系統 → 用量」：Cloudflare 額度用了多少（TODO.md「運動會期間大家狂查成績」）。12/18 升級 Workers Paid，12/21 改成付費版額度。
 // 資料來自 Cloudflare GraphQL 統計 API（Worker 查，src/worker/usage.ts），不讀 D1、不吃額度。
-// 免費額度是「整個 Cloudflare 帳號」一起算（nice-family 等其他網站也在同一個帳號），所以總數是全帳號，另外列出本系統用了多少。
-// 每日額度在 UTC 00:00（台灣早上 8 點）歸零；R2 是每月額度。
+// 額度是「整個 Cloudflare 帳號」一起算（nice-family 等其他網站也在同一個帳號），所以總數是全帳號，另外列出本系統用了多少。
+// 付費版全部都是每月額度（UTC 每月 1 日歸零）；過去 7 天的長條圖仍是每天的量。
 
-/** 免費方案額度 */
-export const FREE_LIMITS = {
-  /** D1 每天讀取列數 */
-  d1RowsRead: 5_000_000,
-  /** D1 每天寫入列數 */
-  d1RowsWritten: 100_000,
-  /** Worker 每天請求數 */
-  workerRequests: 100_000,
+/** Workers Paid（每月 5 美元）包含的每月額度；超過另外計費（不會停用） */
+export const PAID_LIMITS = {
+  /** D1 每月讀取列數 */
+  d1RowsRead: 25_000_000_000,
+  /** D1 每月寫入列數 */
+  d1RowsWritten: 50_000_000,
+  /** Worker 每月請求數 */
+  workerRequests: 10_000_000,
   /** R2 每月 Class B（讀取：GetObject、HeadObject…） */
   r2ClassB: 10_000_000,
   /** R2 每月 Class A（寫入、列出） */
   r2ClassA: 1_000_000,
 } as const;
 
-/** 超過這個比例變紅、提醒考慮升級 */
+/** 超過這個比例變紅、提醒本月額度快用完 */
 export const WARN_RATIO = 0.7;
 
 export type UsageMetricId = 'd1Read' | 'd1Write' | 'workerRequests' | 'r2ClassB' | 'r2ClassA';

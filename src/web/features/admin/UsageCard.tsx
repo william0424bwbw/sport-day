@@ -1,6 +1,6 @@
-// 後台「系統 → 用量」（使用者 12/1 同意）：Cloudflare 免費額度今天用了多少、現在多少人連線。只有管理者看得到。
+// 後台「系統 → 用量」（使用者 12/1 同意）：Cloudflare 付費版（Workers Paid）本月額度用了多少、現在多少人連線。只有管理者看得到。
 // 資料：GET /api/projects/:id/usage（Worker 查 Cloudflare 統計 API、快取 5 分鐘，不讀 D1）。格式見 src/shared/usage.ts。
-// 超過 70% 變紅並提醒考慮升級 Workers Paid（每月 5 美元）。
+// 超過 70% 變紅並提醒本月額度快用完（12/21 改成付費版額度）。
 import { formatCount, formatPercent, isWarn, usageRatio, type UsageMetric, type UsageReport } from '@shared/usage';
 import { AlertTriangle, Gauge, RefreshCw, Users } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -74,7 +74,7 @@ function MetricRow({ metric }: { metric: UsageMetric }) {
       {warn && (
         <p className="flex items-start gap-1.5 rounded-lg bg-white px-2.5 py-1.5 text-sm font-semibold text-rose-700">
           <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-          超過 70%：考慮升級 Workers Paid（每月 5 美元，升級馬上生效）
+          超過 70%：本月額度快用完，超過的部分會另外計費（網站不會停）
         </p>
       )}
     </li>
@@ -163,7 +163,7 @@ export function UsageCard({ token }: { token: string }) {
       ))}
 
       <p className="text-xs text-slate-500">
-        免費額度是整個 Cloudflare 帳號一起算（包含其他網站）。每天的額度在台灣時間早上 8 點歸零；附件是每月額度。統計大約晚 1～5 分鐘，每 5 分鐘更新一次。
+        已升級 Workers Paid：額度是整個 Cloudflare 帳號一起算（包含其他網站），全部都是每月額度，每月 1 日早上 8 點（台灣時間）歸零；小長條是每天的量。統計大約晚 1～5 分鐘，每 5 分鐘更新一次。
       </p>
     </section>
   );

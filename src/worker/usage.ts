@@ -3,8 +3,7 @@
 // 需要 Worker secret：CF_ANALYTICS_TOKEN（權限只有 Account Analytics: Read）、CF_ACCOUNT_ID；用 bash scripts/usage-token.sh 設定。
 // 結果用 Cache API 快取 5 分鐘：很多人一直按重新整理，也只會每 5 分鐘查一次。
 import {
-  FREE_LIMITS,
-  dailyMetric,
+  PAID_LIMITS,
   lastDays,
   monthStart,
   monthlyMetric,
@@ -81,7 +80,8 @@ type R2Group = { sum: { requests: number }; dimensions: { date: string; actionTy
 export async function fetchMetrics(env: Required<UsageEnv>, now: number): Promise<Metrics> {
   const days = lastDays(now, 7);
   const month = monthStart(now);
-  const since = days[0];
+  // 每月額度：從月初查（月初比 7 天前還早時）
+  const since = month < days[0] ? month : days[0];
   const vars = { account: env.CF_ACCOUNT_ID, since };
   const metrics: UsageMetric[] = [];
   const errors: string[] = [];
@@ -89,16 +89,15 @@ export async function fetchMetrics(env: Required<UsageEnv>, now: number): Promis
   const [d1, workers, r2] = await Promise.allSettled([
     graphql<Accounts<'d1AnalyticsAdaptiveGroups', D1Group>>(env, D1_QUERY, vars),
     graphql<Accounts<'workersInvocationsAdaptive', WorkerGroup>>(env, WORKER_QUERY, vars),
-    // R2 是每月額度：從月初查（月初比 7 天前還早時）
-    graphql<Accounts<'r2OperationsAdaptiveGroups', R2Group>>(env, R2_QUERY, { ...vars, since: month < since ? month : since }),
+    graphql<Accounts<'r2OperationsAdaptiveGroups', R2Group>>(env, R2_QUERY, vars),
   ]);
 
   if (d1.status === 'fulfilled') {
     const groups = groupsOf(d1.value, 'd1AnalyticsAdaptiveGroups');
     const rows = (pick: (g: D1Group) => number): Row[] =>
       groups.map((g) => ({ date: g.dimensions.date, mine: g.dimensions.databaseId === MY_DATABASE_ID, value: pick(g) }));
-    metrics.push(dailyMetric('d1Read', 'D1 資料庫讀取（列）', FREE_LIMITS.d1RowsRead, rows((g) => g.sum.rowsRead), days));
-    metrics.push(dailyMetric('d1Write', 'D1 資料庫寫入（列）', FREE_LIMITS.d1RowsWritten, rows((g) => g.sum.rowsWritten), days));
+    metrics.push(monthlyMetric('d1Read', 'D1 資料庫讀取（本月，列）', PAID_LIMITS.d1RowsRead, rows((g) => g.sum.rowsRead), days, month));
+    metrics.push(monthlyMetric('d1Write', 'D1 資料庫寫入（本月，列）', PAID_LIMITS.d1RowsWritten, rows((g) => g.sum.rowsWritten), days, month));
   } else errors.push(`D1 資料庫：${String(d1.reason?.message ?? d1.reason)}`);
 
   if (workers.status === 'fulfilled') {
@@ -107,7 +106,7 @@ export async function fetchMetrics(env: Required<UsageEnv>, now: number): Promis
       mine: g.dimensions.scriptName === MY_SCRIPT,
       value: g.sum.requests,
     }));
-    metrics.push(dailyMetric('workerRequests', '網站請求（次）', FREE_LIMITS.workerRequests, rows, days));
+    metrics.push(monthlyMetric('workerRequests', '網站請求（本月，次）', PAID_LIMITS.workerRequests, rows, days, month));
   } else errors.push(`網站請求：${String(workers.reason?.message ?? workers.reason)}`);
 
   if (r2.status === 'fulfilled') {
@@ -116,8 +115,8 @@ export async function fetchMetrics(env: Required<UsageEnv>, now: number): Promis
       groups
         .filter((g) => r2Class(g.dimensions.actionType) === cls)
         .map((g) => ({ date: g.dimensions.date, mine: g.dimensions.bucketName === MY_BUCKET, value: g.sum.requests }));
-    metrics.push(monthlyMetric('r2ClassB', '附件讀取（本月，次）', FREE_LIMITS.r2ClassB, rows('B'), days, month));
-    metrics.push(monthlyMetric('r2ClassA', '附件上傳・列出（本月，次）', FREE_LIMITS.r2ClassA, rows('A'), days, month));
+    metrics.push(monthlyMetric('r2ClassB', '附件讀取（本月，次）', PAID_LIMITS.r2ClassB, rows('B'), days, month));
+    metrics.push(monthlyMetric('r2ClassA', '附件上傳・列出（本月，次）', PAID_LIMITS.r2ClassA, rows('A'), days, month));
   } else errors.push(`附件（R2）：${String(r2.reason?.message ?? r2.reason)}`);
 
   return { configured: true, fetchedAt: now, metrics, errors };

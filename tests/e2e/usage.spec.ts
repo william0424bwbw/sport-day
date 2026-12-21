@@ -55,8 +55,8 @@ test('有統計：進度條、超過 70% 變紅提醒升級', async ({ page }, t
   const card = page.getByTestId('usage-card');
   const read = card.locator('[data-metric="d1Read"]');
   await expect(read).toContainText('76%');
-  await expect(read).toContainText('考慮升級');
-  await expect(card.locator('[data-metric="d1Write"]')).not.toContainText('考慮升級');
+  await expect(read).toContainText('本月額度快用完');
+  await expect(card.locator('[data-metric="d1Write"]')).not.toContainText('本月額度快用完');
   await expect(card.getByTestId('usage-online')).toContainText('142');
   if (SHOTS) {
     await card.scrollIntoViewIfNeeded();
