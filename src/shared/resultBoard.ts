@@ -210,7 +210,9 @@ export interface BoardDayGroup {
 
 /**
  * 已公布的單位依比賽日分組（成績記錄表同一套賽程對應：scheduleEventOfUnit）：
- * 比賽日依設定的順序，同一天依賽程開始時間；對不到賽程的放最後「其他」。
+ * 最新公布的在最上面（使用者 12/23：大隊接力剛公布，要滑到最底下才看得到）：
+ * 同一天的項目、各比賽日（依該日最新的公布時間）都由新到舊。
+ * 公布時間相同或沒有時間的，維持賽程順序放後面（比賽日依設定的順序，同一天依開始時間，對不到賽程的「其他」最後）。
  */
 export function groupByDay(list: BoardUnit[], defs: UnitDef[], events: ScheduleEvent[], days: Day[]): BoardDayGroup[] {
   const allDefs = boardDefs(defs, list.map((x) => x.unit));
@@ -228,6 +230,12 @@ export function groupByDay(list: BoardUnit[], defs: UnitDef[], events: ScheduleE
     if (last && last.day?.id === day?.id) last.units.push(p.x);
     else groups.push({ day, units: [p.x] });
   }
+  // 依公布時間由新到舊（sort 是穩定排序：同時間的維持上面的賽程順序；沒有時間的放後面）
+  const time = (x: BoardUnit) => x.unit.publishedAt ?? -Infinity;
+  const newestFirst = (a: number, b: number) => (a === b ? 0 : b > a ? 1 : -1);
+  for (const g of groups) g.units.sort((a, b) => newestFirst(time(a), time(b)));
+  const groupTime = (g: BoardDayGroup) => (g.units.length ? time(g.units[0]) : -Infinity);
+  groups.sort((a, b) => newestFirst(groupTime(a), groupTime(b)));
   return groups;
 }
 

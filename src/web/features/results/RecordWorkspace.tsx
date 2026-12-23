@@ -112,12 +112,16 @@ export function RecordWorkspace({ isAdmin }: { isAdmin: boolean }) {
   );
 }
 
-/** 項目清單：還沒公布的在上面、已公布的集中到下面（使用者 12/18：容易忘記哪些還沒公布）；各段內照原本順序 */
+/**
+ * 項目清單：還沒公布的在上面、已公布的集中到下面（使用者 12/18：容易忘記哪些還沒公布）；還沒公布的照原本順序。
+ * 已公布的最新公布在最上面（使用者 12/23）；同時間或沒有時間的照原本順序（sort 是穩定排序）。
+ */
 function UnitList({ defs, onOpen }: { defs: UnitDef[]; onOpen: (id: string) => void }) {
   const units = useResults((s) => s.units);
   const isPublished = (d: UnitDef) => units[d.id]?.status === 'published';
   const todo = defs.filter((d) => !isPublished(d));
-  const done = defs.filter(isPublished);
+  const time = (d: UnitDef) => units[d.id]?.publishedAt ?? -Infinity;
+  const done = defs.filter(isPublished).sort((a, b) => (time(a) === time(b) ? 0 : time(b) > time(a) ? 1 : -1));
   return (
     <div className="space-y-4">
       {todo.length > 0 && (

@@ -153,7 +153,21 @@ describe('groupByDay / newestUnitId', () => {
     ev('b', 'd2', 480, '六年級 60M 預賽'),
     ev('c', 'd1', 500, '六年級 立定跳遠'),
   ];
-  it('依比賽日、開始時間分組；對不到賽程的放最後「其他」', () => {
+  it('同時間或沒有公布時間：依比賽日、開始時間；對不到賽程的放最後「其他」', () => {
+    const defs = [def('6-60M-男-heat', '六男 60M 預賽'), def('6-60M-男-final', '六男 60M 決賽'), def('6-立定跳遠-女-final', '六女 立定跳遠'), def('6-跳高-男-final', '六男 跳高')];
+    const same = defs.map((d) => unit(d.id, [], 'published', 10));
+    const g1 = groupByDay(publishedOfGrade(defs, same, 6), defs, events, days);
+    expect(g1.map((g) => [g.day?.id ?? null, g.units.map((x) => x.def.id)])).toEqual([
+      ['d1', ['6-立定跳遠-女-final']],
+      ['d2', ['6-60M-男-heat', '6-60M-男-final']],
+      [null, ['6-跳高-男-final']],
+    ]);
+    // 沒有公布時間的放在有時間的後面
+    const mixed = defs.map((d) => unit(d.id, [], 'published', 10, d.id === '6-60M-男-heat' ? { publishedAt: null } : {}));
+    const g2 = groupByDay(publishedOfGrade(defs, mixed, 6), defs, events, days);
+    expect(g2.find((g) => g.day?.id === 'd2')!.units.map((x) => x.def.id)).toEqual(['6-60M-男-final', '6-60M-男-heat']);
+  });
+  it('最新公布的在最上面：比賽日、同一天的項目都依公布時間由新到舊', () => {
     const defs = [def('6-60M-男-heat', '六男 60M 預賽'), def('6-60M-男-final', '六男 60M 決賽'), def('6-立定跳遠-女-final', '六女 立定跳遠'), def('6-跳高-男-final', '六男 跳高')];
     const units = [
       unit('6-60M-男-final', [], 'published', 40),
@@ -164,9 +178,9 @@ describe('groupByDay / newestUnitId', () => {
     const list = publishedOfGrade(defs, units, 6);
     const groups = groupByDay(list, defs, events, days);
     expect(groups.map((g) => [g.day?.id ?? null, g.units.map((x) => x.def.id)])).toEqual([
-      ['d1', ['6-立定跳遠-女-final']],
-      ['d2', ['6-60M-男-heat', '6-60M-男-final']],
+      ['d2', ['6-60M-男-final', '6-60M-男-heat']],
       [null, ['6-跳高-男-final']],
+      ['d1', ['6-立定跳遠-女-final']],
     ]);
     expect(newestUnitId(list)).toBe('6-60M-男-final');
     expect(newestUnitId([])).toBeNull();

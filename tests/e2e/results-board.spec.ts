@@ -110,13 +110,13 @@ test('成績：只看到已公布的，依比賽日分組；決賽名次、預�
   const cards = board.getByTestId('board-unit');
   await expect(cards).toHaveCount(3);
   await expect(board.locator('[data-unit-id="6-跳遠-女-final"]')).toHaveCount(0);
-  // 依比賽日分組：12/14 預賽（08:00）、決賽（10:00）；接力對不到賽程 → 最後「其他」
+  // 依比賽日分組，最新公布的在最上面（12/23）：公布順序 預賽 → 決賽 → 接力（對不到賽程 →「其他」）
   const dayGroups = board.getByTestId('board-day');
-  await expect(dayGroups.getByTestId('board-day-label')).toHaveText(['12/14 (一) 立定跳遠', '其他']);
+  await expect(dayGroups.getByTestId('board-day-label')).toHaveText(['其他', '12/14 (一) 立定跳遠']);
   expect(await cards.evaluateAll((els) => els.map((e) => e.getAttribute('data-unit-id')))).toEqual([
-    '6-60M-男-heat', '6-60M-男-final', '6-4×100接力-女-final',
+    '6-4×100接力-女-final', '6-60M-男-final', '6-60M-男-heat',
   ]);
-  // 最後公布的（接力）標「最新公布」，但不影響順序
+  // 最後公布的（接力）標「最新公布」
   await expect(board.getByTestId('newest-badge')).toHaveCount(1);
   await expect(board.locator('[data-unit-id="6-4×100接力-女-final"]').getByTestId('newest-badge')).toBeVisible();
 
