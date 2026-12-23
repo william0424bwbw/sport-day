@@ -412,6 +412,10 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   const ceremony = page.getByTestId('ceremony-page');
   await expect(ceremony).toBeVisible({ timeout: 15_000 });
   // 還沒頒：先選年級才列出項目（12/21 使用者：一長條太亂）；這台記住選的年級
+  // 下面分成三個分頁（12/23 使用者：疊在一起太長）：預設「待頒」，點名在「② 點名」
+  await expect(ceremony.getByTestId('ceremony-tab-ready')).toHaveAttribute('aria-selected', 'true');
+  await expect(ceremony.getByTestId('ceremony-plan')).toHaveCount(0);
+  await ceremony.getByTestId('ceremony-tab-call').click();
   await expect(ceremony.getByTestId('ceremony-grade-list')).toHaveCount(0);
   await ceremony.getByTestId('ceremony-grades').getByRole('button', { name: '六年級' }).click();
   await expect(ceremony.getByTestId('ceremony-grade-list').locator(`[data-unit-id="${FINAL}"]`)).toBeVisible();
@@ -448,6 +452,8 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await expect(page.getByTestId('ceremony-current').getByTestId('ceremony-winner').first()).toHaveAttribute('data-arrived', 'true', { timeout: 15_000 });
   // 頒獎人：在已頒・頒獎中、待頒那一項下面填（點名的年級清單沒有），填了之後「現在頒獎」也看得到
   await expect(page.getByTestId('ceremony-grade-list').getByTestId('ceremony-presenter')).toHaveCount(0);
+  // 頒獎人在「③ 已頒」（含頒獎中）、「① 待頒」分頁填
+  await page.getByTestId('ceremony-tab-done').click();
   const presenter = page.getByTestId('ceremony-presenter').first();
   await presenter.fill('校長');
   await presenter.blur();
@@ -466,6 +472,9 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await expect(line).toHaveAttribute('data-status', 'done');
   await line.getByTestId('ceremony-done').click();
   await page.locator('[data-confirm-ok]').click();
+  // 改回還沒頒：從已頒分頁拿掉，回到「② 點名」
+  await expect(line).toHaveCount(0);
+  await page.getByTestId('ceremony-tab-call').click();
   await expect(line).toHaveAttribute('data-status', 'pending');
   await expect(page.getByTestId('ceremony-plan').locator(`[data-unit-id="${FINAL}"]`)).toBeVisible();
   await line.getByTestId('ceremony-done').click();
@@ -478,10 +487,13 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await expect(line).toHaveAttribute('data-status', 'pending');
   await line.getByTestId('ceremony-ready').click();
   await expect(line).toHaveAttribute('data-status', 'ready');
-  await expect(page.getByTestId('ceremony-zone-ready').locator(`[data-unit-id="${FINAL}"]`)).toBeVisible();
-  // 放進待頒後，年級清單裡縮到最下面
+  // 放進待頒後，點名清單裡排到下面「已經點好的」，看得到狀態「待頒」
   await expect(page.getByTestId('ceremony-grade-handled').locator(`[data-handled-unit="${FINAL}"]`)).toContainText('待頒');
   await expect(page.getByTestId('ceremony-next-title')).toHaveText('六男 60M 決賽');
+  await expect(page.getByTestId('ceremony-tab-ready')).toContainText('1');
+  await page.getByTestId('ceremony-tab-ready').click();
+  await expect(page.getByTestId('ceremony-zone-ready').locator(`[data-unit-id="${FINAL}"]`)).toBeVisible();
+  await page.getByTestId('ceremony-tab-call').click();
   await line.locator('summary').click();
   await line.getByTestId('ceremony-unready').click();
   await page.locator('[data-confirm-ok]').click();
