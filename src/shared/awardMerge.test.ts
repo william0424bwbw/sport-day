@@ -61,7 +61,7 @@ const entries: RosterEntry[] = [
   ...['甲', '乙', '丙', '丁'].map((n, i) => entry('501', '4×100接力', '男', i + 1, `${n}五一`)),
   ...['戊', '己', '庚', '辛'].map((n, i) => entry('502', '4×100接力', '男', i + 1, `${n}五二`)),
 ];
-const events = [ev('e1', '三年級100M預賽'), ev('e2', '三年級100M決賽')];
+const events = [ev('e1', '三年級100M預賽'), ev('e2', '三年級100M決賽'), ev('e3', '一年級對列接力')];
 
 const input = (units: ResultUnit[], meetRecords: SheetInput['meetRecords'] = {}): SheetInput => ({
   defs: resultUnits(entries, events, { 1: ['101', '102', '106', '107'], 3: ['302', '303'], 5: ['501', '502'] }),
@@ -123,10 +123,28 @@ describe('獎狀套印（awardMergeBook）', () => {
     expect(podium.rows.map((r) => r.cells)).toEqual([['五年級男生', '501', '502', '', '']]);
   });
 
-  it('田徑總錦標：各年級依積分排冠亞季殿', () => {
-    const book = awardMergeBook(input([unit('1-立定跳遠-男-final', [row('106-立定跳遠-男-1', '1.55'), row('107-立定跳遠-男-1', '1.49')])]));
-    const champ = book.find((s) => s.name === '田徑總錦標')!;
-    expect(champ.rows[0].cells).toEqual(['一年級', '106', '107', '', '']);
+  it('大隊接力、精神總錦標：一班一列，照學校舊檔的欄位；該年級決賽全部公布才列總錦標', () => {
+    const jump = [
+      unit('1-立定跳遠-男-final', [row('106-立定跳遠-男-1', '1.55'), row('107-立定跳遠-男-1', '1.49')]),
+      unit('1-立定跳遠-女-final', [row('101-立定跳遠-女-1', '1.44')]),
+    ];
+    const relay = unit('1-對列接力-全-final', [row('107', '289.82'), row('101', '293.37')]);
+    const partial = awardMergeBook(input(jump));
+    expect(partial.find((s) => s.name === '總錦標')!.rows).toEqual([]);
+
+    const book = awardMergeBook(input([...jump, relay]));
+    const big = book.find((s) => s.name === '大隊接力')!;
+    expect(big).toMatchObject({ kind: 'plain', title: '', header: ['比賽項目', '班級', '成績', '名次'] });
+    expect(big.rows.map((r) => r.cells)).toEqual([
+      ['對列接力', '一年07班', '4 分 49.82 秒', '第一名'],
+      ['對列接力', '一年01班', '4 分 53.37 秒', '第二名'],
+    ]);
+    // 107：接力 10＋跳遠第二 5；101：接力 6＋跳遠第一 7；106：跳遠第一 7
+    expect(book.find((s) => s.name === '總錦標')!.rows.map((r) => r.cells)).toEqual([
+      ['精神總錦標', '一年07班', '15分', '冠軍'],
+      ['精神總錦標', '一年01班', '13分', '亞軍'],
+      ['精神總錦標', '一年06班', '7分', '季軍'],
+    ]);
   });
 
   it('破大會紀錄：預賽破了，決賽要比預賽的新紀錄更好才算決賽破；名單備註紅字', () => {

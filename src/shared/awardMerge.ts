@@ -1,14 +1,13 @@
 // 獎狀套印（Excel）：學校用 Word 合併列印印獎狀，資料來源是一份 Excel（使用者 12/15 提供舊檔的截圖）。
 // 一個項目一個工作表（第 1 列標題「○○運動會立定跳遠決賽獲獎名單」、第 2 列欄名、之後一位得獎者一列；
-// 接力一位隊員一列），後面接 400 公尺接力、大隊接力、田徑總錦標的冠亞季殿表，最後是破大會紀錄表。
+// 接力一位隊員一列），後面接 400 公尺接力的冠亞季殿表、大隊接力與精神總錦標（一班一列），最後是破大會紀錄表。
 // 純函式：只整理內容與分塊（底色），Excel 檔案格式在 web/features/awardMerge/。
 // 規則（使用者 12/15）：班級寫「一年06班」；成績照系統寫法加單位（markWithUnit，沒有例外）；
 // 分數：獎狀「核發體育榮譽分數」（學校規定，使用者 12/15：個人 10-8-5-3-2-1、團體 5-4-3-2-1，見 HONOR_POINTS）；備註只寫「破大會紀錄」；排序 年級 → 男 → 女 → 名次（照學校舊檔，和其他表的「女先男後」不同）。
 import { GRADES } from './competition';
 import { BIG_RELAY, CLASS_RELAY } from './draw';
 import { compareToRecord, markWithUnit, meetRecordKey, type MeetRecord } from './meetRecords';
-import { championBoard, championTitle } from './resultBoard';
-import { awardBatches, peopleOf, type AwardRow, type SheetInput } from './sheets';
+import { awardBatches, championUnitId, peopleOf, type AwardRow, type SheetInput } from './sheets';
 import { parseUnitId } from './resultTypes';
 import { ITEM_NAMES, RELAY_ITEM } from './roster';
 import { isTeamItem, type UnitDef } from './results';
@@ -16,6 +15,10 @@ import { isTeamItem, type UnitDef } from './results';
 /** 名單表的欄（Word 合併列印的欄位名稱；不要隨便改，學校的範本靠這些名字） */
 export const AWARD_MERGE_HEADER = ['參賽項目', '班級', '姓名', 'sex', '年級', '成績', '名次', '分數', '備註'] as const;
 export const RECORD_BREAK_HEADER = ['參賽項目', '班級', '姓名', 'sex', '成績', '原紀錄', '備註'] as const;
+/** 以班級為單位的獎狀（大隊接力、總錦標）：一班一列（欄名照學校舊檔） */
+export const CLASS_MERGE_HEADER = ['比賽項目', '班級', '成績', '名次'] as const;
+/** 獎狀上總錦標的名稱 */
+export const SPIRIT_CHAMPION = '精神總錦標';
 export const PODIUM_HEADER = ['年級/班', '冠軍', '亞軍', '季軍', '殿軍'] as const;
 
 /** 體育榮譽分數（第一名起）：個人賽、團體賽（接力每位隊員都拿）；之後改成設定（多校） */
@@ -40,10 +43,11 @@ export interface AwardMergeRow {
 }
 
 export interface AwardMergeSheet {
-  kind: 'list' | 'podium' | 'records';
+  /** plain = 沒有標題列，第 1 列就是欄名 */
+  kind: 'list' | 'podium' | 'plain' | 'records';
   /** 工作表名稱 */
   name: string;
-  /** 第 1 列的標題 */
+  /** 第 1 列的標題（plain 沒有，空字串） */
   title: string;
   header: readonly string[];
   rows: AwardMergeRow[];
@@ -143,7 +147,8 @@ export function awardMergeBook(input: SheetInput): AwardMergeSheet[] {
     sheets.push({ kind: 'list', name: label, title: `${meet}${label}決賽獲獎名單`, header: AWARD_MERGE_HEADER, rows });
   }
 
-  // 二、冠亞季殿：每一格是那個名次的班級（同名次用「、」接）
+  // 二、以班級為單位的表
+  // 400 公尺接力冠亞季殿：每一格是那個名次的班級（同名次用「、」接）
   const podium = (rowsOf: { label: string; classesAt: (place: number) => string[] }[], band = true): AwardMergeRow[] =>
     rowsOf.map((x, i) => ({ cells: [x.label, ...[1, 2, 3, 4].map((p) => x.classesAt(p).join('、'))], band: band ? i : 0 }));
   const placesOf = (unitId: string) => (place: number) => {
@@ -159,23 +164,24 @@ export function awardMergeBook(input: SheetInput): AwardMergeSheet[] {
   );
   if (relayRows.length) sheets.push({ kind: 'podium', name: '400公尺接力', title: '400公尺接力', header: PODIUM_HEADER, rows: podium(relayRows) });
 
-  // 大隊接力（一、二年級是對列接力，學校舊檔放在同一張表）
-  const bigRows = GRADES.flatMap((g) => {
-    const def = input.defs.find((d) => d.round === 'final' && d.grade === g.n && (d.item === BIG_RELAY || d.item === CLASS_RELAY));
-    return def ? [{ label: g.label, classesAt: placesOf(def.id) }] : [];
-  });
-  if (bigRows.length) sheets.push({ kind: 'podium', name: '大隊接力', title: '大隊接力', header: PODIUM_HEADER, rows: podium(bigRows) });
+  // 大隊接力（一、二年級是對列接力）、精神總錦標：一班一列，第 1 列就是欄名（使用者 12/28：照學校舊檔，
+  // 橫的冠亞季殿表不能給 Word 合併列印用）
+  const bigUnits = parsed.filter((x) => x.def.item === BIG_RELAY || x.def.item === CLASS_RELAY).sort((x, y) => x.def.grade - y.def.grade);
+  if (bigUnits.length) {
+    const rows = bigUnits.flatMap(({ u, def }) =>
+      u.published ? u.rows.map((r) => ({ cells: [def.item, classLabel(r.classCode), markWithUnit(def.item, r.mark), placeLabel(r.place)], band: def.grade - 1 })) : [],
+    );
+    sheets.push({ kind: 'plain', name: '大隊接力', title: '', header: CLASS_MERGE_HEADER, rows });
+  }
 
-  // 田徑總錦標：同成績公告的「總錦標」（各年級冠亞季殿，0 分不列）
-  const allUnits = Object.values(input.units);
-  const champRows = GRADES.filter((g) => input.defs.some((d) => d.grade === g.n && d.round === 'final')).map((g) => {
-    const board = championBoard(g.n, input.defs, allUnits, input.rules, input.classesByGrade[g.n] ?? []);
-    return {
-      label: g.label,
-      classesAt: (place: number) => board.ranking.filter((c) => championTitle(c) !== null && c.rank === place).map((c) => c.classCode),
-    };
-  });
-  if (champRows.length) sheets.push({ kind: 'podium', name: '田徑總錦標', title: '田徑總錦標', header: PODIUM_HEADER, rows: podium(champRows) });
+  // 精神總錦標 = 田徑總錦標（使用者 12/28）：同頒獎名單的「○年級 田徑總錦標」，該年級決賽全部公布才列；成績寫總積分
+  const champUnits = GRADES.flatMap((g) => units.filter((u) => u.unitId === championUnitId(g.n)).map((u) => ({ u, grade: g.n })));
+  if (champUnits.length) {
+    const rows = champUnits.flatMap(({ u, grade }) =>
+      u.published ? u.rows.map((r) => ({ cells: [SPIRIT_CHAMPION, classLabel(r.classCode), r.mark.replace(' ', ''), r.name ?? ''], band: grade - 1 })) : [],
+    );
+    sheets.push({ kind: 'plain', name: '總錦標', title: '', header: CLASS_MERGE_HEADER, rows });
+  }
 
   // 三、破大會紀錄
   sheets.push({

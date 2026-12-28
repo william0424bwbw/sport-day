@@ -37,15 +37,18 @@ export function AwardMergePreview({ sheets }: { sheets: AwardMergeSheet[] }) {
       {sheets.map((s) => (
         <section key={s.name} className="space-y-1">
           <h4 className="text-xs font-semibold text-slate-500">
-            工作表「{s.name}」{s.kind !== 'podium' && <span className="font-normal">（Word 合併列印可選範圍「{rangeNameOf(s.name)}」）</span>}
+            工作表「{s.name}」{(s.kind === 'list' || s.kind === 'records') && <span className="font-normal">（Word 合併列印可選範圍「{rangeNameOf(s.name)}」）</span>}
+            {s.kind === 'plain' && <span className="font-normal">（一班一列；Word 合併列印直接選這個工作表）</span>}
           </h4>
           <table className="border-collapse text-sm">
             <thead>
-              <tr>
-                <th colSpan={s.header.length} className={`${cell} text-base font-normal ${s.kind === 'podium' ? 'bg-white' : 'bg-[#FFF2CC]'}`}>
-                  {s.title}
-                </th>
-              </tr>
+              {s.title && (
+                <tr>
+                  <th colSpan={s.header.length} className={`${cell} text-base font-normal ${s.kind === 'podium' ? 'bg-white' : 'bg-[#FFF2CC]'}`}>
+                    {s.title}
+                  </th>
+                </tr>
+              )}
               <tr>
                 {s.header.map((h) => (
                   <th key={h} className={`${cell} font-normal ${s.kind === 'podium' ? 'bg-[#DAEEF3]' : 'bg-[#DDD9C4]'}`}>
@@ -66,7 +69,7 @@ export function AwardMergePreview({ sheets }: { sheets: AwardMergeSheet[] }) {
                 <tr
                   key={i}
                   style={{
-                    background: s.kind === 'list' ? `#${BAND_FILLS[r.band % BAND_FILLS.length]}` : s.kind === 'podium' && r.band % 2 ? '#FFFF00' : undefined,
+                    background: s.kind === 'list' || s.kind === 'plain' ? `#${BAND_FILLS[r.band % BAND_FILLS.length]}` : s.kind === 'podium' && r.band % 2 ? '#FFFF00' : undefined,
                   }}
                 >
                   {r.cells.map((c, j) => (

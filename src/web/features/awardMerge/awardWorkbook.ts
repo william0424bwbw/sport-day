@@ -54,6 +54,19 @@ function podiumSheet(s: AwardMergeSheet): XSheet {
   };
 }
 
+/** 沒有標題列：第 1 列欄名，Word 合併列印直接選工作表就好 */
+function plainSheet(s: AwardMergeSheet): XSheet {
+  const base: XStyle = { font: LIST_FONT, size: 14, border: true };
+  return {
+    name: s.name,
+    cols: [16, 13, 17, 10],
+    rows: [
+      { cells: s.header.map((v) => ({ v, style: { ...base, fill: HEADER_FILL } })), height: 24 },
+      ...s.rows.map((r) => ({ cells: r.cells.map((v) => ({ v, style: { ...base, fill: BAND_FILLS[r.band % BAND_FILLS.length] } })), height: 22 })),
+    ],
+  };
+}
+
 function recordsSheet(s: AwardMergeSheet): XSheet {
   const base: XStyle = { font: SERIF_FONT, size: 14, border: true, wrap: true };
   const n = s.header.length;
@@ -74,7 +87,7 @@ function recordsSheet(s: AwardMergeSheet): XSheet {
 }
 
 export function awardWorkbookSheets(sheets: AwardMergeSheet[]): XSheet[] {
-  return sheets.map((s) => (s.kind === 'list' ? listSheet(s) : s.kind === 'podium' ? podiumSheet(s) : recordsSheet(s)));
+  return sheets.map((s) => (s.kind === 'list' ? listSheet(s) : s.kind === 'podium' ? podiumSheet(s) : s.kind === 'plain' ? plainSheet(s) : recordsSheet(s)));
 }
 
 export const buildAwardWorkbook = (sheets: AwardMergeSheet[]) => buildXlsx(awardWorkbookSheets(sheets));
