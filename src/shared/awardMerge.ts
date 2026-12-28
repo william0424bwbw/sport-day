@@ -3,8 +3,8 @@
 // 接力一位隊員一列），後面接大隊接力與精神總錦標（一班一列），最後是破大會紀錄表。
 // 純函式：只整理內容與分塊（底色），Excel 檔案格式在 web/features/awardMerge/。
 // 規則（使用者 12/15）：班級寫「一年06班」；成績照系統寫法加單位，接力寫「1分03秒78」（mergeMark，12/28）；
-// 分數：獎狀「核發體育榮譽分數」（學校規定，使用者 12/15：個人 10-8-5-3-2-1、團體 5-4-3-2-1，見 HONOR_POINTS）；備註只寫「破大會紀錄」；排序 年級 → 男 → 女 → 名次（照學校舊檔，和其他表的「女先男後」不同）。
-import { GRADES } from './competition';
+// 分數：獎狀「核發體育榮譽分數」= 總錦標積分（使用者 12/28）：積分規則的分數，同名次平均分攤，直接用頒獎名單算好的 points；備註只寫「破大會紀錄」；排序 年級 → 男 → 女 → 名次（照學校舊檔，和其他表的「女先男後」不同）。
+import { formatPoints, GRADES } from './competition';
 import { BIG_RELAY, CLASS_RELAY } from './draw';
 import { compareToRecord, markWithUnit, meetRecordKey, type MeetRecord } from './meetRecords';
 import { awardBatches, championUnitId, peopleOf, type AwardRow, type SheetInput } from './sheets';
@@ -19,16 +19,6 @@ export const RECORD_BREAK_HEADER = ['參賽項目', '班級', '姓名', 'sex', '
 export const CLASS_MERGE_HEADER = ['比賽項目', '班級', '成績', '名次'] as const;
 /** 獎狀上總錦標的名稱 */
 export const SPIRIT_CHAMPION = '精神總錦標';
-
-/** 體育榮譽分數（第一名起）：個人賽、團體賽（接力每位隊員都拿）；之後改成設定（多校） */
-export const HONOR_POINTS = { individual: [10, 8, 5, 3, 2, 1], team: [5, 4, 3, 2, 1] } as const;
-
-/** 這個名次的榮譽分數；超過的名次空白 */
-export function honorPoints(item: string, place: number): string {
-  const list = isTeamItem(item) ? HONOR_POINTS.team : HONOR_POINTS.individual;
-  const p = list[place - 1];
-  return p === undefined ? '' : String(p);
-}
 
 /** 備註寫的字 */
 export const BREAK_NOTE = '破大會紀錄';
@@ -115,7 +105,7 @@ export function recordBreaks(input: SheetInput): RecordBreak[] {
 }
 
 const listRow = (def: { grade: number; item: string; gender: string }, r: AwardRow, name: string, record: boolean, band: number): AwardMergeRow => ({
-  cells: [mergeItemLabel(def.item), classLabel(r.classCode), name, def.gender, `${gradeChar(def.grade)}年`, mergeMark(def.item, r.mark), placeLabel(r.place), honorPoints(def.item, r.place), record ? BREAK_NOTE : ''],
+  cells: [mergeItemLabel(def.item), classLabel(r.classCode), name, def.gender, `${gradeChar(def.grade)}年`, mergeMark(def.item, r.mark), placeLabel(r.place), r.points > 0 ? formatPoints(r.points) : '', record ? BREAK_NOTE : ''],
   band,
   ...(record ? { record: true } : {}),
 });
