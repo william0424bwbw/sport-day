@@ -1,5 +1,5 @@
 // 獎狀套印 Excel 的樣式（照學校舊檔：標題淺黃、欄名灰褐、每個年級＋性別換一個底色、破大會紀錄紅字；
-// 冠亞季殿表欄名淺藍、隔列黃底、標楷體）。內容見 shared/awardMerge.ts。
+// 破大會紀錄表標楷體）。內容見 shared/awardMerge.ts。
 import type { AwardMergeSheet } from '@shared/awardMerge';
 import { buildXlsx, colName, type XSheet, type XStyle } from './xlsx';
 
@@ -7,8 +7,6 @@ import { buildXlsx, colName, type XSheet, type XStyle } from './xlsx';
 export const BAND_FILLS = ['F2DCDB', 'DA9694', 'D8E4BC', 'B7DEE8'];
 const TITLE_FILL = 'FFF2CC';
 const HEADER_FILL = 'DDD9C4';
-const PODIUM_HEAD_FILL = 'DAEEF3';
-const PODIUM_ALT_FILL = 'FFFF00';
 const RECORD_NOTE_FILL = 'D8E4BC';
 
 const LIST_FONT = '微軟正黑體';
@@ -36,21 +34,6 @@ function listSheet(s: AwardMergeSheet): XSheet {
     ],
     merges: [`A1:${colName(n - 1)}1`],
     definedName: { name: rangeNameOf(s.name), ref: `A2:${colName(n - 1)}${s.rows.length + 2}` },
-  };
-}
-
-function podiumSheet(s: AwardMergeSheet): XSheet {
-  const base: XStyle = { font: SERIF_FONT, size: 14, border: true, wrap: true };
-  const n = s.header.length;
-  return {
-    name: s.name,
-    cols: [13, 12, 12, 12, 12],
-    rows: [
-      { cells: [{ v: s.title, style: { font: SERIF_FONT, size: 14, border: true } }, ...Array.from({ length: n - 1 }, () => ({ v: '', style: { border: true } }))], height: 40 },
-      { cells: s.header.map((v) => ({ v, style: { ...base, fill: PODIUM_HEAD_FILL } })), height: 30 },
-      ...s.rows.map((r) => ({ cells: r.cells.map((v) => ({ v, style: { ...base, ...(r.band % 2 ? { fill: PODIUM_ALT_FILL } : {}) } })), height: 34 })),
-    ],
-    merges: [`A1:${colName(n - 1)}1`],
   };
 }
 
@@ -87,7 +70,7 @@ function recordsSheet(s: AwardMergeSheet): XSheet {
 }
 
 export function awardWorkbookSheets(sheets: AwardMergeSheet[]): XSheet[] {
-  return sheets.map((s) => (s.kind === 'list' ? listSheet(s) : s.kind === 'podium' ? podiumSheet(s) : s.kind === 'plain' ? plainSheet(s) : recordsSheet(s)));
+  return sheets.map((s) => (s.kind === 'list' ? listSheet(s) : s.kind === 'plain' ? plainSheet(s) : recordsSheet(s)));
 }
 
 export const buildAwardWorkbook = (sheets: AwardMergeSheet[]) => buildXlsx(awardWorkbookSheets(sheets));

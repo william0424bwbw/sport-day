@@ -1,8 +1,8 @@
 // 獎狀套印（Excel）：學校用 Word 合併列印印獎狀，資料來源是一份 Excel（使用者 12/15 提供舊檔的截圖）。
 // 一個項目一個工作表（第 1 列標題「○○運動會立定跳遠決賽獲獎名單」、第 2 列欄名、之後一位得獎者一列；
-// 接力一位隊員一列），後面接 400 公尺接力的冠亞季殿表、大隊接力與精神總錦標（一班一列），最後是破大會紀錄表。
+// 接力一位隊員一列），後面接大隊接力與精神總錦標（一班一列），最後是破大會紀錄表。
 // 純函式：只整理內容與分塊（底色），Excel 檔案格式在 web/features/awardMerge/。
-// 規則（使用者 12/15）：班級寫「一年06班」；成績照系統寫法加單位（markWithUnit，沒有例外）；
+// 規則（使用者 12/15）：班級寫「一年06班」；成績照系統寫法加單位，接力寫「1分03秒78」（mergeMark，12/28）；
 // 分數：獎狀「核發體育榮譽分數」（學校規定，使用者 12/15：個人 10-8-5-3-2-1、團體 5-4-3-2-1，見 HONOR_POINTS）；備註只寫「破大會紀錄」；排序 年級 → 男 → 女 → 名次（照學校舊檔，和其他表的「女先男後」不同）。
 import { GRADES } from './competition';
 import { BIG_RELAY, CLASS_RELAY } from './draw';
@@ -19,7 +19,6 @@ export const RECORD_BREAK_HEADER = ['參賽項目', '班級', '姓名', 'sex', '
 export const CLASS_MERGE_HEADER = ['比賽項目', '班級', '成績', '名次'] as const;
 /** 獎狀上總錦標的名稱 */
 export const SPIRIT_CHAMPION = '精神總錦標';
-export const PODIUM_HEADER = ['年級/班', '冠軍', '亞軍', '季軍', '殿軍'] as const;
 
 /** 體育榮譽分數（第一名起）：個人賽、團體賽（接力每位隊員都拿）；之後改成設定（多校） */
 export const HONOR_POINTS = { individual: [10, 8, 5, 3, 2, 1], team: [5, 4, 3, 2, 1] } as const;
@@ -44,7 +43,7 @@ export interface AwardMergeRow {
 
 export interface AwardMergeSheet {
   /** plain = 沒有標題列，第 1 列就是欄名 */
-  kind: 'list' | 'podium' | 'plain' | 'records';
+  kind: 'list' | 'plain' | 'records';
   /** 工作表名稱 */
   name: string;
   /** 第 1 列的標題（plain 沒有，空字串） */
@@ -64,6 +63,12 @@ export const placeLabel = (n: number) => `第${PLACE_WORDS[n - 1] ?? n}名`;
 const ITEM_LABEL: Record<string, string> = { '60M': '60公尺', '100M': '100公尺', [RELAY_ITEM]: '400接力' };
 /** 獎狀上的項目名稱（照學校舊檔：60公尺、400接力） */
 export const mergeItemLabel = (item: string) => ITEM_LABEL[item] ?? item;
+
+/** 獎狀上的成績：接力照學校舊檔寫「1分03秒78」（使用者 12/28），其他項目照系統寫法加單位 */
+export function mergeMark(item: string, mark: string): string {
+  const text = markWithUnit(item, mark);
+  return isTeamItem(item) ? text.replace(/^(?:(\d+) 分 )?(\d+)\.(\d+) 秒$/, (_, m, s, c) => `${m ? `${m}分` : ''}${s}秒${c}`) : text;
+}
 
 /** 一筆破紀錄 */
 interface RecordBreak {
@@ -110,7 +115,7 @@ export function recordBreaks(input: SheetInput): RecordBreak[] {
 }
 
 const listRow = (def: { grade: number; item: string; gender: string }, r: AwardRow, name: string, record: boolean, band: number): AwardMergeRow => ({
-  cells: [mergeItemLabel(def.item), classLabel(r.classCode), name, def.gender, `${gradeChar(def.grade)}年`, markWithUnit(def.item, r.mark), placeLabel(r.place), honorPoints(def.item, r.place), record ? BREAK_NOTE : ''],
+  cells: [mergeItemLabel(def.item), classLabel(r.classCode), name, def.gender, `${gradeChar(def.grade)}年`, mergeMark(def.item, r.mark), placeLabel(r.place), honorPoints(def.item, r.place), record ? BREAK_NOTE : ''],
   band,
   ...(record ? { record: true } : {}),
 });
@@ -144,32 +149,16 @@ export function awardMergeBook(input: SheetInput): AwardMergeSheet[] {
       }
     }
     const label = mergeItemLabel(item);
-    sheets.push({ kind: 'list', name: label, title: `${meet}${label}決賽獲獎名單`, header: AWARD_MERGE_HEADER, rows });
+    // 工作表名稱照學校舊檔：400公尺接力（內容、標題寫 400接力）
+    sheets.push({ kind: 'list', name: item === RELAY_ITEM ? '400公尺接力' : label, title: `${meet}${label}決賽獲獎名單`, header: AWARD_MERGE_HEADER, rows });
   }
 
-  // 二、以班級為單位的表
-  // 400 公尺接力冠亞季殿：每一格是那個名次的班級（同名次用「、」接）
-  const podium = (rowsOf: { label: string; classesAt: (place: number) => string[] }[], band = true): AwardMergeRow[] =>
-    rowsOf.map((x, i) => ({ cells: [x.label, ...[1, 2, 3, 4].map((p) => x.classesAt(p).join('、'))], band: band ? i : 0 }));
-  const placesOf = (unitId: string) => (place: number) => {
-    const u = parsed.find((x) => x.u.unitId === unitId)?.u;
-    return u?.published ? [...new Set(u.rows.filter((r) => r.place === place).map((r) => r.classCode))] : [];
-  };
-
-  const relayRows = GRADES.flatMap((g) =>
-    (['女', '男'] as const)
-      .map((gender) => ({ id: `${g.n}-${RELAY_ITEM}-${gender}-final`, label: `${g.label}${gender}生` }))
-      .filter((x) => input.defs.some((d) => d.id === x.id))
-      .map((x) => ({ label: x.label, classesAt: placesOf(x.id) })),
-  );
-  if (relayRows.length) sheets.push({ kind: 'podium', name: '400公尺接力', title: '400公尺接力', header: PODIUM_HEADER, rows: podium(relayRows) });
-
-  // 大隊接力（一、二年級是對列接力）、精神總錦標：一班一列，第 1 列就是欄名（使用者 12/28：照學校舊檔，
+  // 二、大隊接力（一、二年級是對列接力）、精神總錦標：一班一列，第 1 列就是欄名（使用者 12/28：照學校舊檔，
   // 橫的冠亞季殿表不能給 Word 合併列印用）
   const bigUnits = parsed.filter((x) => x.def.item === BIG_RELAY || x.def.item === CLASS_RELAY).sort((x, y) => x.def.grade - y.def.grade);
   if (bigUnits.length) {
     const rows = bigUnits.flatMap(({ u, def }) =>
-      u.published ? u.rows.map((r) => ({ cells: [def.item, classLabel(r.classCode), markWithUnit(def.item, r.mark), placeLabel(r.place)], band: def.grade - 1 })) : [],
+      u.published ? u.rows.map((r) => ({ cells: [def.item, classLabel(r.classCode), mergeMark(def.item, r.mark), placeLabel(r.place)], band: def.grade - 1 })) : [],
     );
     sheets.push({ kind: 'plain', name: '大隊接力', title: '', header: CLASS_MERGE_HEADER, rows });
   }
@@ -197,8 +186,8 @@ export function awardMergeBook(input: SheetInput): AwardMergeSheet[] {
           classLabel(b.classCode),
           b.people,
           b.def.gender === '全' ? '' : b.def.gender,
-          markWithUnit(b.def.item, b.mark),
-          `${markWithUnit(b.def.item, b.old.mark)}${b.old.holder ? `\n（${b.old.holder}）` : ''}`,
+          mergeMark(b.def.item, b.mark),
+          `${mergeMark(b.def.item, b.old.mark)}${b.old.holder ? `\n（${b.old.holder}）` : ''}`,
           `${b.round}${BREAK_NOTE}`,
         ],
         band: i,

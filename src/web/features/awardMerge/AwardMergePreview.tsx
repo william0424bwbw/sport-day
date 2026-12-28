@@ -44,14 +44,14 @@ export function AwardMergePreview({ sheets }: { sheets: AwardMergeSheet[] }) {
             <thead>
               {s.title && (
                 <tr>
-                  <th colSpan={s.header.length} className={`${cell} text-base font-normal ${s.kind === 'podium' ? 'bg-white' : 'bg-[#FFF2CC]'}`}>
+                  <th colSpan={s.header.length} className={`${cell} text-base font-normal bg-[#FFF2CC]`}>
                     {s.title}
                   </th>
                 </tr>
               )}
               <tr>
                 {s.header.map((h) => (
-                  <th key={h} className={`${cell} font-normal ${s.kind === 'podium' ? 'bg-[#DAEEF3]' : 'bg-[#DDD9C4]'}`}>
+                  <th key={h} className={`${cell} font-normal bg-[#DDD9C4]`}>
                     {h}
                   </th>
                 ))}
@@ -69,7 +69,7 @@ export function AwardMergePreview({ sheets }: { sheets: AwardMergeSheet[] }) {
                 <tr
                   key={i}
                   style={{
-                    background: s.kind === 'list' || s.kind === 'plain' ? `#${BAND_FILLS[r.band % BAND_FILLS.length]}` : s.kind === 'podium' && r.band % 2 ? '#FFFF00' : undefined,
+                    background: s.kind === 'list' || s.kind === 'plain' ? `#${BAND_FILLS[r.band % BAND_FILLS.length]}` : undefined,
                   }}
                 >
                   {r.cells.map((c, j) => (

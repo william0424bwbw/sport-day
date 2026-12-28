@@ -110,17 +110,16 @@ describe('獎狀套印（awardMergeBook）', () => {
     expect(book.find((s) => s.name === '立定跳遠')!.rows).toEqual([]);
   });
 
-  it('接力一位隊員一列，同一隊名次、成績一樣；冠亞季殿表填班級', () => {
+  it('接力一位隊員一列，同一隊名次、成績一樣；工作表名稱照舊檔、沒有冠亞季殿表', () => {
     const book = awardMergeBook(
       input([unit('5-4×100接力-男-final', [row('501-4×100接力-男', '63.78'), row('502-4×100接力-男', '63.82')])]),
     );
-    const relay = book.find((s) => s.name === '400接力')!;
+    const relay = book.find((s) => s.name === '400公尺接力')!;
     expect(relay.rows).toHaveLength(8);
-    expect(relay.rows[0].cells).toEqual(['400接力', '五年01班', '甲五一', '男', '五年', '1 分 03.78 秒', '第一名', '5', '']);
+    expect(relay.rows[0].cells).toEqual(['400接力', '五年01班', '甲五一', '男', '五年', '1分03秒78', '第一名', '5', '']);
     expect(relay.rows[7].cells.slice(1, 3)).toEqual(['五年02班', '辛五二']);
     expect(relay.rows[7].cells[6]).toBe('第二名');
-    const podium = book.find((s) => s.name === '400公尺接力')!;
-    expect(podium.rows.map((r) => r.cells)).toEqual([['五年級男生', '501', '502', '', '']]);
+    expect(book.filter((s) => s.name.includes('400'))).toHaveLength(1);
   });
 
   it('大隊接力、精神總錦標：一班一列，照學校舊檔的欄位；該年級決賽全部公布才列總錦標', () => {
@@ -136,8 +135,8 @@ describe('獎狀套印（awardMergeBook）', () => {
     const big = book.find((s) => s.name === '大隊接力')!;
     expect(big).toMatchObject({ kind: 'plain', title: '', header: ['比賽項目', '班級', '成績', '名次'] });
     expect(big.rows.map((r) => r.cells)).toEqual([
-      ['對列接力', '一年07班', '4 分 49.82 秒', '第一名'],
-      ['對列接力', '一年01班', '4 分 53.37 秒', '第二名'],
+      ['對列接力', '一年07班', '4分49秒82', '第一名'],
+      ['對列接力', '一年01班', '4分53秒37', '第二名'],
     ]);
     // 107：接力 10＋跳遠第二 5；101：接力 6＋跳遠第一 7；106：跳遠第一 7
     expect(book.find((s) => s.name === '總錦標')!.rows.map((r) => r.cells)).toEqual([
