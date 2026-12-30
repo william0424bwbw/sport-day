@@ -21,8 +21,10 @@ import {
   recordColumns,
   recordPages,
   recordSheet,
+  recordSheetsBySchedule,
   recordTable,
   trackRowLabels,
+  type RecordSheet,
   type SheetInput,
 } from './sheets';
 import type { Day, ScheduleEvent, Venue } from './types';
@@ -672,6 +674,30 @@ describe('一筆賽程好幾個項目的順序', () => {
     expect(sheet.unitIds).toEqual([
       '5-100M-女-final', '5-100M-男-final', '6-100M-女-final', '6-100M-男-final',
       '5-60M-女-final', '5-60M-男-final', '6-60M-女-final', '6-60M-男-final',
+    ]);
+  });
+});
+
+describe('成績記錄表照比賽先後排', () => {
+  it('比賽日 → 時間；同一筆賽程照標題的項目先後、年級；沒有賽程的排最後', () => {
+    const evs = [
+      ev('final', '100M + 60M 徑賽決賽', 'd2', 540),
+      ev('jump', '六年級 跳遠', 'd2', 480),
+      ev('heat', '100M + 60M 徑賽預賽', 'd1', 600),
+    ];
+    const s = (unitId: string, item: string, eventId: string | null) =>
+      ({ unitId, item, event: eventId ? { eventId } : null }) as unknown as RecordSheet;
+    const sheets = [
+      s('五高', '跳高', null),
+      s('五60決', '60M', 'final'),
+      s('五100決', '100M', 'final'),
+      s('六60預', '60M', 'heat'),
+      s('六60決', '60M', 'final'),
+      s('六100決', '100M', 'final'),
+      s('六跳遠', '跳遠', 'jump'),
+    ];
+    expect(recordSheetsBySchedule(sheets, { events: evs, days }).map((x) => x.unitId)).toEqual([
+      '六60預', '六跳遠', '五100決', '六100決', '五60決', '六60決', '五高',
     ]);
   });
 });

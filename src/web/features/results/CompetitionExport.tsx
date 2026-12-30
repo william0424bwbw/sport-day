@@ -16,6 +16,7 @@ import {
   classRosters,
   classRosterTable,
   recordSheets,
+  recordSheetsBySchedule,
   recordTable,
   type CheckInOrder,
   type FlatTable,
@@ -53,6 +54,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const [checkInOrder, setCheckInOrder] = useState<CheckInOrder>('heat');
   // 檢錄單樣式：原本的（依班級一班一格／依組道小表），或和成績記錄表一樣的版面（標題改「檢錄單」）
   const [checkInStyle, setCheckInStyle] = useState<'list' | 'record'>('list');
+  // 檢錄名單實際印成幾張（預覽排好後回報）
+  const [printed, setPrinted] = useState(0);
   const label = COMPETITION_TABLES.find((t) => t.id === kind)!.label;
 
   const picking = kind === 'checkIn' || kind === 'recordSheet';
@@ -68,6 +71,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
   const out = useMemo((): {
     table: FlatTable;
     count: string;
+    /** 張數要等預覽排好才知道（檢錄名單一份可能印好幾張） */
+    countOf?: (printed: number) => string;
     preview: ReactNode | ReactNode[];
     sheet: ReactNode;
     empty: boolean;
@@ -110,7 +115,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
           const pages: ReactNode[] = [];
           const landscape: boolean[] = [];
           for (const x of sheets) {
-            const units = records.filter((r) => x.unitIds.includes(r.unitId));
+            // 照這筆賽程的先後（例「100M + 60M 決賽」：先全部年級的 100M，再 60M）
+            const units = x.unitIds.flatMap((id) => records.filter((r) => r.unitId === id));
             for (const copy of copiesOf(x)) {
               const r = recordPageNodes(units, { copy, retitle: (t) => t.replace(/記錄表/, '檢錄單') });
               pages.push(...r.pages);
@@ -135,7 +141,8 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         );
         return {
           table: checkInTable(sheets, checkInOrder),
-          count: `${sheets.length} 筆賽程，共 ${pages.length} 張 A4 橫式${pages.length > sheets.length ? '（依「檢錄名單要給誰」一份一張）' : ''}`,
+          count: '',
+          countOf: (n) => `${sheets.length} 筆賽程${pages.length > sheets.length ? `、${pages.length} 份（依「檢錄名單要給誰」）` : ''}，共 ${Math.max(n, pages.length)} 張 A4 橫式`,
           preview: pages,
           sheet: <PrintPages pages={pages} />,
           empty: sheets.length === 0,
@@ -146,7 +153,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
         };
       }
       case 'recordSheet': {
-        const all = recordSheets(input, null, filled === 'filled');
+        const all = recordSheetsBySchedule(recordSheets(input, null, filled === 'filled'), input);
         const items: PickItem[] = all.map((s) => ({
           id: s.unitId,
           label: s.label,
@@ -222,7 +229,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
 
   const output = (
     <ExportOutput
-      countText={loading ? '讀取名單與成績中…' : out.count}
+      countText={loading ? '讀取名單與成績中…' : (out.countOf?.(printed) ?? out.count)}
       table={out.noCsv ? null : out.table}
       fileBase={fileBase}
       extra={out.extra}
@@ -237,7 +244,7 @@ export function CompetitionExport({ kind, dates }: { kind: CompetitionTableId; d
       }
       preview={
         Array.isArray(out.preview) ? (
-          <A4Preview pages={out.preview} landscape={out.landscape} multiPage={out.multiPage} testId="export-preview" />
+          <A4Preview pages={out.preview} landscape={out.landscape} multiPage={out.multiPage} onSheets={setPrinted} testId="export-preview" />
         ) : (
           <A4Preview testId="export-preview">{out.preview}</A4Preview>
         )

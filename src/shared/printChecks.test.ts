@@ -37,7 +37,7 @@ describe('列印前檢查', () => {
     ]);
   });
 
-  it('對列接力：顏色沒填的班（不抽籤，不提醒道次）；大隊接力要棒子和號碼衣都填', () => {
+  it('對列接力：顏色沒填的班（不抽籤，不提醒道次）；大隊接力棒子、號碼衣都有用到就都要填', () => {
     const dui = sheet({ label: '一年級 對列接力', grade: 1, item: '對列接力', team: true, groups: [{ heat: null, rows: [r('101', '1'), r('102', '2'), r('103', '3')] }] });
     const big = sheet({ label: '三年級 大隊接力', grade: 3, item: '大隊接力', team: true, groups: [{ heat: 1, rows: [r('301', '2'), r('302', '1')] }] });
     const input = {
@@ -52,5 +52,13 @@ describe('列印前檢查', () => {
       ['三年級 大隊接力：顏色還沒填', '1 班空白：302，印出來要現場寫'],
     ]);
     expect(printChecks([dui], { classesByGrade: { 1: ['101', '102', '103'] } }).issues[0].detail).toBe('3 班都空白，印出來要現場寫');
+  });
+
+  it('大隊接力只用號碼衣顏色（棒子整個年級都沒填）：不提醒；兩種都沒填：全部空白', () => {
+    const big = sheet({ label: '三年級 大隊接力', grade: 3, item: '大隊接力', team: true, groups: [{ heat: 1, rows: [r('301', '2'), r('302', '1')] }] });
+    const classesByGrade = { 3: ['301', '302'] };
+    const bibOnly = { 3: { count: null, colors: { '301': { baton: '', bib: '灰' }, '302': { baton: '', bib: '藍' } } } };
+    expect(printChecks([big], { classesByGrade, bigRelay: bibOnly })).toEqual({ issues: [], ok: 1 });
+    expect(printChecks([big], { classesByGrade }).issues[0].detail).toBe('2 班都空白，印出來要現場寫');
   });
 });

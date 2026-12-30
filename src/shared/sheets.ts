@@ -527,6 +527,21 @@ export function recordSheets(input: SheetInput, grade: number | null, filled = f
   return input.defs.filter((d) => grade === null || d.grade === grade).map((d) => recordSheet(d, input, filled));
 }
 
+/**
+ * 照比賽先後排，和檢錄名單同一個順序：比賽日 → 時間 → 同一筆賽程裡照標題寫的項目先後（itemOrder）→ 年級 → 女 → 男。
+ * 沒有對到賽程的排最後。
+ */
+export function recordSheetsBySchedule(sheets: RecordSheet[], input: Pick<SheetInput, 'events' | 'days'>): RecordSheet[] {
+  const order = new Map(sortEvents(input.events, input.days).map((ev, i) => [ev.id, { i, ev }]));
+  return sheets
+    .map((s, k) => {
+      const at = s.event ? order.get(s.event.eventId) : undefined;
+      return { s, k, at: at?.i ?? Number.MAX_SAFE_INTEGER, item: at ? itemOrder(at.ev, s.item) : 0 };
+    })
+    .sort((a, b) => a.at - b.at || a.item - b.item || a.k - b.k)
+    .map((x) => x.s);
+}
+
 /** 田賽試跳／試擲欄的表頭（裁判只畫成功○、失敗×，不寫距離） */
 export const TRIAL_HEAD = '○成 ×敗';
 

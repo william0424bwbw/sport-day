@@ -142,6 +142,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 ### 列印前檢查（shared/printChecks.ts、web/features/results/PrintGuide.tsx）
 自訂匯出的成績記錄表、檢錄名單上方：「怎麼排」寫一張放什麼、順序（規則改了這裡一起改）；「列印前檢查」看勾選的比賽單位，
 提醒還不能印的決賽、沒有對到賽程、沒有選手、還沒抽籤、大隊接力／對列接力顏色沒填，「去改」跳到抽籤分組（?grade=N）或成績登錄。只提醒，不擋列印。
+大隊接力的顏色：棒子、號碼衣，這個年級有人填的那一種才要每班都填。成績記錄表的順序同檢錄名單（recordSheetsBySchedule）。
 
 ## 清除全部成績（migration 0011_result_clears.sql、worker/resultClear.ts）
 

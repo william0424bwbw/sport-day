@@ -64,7 +64,9 @@ export function printChecks(sheets: RecordSheet[], input: Pick<SheetInput, 'clas
       const classes = input.classesByGrade[s.grade] ?? [];
       if (classes.length === 0) add('error', '沒有班級', '到設定填這個年級有幾班', null);
       const colors = input.bigRelay?.[s.grade]?.colors ?? {};
-      const missing = classes.filter((c) => (s.item === CLASS_RELAY ? !colors[c]?.baton : !colors[c]?.baton || !colors[c]?.bib));
+      // 大隊接力可以只用棒子或只用號碼衣的顏色：這個年級有人填的那一種才要每班都填；都沒人填 = 全部空白
+      const kinds = s.item === CLASS_RELAY ? (['baton'] as const) : (['baton', 'bib'] as const).filter((k) => classes.some((c) => colors[c]?.[k]));
+      const missing = classes.filter((c) => kinds.length === 0 || kinds.some((k) => !colors[c]?.[k]));
       if (missing.length) {
         const all = missing.length === classes.length;
         add('warn', '顏色還沒填', `${all ? `${classes.length} 班都空白` : `${missing.length} 班空白：${listText(missing)}`}，印出來要現場寫`, {

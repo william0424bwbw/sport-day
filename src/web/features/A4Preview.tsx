@@ -1,5 +1,6 @@
 // 模擬 A4 紙張的預覽框（簡易賽程表、自訂匯出、成績記錄表共用）
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { countSheets } from './a4Sheets';
 
 /** 1mm 換算成 CSS px */
 const MM_PX = 96 / 25.4;
@@ -16,6 +17,7 @@ export function A4Preview({
   testId,
   landscape = false,
   multiPage = false,
+  onSheets,
 }: {
   children?: ReactNode;
   pages?: ReactNode[];
@@ -23,6 +25,8 @@ export function A4Preview({
   landscape?: boolean | boolean[];
   /** 一項可以印好幾張（檢錄名單：每張重複抬頭）：超過一頁時只提示「約印成幾張」，不標紅框 */
   multiPage?: boolean;
+  /** 全部實際印成幾張（一份印好幾張的也算進去） */
+  onSheets?: (total: number) => void;
 }) {
   const [scale, setScale] = useState(1);
   const ref = useRef<HTMLDivElement>(null);
@@ -38,13 +42,24 @@ export function A4Preview({
     ro.observe(el);
     return () => ro.disconnect();
   }, [widthMm]);
+  const counts = useRef<number[]>([]);
+  const pageCount = pages?.length ?? 0;
+  const report = useCallback(
+    (i: number, n: number) => {
+      counts.current[i] = n;
+      let total = 0;
+      for (let k = 0; k < pageCount; k++) total += counts.current[k] ?? 1;
+      onSheets?.(total);
+    },
+    [pageCount, onSheets],
+  );
   const paper = (wide: boolean) => (wide ? 'w-[297mm] p-[10mm]' : 'w-[210mm] p-[12mm]');
   if (pages) {
     return (
       <div className="rounded-xl bg-slate-200 p-2 sm:p-6">
         <div ref={ref} className="w-full space-y-3 sm:space-y-6" data-testid={testId}>
           {pages.map((p, i) => (
-            <PreviewPage key={i} wide={wideAt(i)} scale={scale} paper={paper(wideAt(i))} multiPage={multiPage}>
+            <PreviewPage key={i} index={i} onCount={report} wide={wideAt(i)} scale={scale} paper={paper(wideAt(i))} multiPage={multiPage}>
               {p}
             </PreviewPage>
           ))}
@@ -75,7 +90,23 @@ const CONTENT_MM = { portrait: { w: 186, h: 273 }, landscape: { w: 277, h: 190 }
  * multiPage（檢錄名單，本來就可以印好幾張、每張重複抬頭）只寫「約印成 N 張」。
  * 用「內容高 ÷ 內容寬」比對紙張比例，和預覽縮放多少無關。
  */
-function PreviewPage({ wide, scale, paper, multiPage, children }: { wide: boolean; scale: number; paper: string; multiPage: boolean; children: ReactNode }) {
+function PreviewPage({
+  index,
+  onCount,
+  wide,
+  scale,
+  paper,
+  multiPage,
+  children,
+}: {
+  index: number;
+  onCount: (index: number, sheets: number) => void;
+  wide: boolean;
+  scale: number;
+  paper: string;
+  multiPage: boolean;
+  children: ReactNode;
+}) {
   const inner = useRef<HTMLDivElement>(null);
   // 內容約是幾頁高（1 = 一頁內）
   const [sheets, setSheets] = useState(1);
@@ -86,15 +117,24 @@ function PreviewPage({ wide, scale, paper, multiPage, children }: { wide: boolea
     const check = () => {
       const w = el.offsetWidth;
       if (w <= 0) return;
-      const hMm = (el.offsetHeight / w) * box.w;
+      const mm = box.w / w;
+      const hMm = el.offsetHeight * mm;
       // 1mm 容許誤差
-      setSheets(hMm > box.h + 1 ? Math.ceil(hMm / box.h) : 1);
+      let n = hMm > box.h + 1 ? Math.ceil(hMm / box.h) : 1;
+      // 檢錄名單：抬頭（thead）每張重複、一塊（tr）不拆開，照這樣一塊一塊放才數得準
+      const table = multiPage && n > 1 ? el.querySelector<HTMLTableElement>('.print-checkin > table') : null;
+      if (table?.tHead) {
+        const blocks = [...table.tBodies].flatMap((b) => [...b.rows].map((r) => r.offsetHeight * mm));
+        n = countSheets(table.tHead.offsetHeight * mm, blocks, box.h);
+      }
+      setSheets(n);
+      onCount(index, n);
     };
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [wide]);
+  }, [wide, multiPage, index, onCount]);
   const over = sheets > 1;
   return (
     <div
