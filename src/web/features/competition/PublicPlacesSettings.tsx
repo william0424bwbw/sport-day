@@ -1,7 +1,9 @@
-// 後台「成績公布・頒獎」：老師查成績看得到哪幾個名次（settings.resultsPublicPlaces；沒設定 = 第 1～6 名）。
+// 後台「成績公布」：老師查成績看得到哪幾個名次（settings.resultsPublicPlaces；沒設定 = 第 1～6 名）。
+// 平常收成一行（賽前設一次就好），按「修改」才展開。
 // 一個一個名次打勾：例如第 6 名有兩人並列時，可以多勾第 7 名；也可以選「全部名次」。
 // 導師的成績公告：上段列勾選的名次；下段全部選手依成績記錄表順序、每個人都有成績，只有勾選的名次才標名次（見 shared/resultBoard.ts）。
 // 不影響頒獎名單、獎狀名單連結，也不影響積分。
+import { useState } from 'react';
 import { DEFAULT_PUBLIC_PLACE_LIST, PUBLIC_PLACE_CHOICES, publicPlacesOf, publicPlacesText } from '@shared/publicResults';
 import { useProject } from '../../stores/project';
 import { saveSettings } from '../../stores/staff';
@@ -15,6 +17,7 @@ export function PublicPlacesSettings() {
   const current = publicPlacesOf(settings);
   const all = current === null;
   const checked = new Set(current ?? []);
+  const [open, setOpen] = useState(false);
 
   /** 存檔：跟預設一樣就從設定拿掉 */
   const save = (next: number[] | 'all') => {
@@ -32,12 +35,23 @@ export function PublicPlacesSettings() {
 
   return (
     <section className="space-y-2 rounded-xl border border-slate-200 bg-white p-3" data-testid="public-places-settings" aria-label="老師查成績看到的名次">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-bold text-slate-800">老師查成績看得到的名次</h3>
-        <span className="text-xs font-semibold text-slate-600" data-testid="public-places-summary">
-          目前：{all ? '全部名次' : publicPlacesText(current)}
+        <span className="text-sm font-semibold text-slate-600" data-testid="public-places-summary">
+          {all ? '全部名次' : publicPlacesText(current)}
         </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className="ml-auto min-h-10 rounded-lg px-3 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+          data-testid="public-places-toggle"
+        >
+          {open ? '收起' : '修改'}
+        </button>
       </div>
+      {open && (
+        <>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="勾選要公布的名次">
         {PUBLIC_PLACE_CHOICES.map((p) => (
           <label
@@ -86,6 +100,8 @@ export function PublicPlacesSettings() {
         導師的成績公告：上段列出勾選的名次；下段「全部選手」照成績記錄表的順序列出每個人的成績，只有勾選的名次才標名次（例如第 8 號是第 1 名，就在第 8 號標第 1 名）。
         第 6 名有人並列時，可以多勾第 7 名。管理者、記錄組看得到全部名次。不影響頒獎名單、獎狀名單連結和積分。
       </p>
+        </>
+      )}
     </section>
   );
 }

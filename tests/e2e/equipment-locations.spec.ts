@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fixture, openAsAdmin, readProject, seedProject } from './helpers';
+import { fixture, openAsAdmin, readProject, seedProject, openTool } from './helpers';
 
 // 器材分位置（老師回報：60M、100M 的器材要分發令、起點、終點）
 // - 編輯賽程：先選位置再點器材；同一個器材可以放在不同位置；已選器材依位置分組
@@ -125,7 +125,7 @@ test('器材總表：同一器材跨位置合計，附位置明細', async ({ pa
     await page.getByRole('button', { name: /自訂匯出/ }).click();
   } else {
     await openAsAdmin(page);
-    await page.getByRole('button', { name: '自訂匯出' }).click();
+    await openTool(page, '自訂匯出');
   }
   const panel = page.getByTestId('custom-export');
   await expect(panel).toBeVisible({ timeout: 15_000 });

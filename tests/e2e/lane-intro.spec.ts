@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
 
-// 頒獎・司令台頁「現在進行・道次介紹」：一次一組，大字念「第 1 道　602　李表二」，
+// 頒獎台頁「現在進行・道次介紹」：一次一組，大字念「第 1 道　602　李表二」，
 // 按「介紹完，下一組」跳下一組（只記在這台裝置）。大隊接力念棒子、號碼衣顏色。姓名都是假的。
 
 const SHOTS = process.env.SHOT_DIR;

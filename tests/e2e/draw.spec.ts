@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject, openTool } from './helpers';
 
 // 抽籤分組（管理者）：照紙本輸入「組-道」→ 自動檢查 → 儲存 → 年級賽程選班級後，選手旁邊出現第幾組第幾道。姓名都是假的。
 
@@ -177,7 +177,7 @@ test('大隊接力：抽籤分組輸入棒子／號碼衣顏色和每班人數�
     await page.getByRole('button', { name: /自訂匯出/ }).click();
   } else {
     await page.goto('/?role=admin');
-    await page.getByRole('button', { name: '自訂匯出' }).click();
+    await openTool(page, '自訂匯出');
   }
   const panel = page.getByTestId('custom-export');
   await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();

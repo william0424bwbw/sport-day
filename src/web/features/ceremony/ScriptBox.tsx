@@ -1,6 +1,6 @@
 // P11 司儀稿：每一天可以有好幾位主持人，各寫各的稿（致詞流程、誰要致詞、臨時要講的話），可以新增、改名、刪除。
 // 存在設定 settings.awardScripts（比賽日 id → [{ id, name, text }]；舊資料是一段文字，讀成一位「主持人」）。
-// 負責「頒獎・司令台」的組別、管理者可以改（離開欄位就存），其他人只能看。
+// 負責「頒獎台」的組別、管理者可以改（離開欄位就存），其他人只能看。
 // 這台裝置上次看哪一位主持人記在 localStorage，主持人用自己的平板打開就直接是自己的稿。
 import { useMemo, useState } from 'react';
 import { ChevronDown, Plus, ScrollText, Trash2 } from 'lucide-react';

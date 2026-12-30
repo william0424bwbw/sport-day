@@ -54,3 +54,9 @@ export async function gotoAdminSection(page: Page, label: string) {
   await page.getByTestId('admin-nav').getByRole('link', { name: label, exact: true }).click();
   await expect(page.getByTestId('admin-section-title')).toHaveText(label);
 }
+
+/** 電腦版頂部列「更多」選單裡的工具（管理場地、自訂匯出、輸出細流表、匯出／匯入 JSON） */
+export async function openTool(page: Page, name: string) {
+  await page.getByTestId('more-menu').click();
+  await page.getByTestId('more-menu-list').getByRole('button', { name, exact: true }).click();
+}

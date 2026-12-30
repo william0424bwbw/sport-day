@@ -18,9 +18,9 @@ export const ADMIN_SECTIONS = [
   { id: 'roster', label: '選手名單', access: 'roster', group: 'before' },
   { id: 'draw', label: '抽籤分組', access: 'draw', group: 'before' },
   { id: 'record', label: '成績登錄', access: 'record', group: 'day' },
-  { id: 'awards', label: '成績公布・頒獎', access: 'awards', group: 'day' },
-  // 頒獎・司令台：司儀（ceremony）和點名的人（awardCall）用同一頁
-  { id: 'ceremony', label: '頒獎・司令台', access: ['ceremony', 'awardCall'], group: 'day' },
+  { id: 'awards', label: '成績公布', access: 'awards', group: 'day' },
+  // 頒獎台：司儀（ceremony）和點名的人（awardCall）用同一頁
+  { id: 'ceremony', label: '頒獎台', access: ['ceremony', 'awardCall'], group: 'day' },
   { id: 'tables', label: '表格列印・匯出', access: 'tables', group: 'print' },
   // 場地（地圖、檢錄地點、各班休息區）與比賽日：12/30 從前台設定搬來
   { id: 'venues', label: '場地・比賽日', access: 'admin', group: 'system' },

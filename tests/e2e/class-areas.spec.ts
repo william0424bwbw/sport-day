@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, readProject, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, readProject, seedProject, openTool } from './helpers';
 
 // 校園地圖上傳 PDF（瀏覽器轉成圖片）＋各班休息區。五年級 3 班；桌機與手機都執行。
 //  管理者：上傳 PDF 當校園地圖 → 「各班休息區」點地圖兩下（501、502，放好自動換下一班）→ 儲存
@@ -51,7 +51,7 @@ test('上傳 PDF 當校園地圖、標各班休息區；導師點「本班休息
 
   // ---- 管理者：上傳 PDF ----
   await openAsAdmin(page, mobile ? '/admin/venues' : '/');
-  if (!mobile) await page.getByRole('button', { name: '管理場地' }).click();
+  if (!mobile) await openTool(page, '管理場地');
   const card = page.getByTestId('base-maps');
   await expect(card).toBeVisible({ timeout: 15_000 });
   await card.getByTestId('base-map-input').setInputFiles({ name: 'field.pdf', mimeType: 'application/pdf', buffer: tinyPdf() });

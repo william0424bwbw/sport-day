@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAdmin, PROJECT_ID, seedProject, openTool } from './helpers';
 
 // 成績記錄表真的印成 PDF，數頁數：一張記錄表只能印一頁（12/7 老師回報：簽名欄、大會章被擠到第 2 頁，預覽看不出來）。
 // 人數照正式資料：一個年級 11 班，60M 一班男生 2 人（4 組、每組 6 道）、跳高一班 1 人，都有大會紀錄。姓名都是假的。
@@ -103,7 +103,7 @@ test('4×100 接力：抽籤分組填各隊背心顏色，記錄表印出來', a
 
   // 檢錄名單（依組道，預設）：一組一排、照道次，每隊表頭有背心顏色（12/21 使用者）
   await page.goto('/?role=admin');
-  await page.getByRole('button', { name: '自訂匯出' }).click();
+  await openTool(page, '自訂匯出');
   const panel = page.getByTestId('custom-export');
   await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();
   const relay = panel.getByTestId('export-preview').getByTestId('checkin-block').filter({ hasText: '六年級 女' }).filter({ has: page.getByTestId('checkin-heat') }).first();

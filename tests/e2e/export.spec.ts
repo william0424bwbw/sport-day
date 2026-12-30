@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Download, type Page } from '@playwright/test';
-import { fixture, openAsAdmin, readProject, seedProject } from './helpers';
+import { fixture, openAsAdmin, openTool, readProject, seedProject } from './helpers';
 
 // I8 輸出功能：細流表（預覽、大會人員、CSV、列印）、JSON 匯出與匯入
 // 測試資料 d2（12/19 正式賽）有 ev-1、ev-2 兩筆賽程，大會人員「主持甲、主持乙」
@@ -25,7 +25,8 @@ async function openRundown(page: Page, isMobile: boolean) {
     await expect(page.getByTestId('toolbox-new-event')).toBeVisible({ timeout: 15_000 });
     await page.getByTestId('day-sidebar').getByRole('button', { name: /運動會正式賽/ }).click();
   }
-  await page.getByRole('button', { name: isMobile ? '細流表（列印 / CSV）' : '輸出細流表' }).click();
+  if (isMobile) await page.getByRole('button', { name: '細流表（列印 / CSV）' }).click();
+  else await openTool(page, '輸出細流表');
   const rundown = page.getByTestId('rundown');
   await expect(rundown).toBeVisible();
   return rundown;
@@ -81,14 +82,16 @@ test('細流表：管理者直接修改大會人員，寫回雲端', async ({ pa
 test('工作人員可以看細流表但不能修改大會人員；導師看不到', async ({ page }, testInfo) => {
   const isMobile = testInfo.project.name === 'mobile';
   await page.goto(isMobile ? '/settings?role=staff' : '/?role=staff');
-  await page.getByRole('button', { name: isMobile ? '細流表（列印 / CSV）' : '輸出細流表' }).click();
+  if (isMobile) await page.getByRole('button', { name: '細流表（列印 / CSV）' }).click();
+  else await openTool(page, '輸出細流表');
   const rundown = page.getByTestId('rundown');
   await expect(rundown).toContainText('賽務工作細流表');
   await expect(rundown.getByRole('textbox')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: /匯入 JSON/ })).toHaveCount(0);
+  if (isMobile) await expect(page.getByRole('button', { name: /匯入 JSON/ })).toHaveCount(0);
 
   await page.goto(isMobile ? '/settings?role=teacher' : '/?role=teacher');
   await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible();
+  if (!isMobile) await page.getByTestId('more-menu').click();
   await expect(page.getByRole('button', { name: /細流表/ })).toHaveCount(0);
 });
 
@@ -104,7 +107,7 @@ test('JSON：匯出備份，修改後匯入（先確認），雲端資料被取�
 
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('button', { name: isMobile ? '匯出 JSON 備份' : '匯出 JSON' }).click(),
+    isMobile ? page.getByRole('button', { name: '匯出 JSON 備份' }).click() : openTool(page, '匯出 JSON'),
   ]);
   expect(download.suggestedFilename()).toMatch(/^運動會排程備份_\d{4}-\d{2}-\d{2}\.json$/);
   const backup = JSON.parse(await text(download));

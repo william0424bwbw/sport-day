@@ -88,7 +88,12 @@ test('導師看不到任何編輯控制項', async ({ page }) => {
   await expect(page.getByTestId('grid-resize-top-ev-1')).toHaveCount(0);
   await expect(page.getByTestId('grid-resize-bottom-ev-1')).toHaveCount(0);
   await expect(page.getByTestId('manage-days')).toHaveCount(0);
-  await expect(page.getByRole('button', { name: '管理場地' })).toHaveCount(0);
+  // 「更多」：導師只有匯出 JSON，沒有任何會改資料的工具；按 Esc 關起來
+  await page.getByTestId('more-menu').click();
+  await expect(page.getByTestId('more-menu-list').getByRole('button', { name: '匯出 JSON' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /管理場地|自訂匯出|匯入 JSON/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('more-menu-list')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /啟用司令台/ })).toHaveCount(0);
 
   // 連點兩下空白格不會新增（導師檢視時空場地 B 縮成細條，改點 A 的空白時段）

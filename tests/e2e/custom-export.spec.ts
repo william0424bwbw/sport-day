@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { openAsAdmin, seedProject } from './helpers';
+import { openAsAdmin, seedProject, openTool } from './helpers';
 
 // 自訂匯出（管理者）：範本只列有資料的項目、自己勾欄位、範圍、匯出 CSV；導師與工作人員看不到入口。
 
@@ -15,7 +15,7 @@ async function openExport(page: Page, mobile: boolean) {
     await page.getByRole('button', { name: /自訂匯出/ }).click();
   } else {
     await openAsAdmin(page);
-    await page.getByRole('button', { name: '自訂匯出' }).click();
+    await openTool(page, '自訂匯出');
   }
   const panel = page.getByTestId('custom-export');
   await expect(panel).toBeVisible({ timeout: 15_000 });
@@ -65,6 +65,7 @@ test('導師、工作人員看不到自訂匯出', async ({ page }, testInfo) =>
   for (const role of ['teacher', 'staff']) {
     await page.goto(testInfo.project.name === 'mobile' ? `/settings?role=${role}` : `/?role=${role}`);
     await expect(page.getByRole('button', { name: /^設定$|一般/ }).first().or(page.getByText('一般').first())).toBeVisible();
+    if (testInfo.project.name !== 'mobile') await page.getByTestId('more-menu').click();
     await expect(page.getByRole('button', { name: /自訂匯出/ })).toHaveCount(0);
   }
 });

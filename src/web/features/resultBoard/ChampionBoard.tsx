@@ -4,7 +4,7 @@
 // 系統設定「減少動態效果」時不做動畫。
 // 2026-12-16：管理者可以把總錦標關起來（settings.championHidden），關著時導師、沒登入的人只看到「大會計算中」（單項成績照常）；
 //   閉幕頒獎時再按「公布總錦標」打開。
-// 管理者、成績公布、頒獎・司令台的組別照常看得到（唱名要用）。只是畫面不顯示，各項成績本來就公開。
+// 管理者、成績公布、頒獎台的組別照常看得到（唱名要用）。只是畫面不顯示，各項成績本來就公開。
 import { ArrowDown, ArrowUp, Trophy } from 'lucide-react';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { formatPoints, GRADES, scoringRulesOf, TIEBREAK_NOTE } from '@shared/competition';

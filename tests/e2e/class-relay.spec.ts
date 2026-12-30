@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { fixture, openAdmin, openAsAdmin, seedProject } from './helpers';
+import { fixture, openAdmin, openAsAdmin, seedProject, openTool } from './helpers';
 
 // 對列接力（一、二年級）：不抽籤，在抽籤分組填各班顏色、每班人數；
 // 成績記錄表照學校紙本一個年級一張、一班一欄（欄頭「101（水綠）」），列只有成績、名次、備註；
@@ -70,7 +70,7 @@ test('對列接力：填顏色 → 記錄表一班一欄、檢錄單一班一格
 
   // 檢錄單：勾了檢錄、終點 → 兩份；一班一格寫顏色、應到人數
   await openAsAdmin(page);
-  await page.getByRole('button', { name: '自訂匯出' }).click();
+  await openTool(page, '自訂匯出');
   const panel = page.getByTestId('custom-export');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();

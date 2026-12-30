@@ -1,4 +1,4 @@
-// 後台「成績公布・頒獎」的公布動作（P8、P9）：
+// 後台「成績公布」的公布動作（P8、P9）：
 //   公布／取消公布（usePublishToggle）、發公告（AnnounceButton：公布後另外按，文字先帶好可以改），
 //   以及點項目從下方拉出的浮動面板（ResultPanel）：不用跳到成績登錄頁就能看名次、成績、照片並公布；可以收起成一條。
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronUp, Megaphone, PenLine, Radio, Undo2, X } from 'lucide-react';

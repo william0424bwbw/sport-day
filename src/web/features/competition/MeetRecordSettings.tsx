@@ -1,5 +1,5 @@
 // P10 大會紀錄：一個項目（年級×項目×性別）一筆，自己輸入成績和紀錄保持人；離開欄位就存。
-// 在後台「系統」和「成績公布・頒獎」都有；管理者和負責成績公布的組別都能改（2026-11-24 使用者決定）。
+// 在後台「系統」和「成績公布」都有；管理者和負責成績公布的組別都能改（2026-11-24 使用者決定）。
 // 項目清單跟著名單（有報名的項目才列）。
 import { useEffect, useMemo, useState } from 'react';
 import { GRADES } from '@shared/competition';
@@ -169,7 +169,7 @@ function RecordNearSettings() {
   );
   return (
     <div className="space-y-1.5 rounded-xl border border-amber-200 bg-amber-50/60 p-3" data-testid="record-near-settings">
-      <p className="text-sm font-bold text-amber-900">接近紀錄的標示（成績公告、頒獎・司令台自動標出來）</p>
+      <p className="text-sm font-bold text-amber-900">接近紀錄的標示（成績公告、頒獎台自動標出來）</p>
       <div className="flex flex-wrap gap-x-4 gap-y-2">
         {field('tight', '⭐ 逼近紀錄')}
         {field('near', '✨ 接近紀錄')}

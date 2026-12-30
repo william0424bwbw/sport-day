@@ -94,7 +94,7 @@ test('沒登入點「管理者」視角：到後台登入頁、已經選好管�
   test.skip(testInfo.project.name === 'mobile', '手機的角色切換在設定頁，流程相同');
   await seedProject(page);
   await page.goto('/?role=teacher');
-  await page.getByTestId('role-admin').click();
+  await page.getByTestId('role-select').selectOption('admin');
   await expect(page).toHaveURL(/\/admin\/.*as=admin/, { timeout: 15_000 });
   await expect(page.getByTestId('admin-login-card').getByTestId('admin-login')).toBeVisible();
 });

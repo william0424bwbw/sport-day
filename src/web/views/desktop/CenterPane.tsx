@@ -134,7 +134,7 @@ export function CenterPane({ day, onOpenEditor }: CenterPaneProps) {
 
       {venues.length === 0 ? (
         <div className="flex-1 flex items-center justify-center text-sm text-slate-500 p-6">
-          尚未設定場地{canEdit ? '，請先從上方「管理場地」新增場地。' : '。'}
+          尚未設定場地{canEdit ? '，請先從上方「更多 → 管理場地」新增場地。' : '。'}
         </div>
       ) : (
         <TimelineGrid

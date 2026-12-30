@@ -307,7 +307,7 @@ test('各組用組別密碼登入：只能勾自己這一組，別組的只能�
   await expect(prep).toBeVisible({ timeout: 15_000 });
   await expect(app.getByTestId('admin-identity')).toHaveText('競賽組');
   // 競賽組：賽前準備＋分工預設分給競賽組的頁面
-  await expect(app.getByTestId('admin-nav').getByRole('link')).toHaveText(['賽前準備', '選手名單', '抽籤分組', '頒獎・司令台', '表格列印・匯出']);
+  await expect(app.getByTestId('admin-nav').getByRole('link')).toHaveText(['賽前準備', '選手名單', '抽籤分組', '頒獎台', '表格列印・匯出']);
 
   const comp = groupOf(prep, 'competition');
   const rec = groupOf(prep, 'record');

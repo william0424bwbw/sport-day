@@ -424,7 +424,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     return handlePrep(request, env, ctx, pp[1], pp[2] as 'prep-todos' | 'prep-passwords', pp[3]);
   }
 
-  // P11 頒獎進度：GET 管理者、有分到工作的組別；PUT 一次一個動作：點名限管理者與頒獎・司令台、頒獎點名、成績公布的組別，其他動作不含頒獎點名
+  // P11 頒獎進度：GET 管理者、有分到工作的組別；PUT 一次一個動作：點名限管理者與頒獎台、頒獎點名、成績公布的組別，其他動作不含頒獎點名
   const ap = url.pathname.match(/^\/api\/projects\/([^/]+)\/award-progress$/);
   if (ap) {
     if (!ID_RE.test(ap[1])) return json({ error: 'not_found' }, 404);
@@ -436,7 +436,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
     if (request.method !== 'PUT') return json({ error: 'method_not_allowed' }, 405);
     const parsed = await parseJsonBody(request, awardOpSchema, BODY_LIMITS.small);
     if (parsed instanceof Response) return parsed;
-    // 點名（到了）、點名確定放進待頒、排待頒順序：頒獎點名（檢錄）的組別也可以；開始頒、頒完、重來：司儀（頒獎・司令台）、成績公布的組別
+    // 點名（到了）、點名確定放進待頒、排待頒順序：頒獎點名（檢錄）的組別也可以；開始頒、頒完、重來：司儀（頒獎台）、成績公布的組別
     const checkin = parsed.data.op === 'arrived' || parsed.data.op === 'ready' || parsed.data.op === 'queue';
     const allowed: StaffJobId[] = checkin ? ['ceremony', 'awards', 'awardCall'] : ['ceremony', 'awards'];
     if (!(await hasAnyJob(request, env, id, allowed))) return json({ error: 'unauthorized' }, 401);
@@ -978,7 +978,7 @@ const snapshotNameSchema = z.object({ name: z.string().trim().min(1).max(MAX_SNA
 /**
  * 成績登錄（見 docs/results.md）
  *   負責「成績登錄」的組別（組別密碼或記錄組密碼）或管理者：寫成績、上傳／刪除照片，但已公布的單位只有管理者能改
- *   負責「成績公布・頒獎」的組別或管理者：公布成績、公布決賽道次
+ *   負責「成績公布」的組別或管理者：公布成績、公布決賽道次
  *   管理者：設定記錄組密碼（= 記錄組的組別密碼）
  *   所有人：讀已公布的成績與照片
  */
@@ -1055,7 +1055,7 @@ async function handleResults(
   const unit = unitIdFromPath(param);
   if (!unit) return json({ error: 'not_found' }, 404);
 
-  // 公布／取消公布：管理者、負責「成績公布・頒獎」的組別
+  // 公布／取消公布：管理者、負責「成績公布」的組別
   if (action === 'publish') {
     if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!(await canDoJob(request, env, id, 'awards'))) return json({ error: 'unauthorized' }, 401);
@@ -1068,7 +1068,7 @@ async function handleResults(
     return json({ ok: true, unit: publishedUnit });
   }
 
-  // 公布／取消公布決賽道次：管理者、負責「成績公布・頒獎」的組別（決賽抽籤、確認後才讓導師看到組道；見 docs/results.md）
+  // 公布／取消公布決賽道次：管理者、負責「成績公布」的組別（決賽抽籤、確認後才讓導師看到組道；見 docs/results.md）
   if (action === 'lanes') {
     if (method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
     if (!(await canDoJob(request, env, id, 'awards'))) return json({ error: 'unauthorized' }, 401);

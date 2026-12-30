@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAdmin, openAsAdmin, PROJECT_ID, seedProject, openTool } from './helpers';
 
 // 競賽表格：成績記錄表（60M 橫式一道一欄、決賽帶預賽成績；跳遠直式 三次距離＋最佳成績；大會名稱、田賽規則設定）、頒獎名單（已公布的名次＋還沒公布的提醒）、
 // 自訂匯出「各班參賽名單」CSV。姓名都是假的。
@@ -304,7 +304,7 @@ test('自訂匯出：各班參賽名單（CSV 有姓名）、檢錄名單', asyn
     await page.getByRole('button', { name: /自訂匯出/ }).click();
   } else {
     await openAsAdmin(page);
-    await page.getByRole('button', { name: '自訂匯出' }).click();
+    await openTool(page, '自訂匯出');
   }
   const panel = page.getByTestId('custom-export');
   await expect(panel).toBeVisible({ timeout: 15_000 });
@@ -368,7 +368,7 @@ test('自訂匯出：各班參賽名單（CSV 有姓名）、檢錄名單', asyn
   await expect(panel.getByTestId('export-count')).toContainText('共 2 筆');
 });
 
-test('頒獎梯次：在「成績公布・頒獎」改決賽項目的頒獎梯次，頒獎名單跟著換', async ({ page }) => {
+test('頒獎梯次：在「成績公布」改決賽項目的頒獎梯次，頒獎名單跟著換', async ({ page }) => {
   const results = (await openAdmin(page, 'awards')).getByTestId('results-admin');
   const unitRow = (id: string) => results.locator(`[data-testid="admin-unit"][data-unit-id="${id}"]`);
   const jumpSelect = unitRow('6-跳遠-女-final').getByTestId('award-slot-select');
@@ -421,7 +421,7 @@ test('檢錄名單要給誰：勾幾個就印幾份，右上角標示；沒勾�
   await seedProject(page, { ...data, settings: { classCounts: { 6: 3 } } });
 
   await openAsAdmin(page);
-  await page.getByRole('button', { name: '自訂匯出' }).click();
+  await openTool(page, '自訂匯出');
   const panel = page.getByTestId('custom-export');
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await panel.getByTestId('export-competition').getByRole('button', { name: '檢錄名單' }).click();

@@ -413,13 +413,13 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   {
     const label = CHECK_LABELS.awardSlots;
     const to = adminPath('awards');
-    if (!input.roster) out.push(loadingItem('awardSlots', label, to, '到成績公布・頒獎'));
+    if (!input.roster) out.push(loadingItem('awardSlots', label, to, '到成績公布'));
     else {
       const finals = resultUnits(input.roster, events, classesByGrade).filter((d) => d.round === 'final');
       const ceremonies = awardCeremonies({ events, days, venues });
-      if (!finals.length) out.push(item('awardSlots', label, to, '到成績公布・頒獎', 'skip', '還沒有決賽項目（先匯入名單）'));
+      if (!finals.length) out.push(item('awardSlots', label, to, '到成績公布', 'skip', '還沒有決賽項目（先匯入名單）'));
       else if (!ceremonies.length)
-        out.push(item('awardSlots', label, to, '到成績公布・頒獎', 'todo', '賽程裡還沒有標題含「頒獎」的賽程', [], 1));
+        out.push(item('awardSlots', label, to, '到成績公布', 'todo', '賽程裡還沒有標題含「頒獎」的賽程', [], 1));
       else {
         const slotOf = awardSlotResolver({ events, days, awardSlots: awardSlotsOf(settings) });
         // 管理者自己選「其他」的算已處理
@@ -429,8 +429,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
         });
         out.push(
           missing.length
-            ? item('awardSlots', label, to, '到成績公布・頒獎', 'todo', `${missing.length} 個項目沒有對到頒獎梯次（會放在「其他」）`, missing.map((d) => d.label))
-            : item('awardSlots', label, to, '到成績公布・頒獎', 'ok', `${finals.length} 個項目都有`),
+            ? item('awardSlots', label, to, '到成績公布', 'todo', `${missing.length} 個項目沒有對到頒獎梯次（會放在「其他」）`, missing.map((d) => d.label))
+            : item('awardSlots', label, to, '到成績公布', 'ok', `${finals.length} 個項目都有`),
         );
       }
     }

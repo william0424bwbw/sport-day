@@ -7,7 +7,7 @@ const UNIT = '6-60M-男-heat';
 const RECORD_PASSWORD = 'track-2026';
 const admin = { Authorization: `Bearer ${ADMIN_TOKEN}`, 'Content-Type': 'application/json' };
 const api = (path: string) => `/api/projects/${PROJECT_ID}${path}`;
-const SECTIONS = ['賽前準備', '班級','選手名單', '抽籤分組', '成績登錄', '成績公布・頒獎', '頒獎・司令台', '表格列印・匯出', '場地・比賽日', '系統'];
+const SECTIONS = ['賽前準備', '班級','選手名單', '抽籤分組', '成績登錄', '成績公布', '頒獎台', '表格列印・匯出', '場地・比賽日', '系統'];
 
 const entry = (classCode: string, name: string) => ({
   id: `${classCode}-60M-男-1`, classCode, grade: 6, item: '60M', gender: '男', slot: 1, reserve: false, seat: null, name,

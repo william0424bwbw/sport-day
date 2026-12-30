@@ -1,4 +1,4 @@
-// 成績旁邊的標示（成績公告、頒獎・司令台共用）：破／平大會紀錄、逼近／接近紀錄、激戰。
+// 成績旁邊的標示（成績公告、頒獎台共用）：破／平大會紀錄、逼近／接近紀錄、激戰。
 import { CLOSE_LABEL, NEAR_LABELS, RECORD_LABELS, type NearLevel, type RecordResult } from '@shared/meetRecords';
 import { cn } from '../../ui/cn';
 

@@ -1,4 +1,4 @@
-// P11 後台「頒獎・司令台」：唱名（司令台）、叫人、檢錄清點三方看同一份順序。
+// P11 後台「頒獎台」：唱名（司令台）、叫人、檢錄清點三方看同一份順序。
 //   最上面：現在頒獎中的項目（得獎名單大字、誰沒到）→「頒完，下一項」；下一項（請先叫這些人到司令台旁）。
 //   下面三個分頁（12/23 使用者：三區疊在一起太長）：① 待頒（檢錄組點名確定後放進來；橫向排、照順序，可以左右移；第一項 = 下一項）
 //   ② 點名（先選年級，每一項都看得到現在的狀態）③ 已頒（頒獎中在上，已頒最新頒的在上）。一次只顯示一頁，這台裝置記住選哪一頁。
@@ -121,7 +121,7 @@ export function CeremonyPage() {
   const settings = useProject((s) => s.settings);
   const progress = useAwardProgress((s) => s.units);
   const canOrder = useCanDoJob('ceremony');
-  // 開始頒、頒完打勾：司儀（頒獎・司令台）、成績公布的組別；頒獎點名的組別只點名
+  // 開始頒、頒完打勾：司儀（頒獎台）、成績公布的組別；頒獎點名的組別只點名
   const canAwards = useCanDoJob('awards');
   const canRun = canOrder || canAwards;
   // 點名、確定放進待頒、排待頒順序：檢錄（頒獎點名）的組別也可以

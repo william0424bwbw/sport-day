@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ADMIN_TOKEN, fixture, openAdmin, seedProject } from './helpers';
 
-// 獎狀名單連結：管理者在「成績公布・頒獎」產生連結 → 印獎狀的老師用另一個瀏覽器（沒登入）打開，
+// 獎狀名單連結：管理者在「成績公布」產生連結 → 印獎狀的老師用另一個瀏覽器（沒登入）打開，
 // 只看得到頒獎名單（全名、「印」「核」方框），沒有後台、沒有其他頁面；換一個連結後舊的不能用。姓名都是假的。
 
 const P = 'award-link-e2e';

@@ -114,7 +114,7 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 
 ### 老師看到的名次（settings.resultsPublicPlaces、shared/publicResults.ts）
 
-後台「成績公布・頒獎」最上面設定「老師查成績看到前幾名」（3／4／5／6／8／10／全部；沒設定 = 前 6 名；存 `resultsPublicPlaces: number | 'all'`）。
+後台「成績公布」最上面設定「老師查成績看到前幾名」（3／4／5／6／8／10／全部；沒設定 = 前 6 名；存 `resultsPublicPlaces: number | 'all'`）。
 
 - `GET /results` 對一般人（不是管理者、記錄組）先用 `capPublicUnits` 處理已公布的單位，**伺服器端就拿掉**，不是只在畫面上藏：
   - 決賽：第 1～N 名完整；N 名以後但還在積分名次或頒獎名單名次內的只留名次（成績、狀態清空，存成手動名次，前端算出來的名次一樣），總錦標、本班得獎才算得對；其他人成績、狀態、名次都清空（組道、班級留著，年級賽程的「本班晉級決賽」要用）。
@@ -134,9 +134,9 @@ project_secrets (project_id, name, value, updated_at, PK(project_id, name))     
 
 ## 畫面
 
-- 後台 `/admin`（`src/web/features/admin/`）：管理者看全部區塊（班級、選手名單、抽籤分組、成績登錄、成績公布・頒獎、表格列印・匯出、設定）；記錄組密碼只看「成績登錄」。舊網址 `/record?unit=…` 會轉到 `/admin/record?unit=…`。
+- 後台 `/admin`（`src/web/features/admin/`）：管理者看全部區塊（班級、選手名單、抽籤分組、成績登錄、成績公布、表格列印・匯出、設定）；記錄組密碼只看「成績登錄」。舊網址 `/record?unit=…` 會轉到 `/admin/record?unit=…`。
 - 後台「成績登錄」（`/admin/record`）：記錄組輸入密碼一次後記在這台裝置。選年級 → 單位清單（未登錄／輸入中／已公布）→ 照道次表輸入成績（Enter 跳下一格、可整欄貼上）→ 自動排名 → 拍照上傳蓋章紙本 → 儲存。
-- 後台「成績公布・頒獎」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；記錄組密碼在後台「設定」。
+- 後台「成績公布」（管理者）：看各單位狀態與照片、按「公布」、改頒獎梯次、印成績記錄表與頒獎名單；記錄組密碼在後台「設定」。
 - 之後（③b、④）：成績記錄表列印、頒獎名單、成績公告、總錦標。
 
 ### 列印前檢查（shared/printChecks.ts、web/features/results/PrintGuide.tsx）

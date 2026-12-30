@@ -45,14 +45,14 @@ export const STAFF_JOBS: readonly StaffJob[] = [
   },
   {
     id: 'awards',
-    label: '成績公布・頒獎',
+    label: '成績公布',
     question: '成績公布和頒獎名單由哪一組負責？',
     detail: '公布成績、發成績公告、公布決賽道次、老師看得到第幾名、頒獎名單與總錦標。',
     defaultGroup: 'results',
   },
   {
     id: 'ceremony',
-    label: '頒獎・司令台',
+    label: '頒獎台',
     question: '頒獎時的唱名、叫人、檢錄清點由哪一組負責？',
     detail: '排頒獎順序（可以拖曳）、現在頒到哪、下一項叫誰上台、誰沒到。',
     defaultGroup: 'announce',
@@ -61,7 +61,7 @@ export const STAFF_JOBS: readonly StaffJob[] = [
     id: 'awardCall',
     label: '頒獎點名',
     question: '頒獎前，誰負責把得獎者集合起來、點名到了沒？',
-    detail: '在「頒獎・司令台」點開項目，得獎者到了就按「到了」；司儀的平板馬上看得到還缺誰（不能改頒獎順序、備忘）。',
+    detail: '在「頒獎台」點開項目，得獎者到了就按「到了」；司儀的平板馬上看得到還缺誰（不能改頒獎順序、備忘）。',
     defaultGroup: 'competition',
   },
   {

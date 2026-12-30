@@ -261,11 +261,12 @@ test('蓋章成績單可以選 PDF：每一頁變成一張照片', async ({ page
   await expect(photos).toContainText('（2 張）', { timeout: 15_000 });
   await expect(photos.getByTestId('photo-thumb').locator('img')).toHaveCount(2);
 
-  for (let i = 0; i < 2; i++) {
+  // 等前一張真的刪掉再刪下一張，不然會點到同一張
+  for (const left of [1, 0]) {
     await photos.getByRole('button', { name: '刪除照片' }).first().click();
     await page.locator('[data-confirm-ok]').click();
+    await expect(photos).toContainText(`（${left} 張）`);
   }
-  await expect(photos).toContainText('（0 張）');
 });
 
 test('田賽：依班級順序編號、只填成績，名次自動算（越遠越前面）', async ({ page }) => {
@@ -359,7 +360,7 @@ test('決賽：預賽晉級者自動帶入，道次依預賽名次自動排好�
   expect(unit.rows.find((r) => r.key === '603-60M-男-1')).toMatchObject({ heat: 1, lane: 4 });
 });
 
-test('第三批：看成績面板、公布後另外發公告、大會紀錄、頒獎・司令台', async ({ page }, testInfo) => {
+test('第三批：看成績面板、公布後另外發公告、大會紀錄、頒獎台', async ({ page }, testInfo) => {
   const marks = ['8.10', '8.30', '8.40', '8.50', '8.70', '9.00'];
   const rows = RUNNERS.map((r, i) => ({ key: r.e.id, classCode: r.e.classCode, heat: Number(r.code[0]), lane: Number(r.code[2]), mark: marks[i], status: '', place: null }));
   const FINAL = '6-60M-男-final';
@@ -407,7 +408,7 @@ test('第三批：看成績面板、公布後另外發公告、大會紀錄、�
   await panel.getByTestId('result-panel-close').click();
   await expect(panel).toHaveCount(0);
 
-  // P11：頒獎・司令台（決賽已公布）：開始頒、標沒到，重新整理後還在
+  // P11：頒獎台（決賽已公布）：開始頒、標沒到，重新整理後還在
   await page.goto('/admin/ceremony');
   const ceremony = page.getByTestId('ceremony-page');
   await expect(ceremony).toBeVisible({ timeout: 15_000 });

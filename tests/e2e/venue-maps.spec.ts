@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, readProject, seedProject } from './helpers';
+import { ADMIN_TOKEN, fixture, openAsAdmin, PROJECT_ID, readProject, seedProject, openTool } from './helpers';
 
 // 檢錄地點與地圖。時間固定在 2026-12-19 09:30；測試資料 ev-1（A 場地，08:40 檢錄）、ev-2（A、B、S，10:10 檢錄），都給五年級。桌機與手機都執行。
 //  1. 校園地圖＋圈（主要做法）：管理者上傳校園地圖、在圖上圈 A 場地與檢錄處、更換圖片後確認位置、替 ev-2 另外圈檢錄處；
@@ -64,7 +64,7 @@ async function fakeMapPng(page: Page, width = 400, height = 300): Promise<Buffer
 /** 打開「管理場地」（電腦：上方的地圖釘按鈕；手機：後台「場地・比賽日」），回傳第一個場地（A） */
 async function openVenueManager(page: Page, mobile: boolean) {
   await openAsAdmin(page, mobile ? '/admin/venues' : '/');
-  if (!mobile) await page.getByRole('button', { name: '管理場地' }).click();
+  if (!mobile) await openTool(page, '管理場地');
   const row = page.getByTestId('venue-row').first();
   await expect(row).toBeVisible({ timeout: 15_000 });
   return row;
