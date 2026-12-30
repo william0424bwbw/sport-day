@@ -22,7 +22,9 @@ export const ADMIN_SECTIONS = [
   // 頒獎・司令台：司儀（ceremony）和點名的人（awardCall）用同一頁
   { id: 'ceremony', label: '頒獎・司令台', access: ['ceremony', 'awardCall'], group: 'day' },
   { id: 'tables', label: '表格列印・匯出', access: 'tables', group: 'print' },
-  // 系統：一鍵備份、練習場、活動名稱與規則、記錄組密碼、清除成績（網址仍是 /admin/settings）
+  // 場地（地圖、檢錄地點、各班休息區）與比賽日：12/30 從前台設定搬來
+  { id: 'venues', label: '場地・比賽日', access: 'admin', group: 'system' },
+  // 系統：一鍵備份、版本紀錄、練習場、活動名稱與規則、記錄組密碼、清除成績（網址仍是 /admin/settings）
   { id: 'settings', label: '系統', access: 'admin', group: 'system' },
 ] as const satisfies readonly {
   id: string;

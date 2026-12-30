@@ -25,7 +25,7 @@
 - 舊版單檔前端只保留在 `legacy/index.html` 當參考，不再部署。功能對照見 `docs/feature-matrix.md`。
 - D1 資料表：`venues`、`days`、`command_slots`、`events`、`event_venues`、`event_referees`、`event_equipment`、`event_attachments`，以及 view `v_schedule`、`v_integrity_issues`；另有 `prep_todos`（賽前準備各組待辦，每次勾選寫 1 列）、`change_log`（異動紀錄：有變動的存檔、公布成績等各寫 1 列摘要，保留最新約 500 筆）。寫入檢查的 trigger 在 migration 0014（見 `docs/data-safety.md`）。
 - 附件（道次表、選手名單的圖片／PDF）存在 R2 bucket `sport-day-attachments`（binding `ATTACHMENTS`），`event_attachments.r2_key` 只存 key；舊資料的 base64 `data_url` 照常可讀。`deploy.sh` 會先確認 bucket（`scripts/r2-bucket.sh`）；沒用到的檔案用 `bash scripts/r2-cleanup.sh`（預設只列出）清；舊 base64 搬到 R2 用 `bash scripts/migrate-attachments-r2.sh`。見 `docs/attachments-r2.md`。
-- 資料保護（詳見 `docs/data-safety.md`）：`project_snapshots` 存每次存檔的版本紀錄（設定頁可還原）；PUT 帶 `X-Base-Version`，雲端版本不同回 409 並把該份另存，不覆蓋；`write_guard` 讓版本檢查在同一個交易內。
+- 資料保護（詳見 `docs/data-safety.md`）：`project_snapshots` 存每次存檔的版本紀錄（後台「系統」可還原）；PUT 帶 `X-Base-Version`，雲端版本不同回 409 並把該份另存，不覆蓋；`write_guard` 讓版本檢查在同一個交易內。
 - 省讀取：賽程、名單、抽籤、成績都有版本號，沒變就用 Worker 記憶體暫存（`versionCache.ts`、`results.ts`）。改賽程的寫入一定要更新 `projects.updated_at`；名單、抽籤由 migration 0022 的 trigger 自動加。直接用 SQL 改賽程資料時要一起改 `updated_at`，否則最多 10 分鐘看不到。D1 的 `meta.changes` 會含 trigger 的寫入，不要拿來當筆數。
 - API 對前端仍是同一份 JSON（`{ venues, dates, events }`）。資料表沒有對應欄位的屬性會存進 `extra`。
 - **新增欄位時**：新增 migration 加欄位，同時修改 `src/worker/db.ts` 的 `WRITE_SQL`（含 `json_remove` 清單）與 `readProject`，以及「只寫變動」比對用的欄位清單（`VENUE_COLUMNS`、`DAY_COLUMNS`、`EVENT_COLUMNS` 等；漏加只會多寫，不會漏寫），再執行測試。
@@ -38,5 +38,5 @@
 - 新增 D1 migration：`npm run db:new -- <名稱>`
 - 導師使用介紹影片：`bash scripts/make-video.sh`（手機版＋電腦版 MP4 到桌面「運動會導師介紹影片」；旁白稿、聲音、做法見 `docs/video.md`）
 - 備份：`bash scripts/backup.sh`（SQL + 每個專案 JSON，複製到 `.env` 的 `BACKUP_MIRROR_DIR`）
-- 還原：網頁「設定 → 版本紀錄」；`bash scripts/import-json.sh <json> <專案>`；整個資料庫用 `bash scripts/restore-time.sh <時間>`
+- 還原：網頁「後台 → 系統 → 版本紀錄」；`bash scripts/import-json.sh <json> <專案>`；整個資料庫用 `bash scripts/restore-time.sh <時間>`
 - **不可以讓資料減少**：migration 若會刪除資料，deploy 的預演會擋下，需 `ALLOW_DATA_LOSS=1` 並先確認備份

@@ -1,8 +1,6 @@
-// 手機「設定」：角色、密碼、同步、模擬時間；細流表與 JSON 匯出入；管理者另有場地、比賽日管理（後台入口在頂部列）
+// 手機「設定」：角色、密碼、同步、模擬時間；細流表與 JSON 匯出入；場地、比賽日、版本紀錄在後台「系統」（12/30 搬走，這裡留連結）
 import { Download, FileSpreadsheet, Table, Upload } from 'lucide-react';
 import { useRef, useState } from 'react';
-import { DayManager } from '../../components/manage/DayManager';
-import { VenueManager } from '../../components/manage/VenueManager';
 import { SettingsPanel } from '../../components/settings/SettingsPanel';
 import { exportBackup, onImportFileChange } from '../../features/backup';
 import { CustomExportPanel } from '../../features/customExport/CustomExportPanel';
@@ -56,16 +54,6 @@ export function SettingsView() {
             )}
           </div>
         </Section>
-      )}
-      {canEdit && (
-        <>
-          <Section title="場地管理">
-            <VenueManager />
-          </Section>
-          <Section title="比賽日管理">
-            <DayManager />
-          </Section>
-        </>
       )}
       <Modal open={rundownOpen} onClose={() => setRundownOpen(false)} title="賽務工作細流表" variant="fullscreen" width="2xl">
         <RundownPanel />

@@ -135,7 +135,7 @@ export function DesktopHeader() {
         <button
           type="button"
           onClick={() => setDialog('settings')}
-          title="設定：雲端同步狀態、顯示設定、版本紀錄"
+          title="設定：雲端同步狀態、顯示設定"
           aria-label="設定"
           className={cn(toolBtn, 'bg-sky-50 hover:bg-sky-100 text-sky-700 border-sky-200')}
         >

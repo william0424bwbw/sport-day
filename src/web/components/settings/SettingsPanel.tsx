@@ -1,7 +1,7 @@
 // I5：設定（角色切換、管理者密碼、專案代碼、同步狀態、模擬時間）
-import { Blocks, Clock, Eye, History, KeyRound, ListChecks, Megaphone, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
+import { Blocks, Clock, Eye, History, KeyRound, LayoutDashboard, ListChecks, MapPin, Megaphone, Minus, Phone, Plus, RefreshCw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { DAY_END_MIN, DAY_START_MIN } from '@shared/constants';
 import { minToTime } from '@shared/time';
 import type { Role } from '@shared/types';
@@ -19,8 +19,8 @@ import { CONNECTION_DOT, CONNECTION_LABEL, ROLE_OPTIONS, formatVersion } from '.
 import { BlocksManager } from './BlocksManager';
 import { ChangeLog } from './ChangeLog';
 import { Segmented } from './Segmented';
-import { VersionHistory } from './VersionHistory';
 import { VisibilitySettings } from './VisibilitySettings';
+import { adminPath } from '../../features/admin/sections';
 import { AnnouncementManager } from '../../features/announcements/AnnouncementManager';
 
 function Card({ title, icon, children, testId }: { title: string; icon: ReactNode; children: ReactNode; testId?: string }) {
@@ -250,6 +250,9 @@ function ContactCard() {
   );
 }
 
+const movedLink =
+  'inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 text-sm font-semibold text-violet-800 hover:bg-violet-100';
+
 export function SettingsPanel({ className }: SettingsPanelProps) {
   const role = useSession((s) => s.role);
   // 模擬時間只在練習場出現（正式版一律用真實時間）
@@ -305,8 +308,17 @@ export function SettingsPanel({ className }: SettingsPanelProps) {
       )}
 
       {canEdit && (
-        <Card title="版本紀錄" testId="version-history" icon={<History className="size-5 text-blue-600" aria-hidden />}>
-          <VersionHistory />
+        <Card title="已搬到後台「系統」" testId="moved-to-admin" icon={<LayoutDashboard className="size-5 text-violet-600" aria-hidden />}>
+          <div className="flex flex-wrap gap-2">
+            <Link to={adminPath('venues')} className={movedLink}>
+              <MapPin className="size-4" aria-hidden />
+              場地・比賽日 →
+            </Link>
+            <Link to={adminPath('settings')} className={movedLink}>
+              <History className="size-4" aria-hidden />
+              版本紀錄（還原）→
+            </Link>
+          </div>
         </Card>
       )}
 

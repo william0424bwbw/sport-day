@@ -68,7 +68,7 @@ export function VenueView() {
       <PageTitle title="場地時間軸" />
       {venues.length === 0 ? (
         <p className="rounded-2xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-600">
-          還沒有場地，請到「設定」新增
+          還沒有場地，請到後台「場地・比賽日」新增
         </p>
       ) : (
         <>

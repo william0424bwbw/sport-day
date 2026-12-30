@@ -21,10 +21,10 @@ test.beforeEach(async ({ page }) => {
   await seedProject(page, { ...data, settings: { homeView: 'today' } });
 });
 
-/** 打開比賽日管理（電腦：左欄「管理」對話框；手機：設定分頁） */
+/** 打開比賽日管理（電腦：左欄「管理」對話框；手機：後台「場地・比賽日」） */
 async function openManager(page: Page, isMobile: boolean) {
   if (isMobile) {
-    await openAsAdmin(page, '/settings');
+    await openAsAdmin(page, '/admin/venues');
   } else {
     await openAsAdmin(page);
     await page.getByTestId('manage-days').click({ timeout: 15_000 });

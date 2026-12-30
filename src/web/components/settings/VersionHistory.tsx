@@ -60,6 +60,11 @@ function NameEditor({ initial, onSave, onCancel, busy }: { initial: string; onSa
   );
 }
 
+/** 等正在上傳的修改存好，最多等幾秒 */
+async function waitForUpload(seconds: number) {
+  for (let i = 0; i < seconds * 4 && useSession.getState().sync.pending; i++) await new Promise((r) => setTimeout(r, 250));
+}
+
 export function VersionHistory() {
   const projectId = useSession((s) => s.projectId);
   const token = useSession((s) => s.adminToken);
@@ -74,6 +79,8 @@ export function VersionHistory() {
   const load = async () => {
     setLoading(true);
     try {
+      // 剛改完、還在上傳：等一下再讀，不然清單會少掉最新那一版（離線時最多等 5 秒，照樣讀）
+      await waitForUpload(5);
       setItems(await fetchSnapshots(projectId, token));
       setShown(PAGE);
     } catch (err) {
@@ -158,7 +165,7 @@ export function VersionHistory() {
   const nameCurrent = async (name: string) => {
     setBusyId(-1);
     // 還有修改正在上傳：等上傳完（最多 20 秒），命名的才是包含這些修改的版本
-    for (let i = 0; i < 40 && useSession.getState().sync.pending; i++) await new Promise((r) => setTimeout(r, 500));
+    await waitForUpload(20);
     if (useSession.getState().sync.pending) {
       setBusyId(null);
       return toast('還有修改沒有上傳到雲端（可能沒有網路），等畫面上方顯示已同步再存', 'error');

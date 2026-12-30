@@ -61,9 +61,9 @@ async function fakeMapPng(page: Page, width = 400, height = 300): Promise<Buffer
   return Buffer.from(b64, 'base64');
 }
 
-/** 打開「管理場地」（電腦：上方的地圖釘按鈕；手機：設定頁的「場地管理」），回傳第一個場地（A） */
+/** 打開「管理場地」（電腦：上方的地圖釘按鈕；手機：後台「場地・比賽日」），回傳第一個場地（A） */
 async function openVenueManager(page: Page, mobile: boolean) {
-  await openAsAdmin(page, mobile ? '/settings' : '/');
+  await openAsAdmin(page, mobile ? '/admin/venues' : '/');
   if (!mobile) await page.getByRole('button', { name: '管理場地' }).click();
   const row = page.getByTestId('venue-row').first();
   await expect(row).toBeVisible({ timeout: 15_000 });

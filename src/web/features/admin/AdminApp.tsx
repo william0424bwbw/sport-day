@@ -1,6 +1,6 @@
 // 後台（/admin/<區塊>）：競賽組、記錄組用的獨立頁面，不放在前台的底部分頁。
 // 選單分四區（sections.ts）：賽前（賽前準備、班級、選手名單、抽籤分組）、比賽當天（成績登錄、成績公布・頒獎、頒獎・司令台）、
-// 列印・匯出、系統（一鍵備份、練習場、規則…，只有管理者）。管理者頂部有「備份」捷徑。
+// 列印・匯出、系統（場地・比賽日；一鍵備份、版本紀錄、練習場、規則…，只有管理者）。管理者頂部有「備份」捷徑。
 // 管理者（管理者密碼已確認）看全部；各組（組別密碼，記錄組也可以用記錄組密碼）看「賽前準備」和分工分給自己這一組的頁面（P6）。
 // 電腦（≥1024px）：左側選單＋寬的內容區；手機：頂部列下方一排可以左右滑的區塊按鈕。
 import {
@@ -10,6 +10,7 @@ import {
   LayoutDashboard,
   ListChecks,
   LogOut,
+  MapPin,
   Mic,
   Printer,
   School,
@@ -22,6 +23,9 @@ import {
 import { useEffect } from 'react';
 import { Link, Navigate, NavLink, useLocation, useParams, useSearchParams } from 'react-router';
 import { SyncBadge } from '../../components/common/SyncBadge';
+import { DayManager } from '../../components/manage/DayManager';
+import { VenueManager } from '../../components/manage/VenueManager';
+import { VersionHistory } from '../../components/settings/VersionHistory';
 import { useIsDesktop } from '../../hooks/useIsDesktop';
 import { useMeetName } from '../../hooks/useMeetName';
 import { usePrepSession } from '../../stores/prep';
@@ -67,6 +71,7 @@ const ICONS: Record<AdminSectionId, LucideIcon> = {
   awards: Trophy,
   ceremony: Mic,
   tables: Printer,
+  venues: MapPin,
   settings: Settings2,
 };
 
@@ -347,11 +352,30 @@ function SectionBody({ id, isAdmin, sessionKey }: { id: AdminSectionId; isAdmin:
       return <CeremonyPage />;
     case 'tables':
       return <CompetitionTables />;
+    case 'venues':
+      return (
+        <div className="space-y-6">
+          <section className="space-y-3" aria-label="比賽日">
+            <h3 className="text-base font-bold text-slate-900">比賽日</h3>
+            <DayManager />
+          </section>
+          <section className="space-y-3" aria-label="場地">
+            <h3 className="text-base font-bold text-slate-900">場地</h3>
+            <VenueManager />
+          </section>
+        </div>
+      );
     case 'settings':
-      // 系統：最上面一鍵備份、練習場，再來是活動名稱與各種規則
+      // 系統：最上面一鍵備份、版本紀錄、練習場，再來是活動名稱與各種規則
       return (
         <div className="space-y-6">
           {token && <BackupCard token={token} />}
+          {token && (
+            <section className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4" aria-label="版本紀錄" data-testid="version-history">
+              <h3 className="text-base font-bold text-slate-900">版本紀錄</h3>
+              <VersionHistory />
+            </section>
+          )}
           {token && <PracticeCard token={token} />}
           {token && <UsageCard token={token} />}
           {token && <AssistantCard token={token} />}

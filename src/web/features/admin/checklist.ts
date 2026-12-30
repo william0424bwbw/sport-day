@@ -90,8 +90,6 @@ export interface ChecklistInput {
 
 /** 前台（賽程編輯）的網址：比賽日、賽程在前台編輯 */
 export const SCHEDULE_PATH = '/';
-/** 前台設定（手機「設定」分頁；電腦版右上角「設定」） */
-export const FRONT_SETTINGS_PATH = '/settings';
 
 const gradeLabel = (n: number) => GRADES.find((g) => g.n === n)?.label ?? `${n}年級`;
 
@@ -441,14 +439,14 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
   // 命名版本（定稿）
   {
     const label = CHECK_LABELS.namedVersion;
-    if (notAdmin) out.push(hiddenItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
-    else if (!input.snapshots) out.push(loadingItem('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄'));
+    if (notAdmin) out.push(hiddenItem('namedVersion', label, adminPath('settings'), '到系統的版本紀錄'));
+    else if (!input.snapshots) out.push(loadingItem('namedVersion', label, adminPath('settings'), '到系統的版本紀錄'));
     else {
       const named = input.snapshots.filter((s) => s.name).sort((a, b) => b.createdAt - a.createdAt);
       const last = named[0];
       if (!last)
         out.push(
-          item('namedVersion', label, FRONT_SETTINGS_PATH, '到設定的版本紀錄', 'todo', '賽前請在「版本紀錄」按「存成正式版本」存一份定稿，出問題可以還原', [], 1),
+          item('namedVersion', label, adminPath('settings'), '到系統的版本紀錄', 'todo', '賽前請在「版本紀錄」按「存成正式版本」存一份定稿，出問題可以還原', [], 1),
         );
       else {
         const later = input.snapshots.filter((s) => s.createdAt > last.createdAt).length;
@@ -456,8 +454,8 @@ export function buildChecklist(input: ChecklistInput): CheckItem[] {
           item(
             'namedVersion',
             label,
-            FRONT_SETTINGS_PATH,
-            '到設定的版本紀錄',
+            adminPath('settings'),
+            '到系統的版本紀錄',
             'ok',
             `最近一份：「${last.name}」（${shortTime(last.createdAt)}）${later ? `，之後又改過 ${later} 次` : ''}`,
           ),

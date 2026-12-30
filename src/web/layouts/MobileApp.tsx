@@ -24,6 +24,7 @@ import { NEW_EVENT_DURATION, nextFreeSlot } from '../views/mobile/slots';
 import { TodayView } from '../views/mobile/TodayView';
 import { PracticeBanner } from '../features/practice/PracticeBanner';
 import { VenueView } from '../views/mobile/VenueView';
+import { adminPath } from '../features/admin/sections';
 
 const TABS = [
   { to: '/', label: '今日', icon: CalendarClock },
@@ -142,8 +143,8 @@ function NoDays() {
     <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-6 text-center text-sm text-slate-500">
       <p>目前還沒有比賽日。</p>
       {canEdit && (
-        <NavLink to={{ pathname: '/settings', search }} className="mt-3 inline-flex min-h-11 items-center font-semibold text-blue-700">
-          到「設定」新增比賽日
+        <NavLink to={{ pathname: adminPath('venues'), search }} className="mt-3 inline-flex min-h-11 items-center font-semibold text-blue-700">
+          到後台「場地・比賽日」新增比賽日
         </NavLink>
       )}
     </div>

@@ -79,7 +79,7 @@ export function ScriptBox({ dayKey, dayLabel, editable }: { dayKey: string; dayL
   const removeHost = async () => {
     const ok = await confirmDialog({
       title: `刪除「${active.name || DEFAULT_HOST_NAME}」的司儀稿？`,
-      message: active.text.trim() ? '這位主持人寫的稿會一起刪掉（設定 → 版本紀錄可以還原）。' : '這位主持人還沒寫稿。',
+      message: active.text.trim() ? '這位主持人寫的稿會一起刪掉（後台 → 系統 → 版本紀錄可以還原）。' : '這位主持人還沒寫稿。',
       confirmText: '刪除',
       danger: true,
     });

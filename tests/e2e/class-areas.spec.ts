@@ -50,7 +50,7 @@ test('上傳 PDF 當校園地圖、標各班休息區；導師點「本班休息
   const mobile = testInfo.project.name === 'mobile';
 
   // ---- 管理者：上傳 PDF ----
-  await openAsAdmin(page, mobile ? '/settings' : '/');
+  await openAsAdmin(page, mobile ? '/admin/venues' : '/');
   if (!mobile) await page.getByRole('button', { name: '管理場地' }).click();
   const card = page.getByTestId('base-maps');
   await expect(card).toBeVisible({ timeout: 15_000 });

@@ -59,7 +59,7 @@ function EditorBody({
   if (!maps.length) {
     return (
       <div className="space-y-3 text-sm text-slate-600">
-        <p>還沒有校園地圖。請先在「管理場地」最上面的「校園地圖」上傳一張學校平面圖。</p>
+        <p>還沒有校園地圖。請先在後台「場地・比賽日」場地最上面的「校園地圖」上傳一張學校平面圖。</p>
         <Button onClick={onClose}>關閉</Button>
       </div>
     );
@@ -176,7 +176,7 @@ export function MarkerField({
           </Button>
         )}
       </div>
-      {!maps.length && <p className="mt-1 text-xs text-slate-400">先在「管理場地」上傳校園地圖</p>}
+      {!maps.length && <p className="mt-1 text-xs text-slate-400">先在後台「場地・比賽日」上傳校園地圖</p>}
       <MarkerEditorDialog open={open} title={dialogTitle} value={value} onSave={onChange} onClose={() => setOpen(false)} clearLabel={clearLabel} />
     </div>
   );
