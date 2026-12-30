@@ -25,6 +25,8 @@ interface RosterStore {
 
 /** 上次讀取用的身分（推送後重新讀取時沿用，例如成績登錄頁的記錄組密碼） */
 let lastAuth: Auth | undefined;
+/** 目前這份名單的專案和版本標記：再讀一次時先問有沒有變，沒變就不下載 */
+let current: { projectId: string; version: string } | null = null;
 
 /** 管理者、各組的身分（有分到後台工作的組別看全名；伺服器依分工決定能不能匯入） */
 const editAuth = () => {
@@ -45,7 +47,14 @@ export const useRoster = create<RosterStore>()((set, get) => ({
     lastAuth = auth;
     set({ loading: true, error: null });
     try {
-      const res = await fetchRoster(useSession.getState().projectId, editAuth() ?? auth);
+      const projectId = useSession.getState().projectId;
+      const since = get().loaded && current?.projectId === projectId ? current.version : undefined;
+      const res = await fetchRoster(projectId, editAuth() ?? auth, since);
+      if ('unchanged' in res) {
+        set({ loading: false });
+        return;
+      }
+      current = res.version ? { projectId, version: res.version } : null;
       set({
         entries: Array.isArray(res.entries) ? res.entries : [],
         importedAt: res.importedAt ?? null,

@@ -265,17 +265,30 @@ export interface RosterImportMeta {
   entryCount: number;
 }
 
+/** 名單、抽籤帶 since 讀取：沒變只回這個 */
+export interface DataUnchanged {
+  unchanged: true;
+  version: string;
+}
+
+const sinceQuery = (since?: string) => (since ? `?since=${encodeURIComponent(since)}` : '');
+
 export interface RosterResponse {
   entries: RosterEntry[];
   importedAt: number | null;
   /** 管理者才有 */
   lastImport?: RosterImportMeta | null;
+  /** 版本標記：下次讀取帶 since，沒變就不下載 */
+  version?: string;
 }
 
 /** 讀名單；帶管理者或記錄組密碼看全名，其他人依「姓名顯示方式」由伺服器先遮好（字串 = 管理者密碼） */
-export async function fetchRoster(id: string, auth?: string | Auth): Promise<RosterResponse> {
+export async function fetchRoster(id: string, auth?: string | Auth): Promise<RosterResponse>;
+export async function fetchRoster(id: string, auth: string | Auth | undefined, since: string | undefined): Promise<RosterResponse | DataUnchanged>;
+/** since = 上次拿到的 version：沒變只回 { unchanged: true } */
+export async function fetchRoster(id: string, auth?: string | Auth, since?: string): Promise<RosterResponse | DataUnchanged> {
   const a = typeof auth === 'string' ? { admin: auth } : auth;
-  return request(`${projectPath(id)}/roster`, { headers: authHeaders(a) });
+  return request(`${projectPath(id)}/roster${sinceQuery(since)}`, { headers: authHeaders(a) });
 }
 
 /** 依班級整份取代 */
@@ -311,6 +324,8 @@ export interface DrawsResponse {
   lastSave?: DrawSaveMeta | null;
   /** 已公布給導師的年級 → 公布時間（導師只拿得到這些年級的組道） */
   published?: Record<number, number>;
+  /** 版本標記：下次讀取帶 since，沒變就不下載 */
+  version?: string;
 }
 
 /** 公布／取消公布一個年級的預賽組道 */
@@ -322,8 +337,11 @@ export async function publishDraws(id: string, auth: string | Auth, body: { grad
   });
 }
 
-export async function fetchDraws(id: string, auth?: string | Auth): Promise<DrawsResponse> {
-  return request(`${projectPath(id)}/draws`, auth ? { headers: authHeaders(asAuth(auth)) } : undefined);
+export async function fetchDraws(id: string, auth?: string | Auth): Promise<DrawsResponse>;
+export async function fetchDraws(id: string, auth: string | Auth | undefined, since: string | undefined): Promise<DrawsResponse | DataUnchanged>;
+/** since = 上次拿到的 version：沒變只回 { unchanged: true } */
+export async function fetchDraws(id: string, auth?: string | Auth, since?: string): Promise<DrawsResponse | DataUnchanged> {
+  return request(`${projectPath(id)}/draws${sinceQuery(since)}`, auth ? { headers: authHeaders(asAuth(auth)) } : undefined);
 }
 
 /** 一個年級整份取代 */

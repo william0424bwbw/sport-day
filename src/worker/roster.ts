@@ -1,6 +1,7 @@
 // 選手名單的讀寫（資料表見 migrations/0007_roster.sql）
 // 匯入一律「依班級整份取代」，被取代的舊名單存進 roster_imports，可以復原上一次匯入。
 import { z } from 'zod';
+import { readDataVersion, VersionCache } from './versionCache.ts';
 import { compareEntries, ITEM_NAMES, MAX_SLOTS, RELAY_ITEM, type RosterEntry } from '../shared/roster.ts';
 
 interface EntryRow {
@@ -103,6 +104,15 @@ export async function readRoster(db: D1Database, projectId: string, admin: boole
       : {}),
   };
 }
+
+const rosterCache = new VersionCache<RosterResponse>();
+
+/** 名單（全名、含匯入紀錄）：版本號沒變就用 Worker 暫存。呼叫的人要自己遮名、拿掉 lastImport */
+export const readRosterCached = (db: D1Database, projectId: string, version: number): Promise<RosterResponse> =>
+  rosterCache.get(projectId, version, () => readRoster(db, projectId, true));
+
+/** 目前的名單版本號 */
+export const readRosterVersion = (db: D1Database, projectId: string) => readDataVersion(db, projectId, 'roster');
 
 // D1 每個語句最多 100 個參數：每列 11 個，一次插入 9 列
 const COLS = 11;

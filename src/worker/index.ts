@@ -8,7 +8,7 @@ import {
   listSnapshots,
   MAX_SNAPSHOT_NAME,
   nameSnapshot,
-  readProject,
+  readProjectCached,
   readSnapshot,
   readVersion,
   saveRejected,
@@ -16,9 +16,9 @@ import {
   writeProject,
 } from './db.ts';
 import { BASE_VERSION_HEADER, UPDATED_AT_HEADER, type Env } from './env.ts';
-import { googleSheetCsvUrl, readNameMode, readRoster, replaceRoster, rosterPutSchema, undoLastImport } from './roster.ts';
+import { googleSheetCsvUrl, readNameMode, readRosterCached, readRosterVersion, replaceRoster, rosterPutSchema, undoLastImport } from './roster.ts';
 import { applyNameMode, nameModeOf, type RosterEntry } from '../shared/roster.ts';
-import { drawsPublishSchema, drawsPutSchema, readDraws, replaceDraws, setDrawPublished, undoLastDrawSave } from './draws.ts';
+import { drawsPublishSchema, drawsPutSchema, readDrawsCached, readDrawsVersion, replaceDraws, setDrawPublished, undoLastDrawSave } from './draws.ts';
 import {
   addPhoto,
   checkRecordPassword,
@@ -639,7 +639,7 @@ async function handleApi(request: Request, env: Env, ctx: ExecutionContext, url:
 
   if (request.method === 'GET') {
     if (sub === 'version') return json({ updatedAt: await readVersion(env.DB, id) });
-    return json(await readProject(env.DB, id));
+    return json(await readProjectCached(env.DB, id));
   }
 
   if (request.method === 'PUT' && !sub) {
@@ -769,10 +769,17 @@ async function handleRoster(request: Request, env: Env, ctx: ExecutionContext, i
   }
   if (request.method === 'GET') {
     // 匯入紀錄：管理者、負責選手名單的組別
-    const roster = await readRoster(env.DB, id, await canEdit());
+    const edit = await canEdit();
+    const full = await hasAnyJob(request, env, id);
+    const mode = full ? null : nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) });
+    // ?since=上次拿到的 version：名單、身分、姓名顯示方式都沒變只回 { unchanged: true }（不讀名單）
+    const version = await readRosterVersion(env.DB, id);
+    const tag = `${version}-${edit ? 'e' : 'v'}-${mode ?? 'all'}`;
+    if (new URL(request.url).searchParams.get('since') === tag) return json({ unchanged: true, version: tag });
+    const { lastImport, ...roster } = await readRosterCached(env.DB, id, version);
     // 管理者、有分到後台工作的組別看全名；其他人依「姓名顯示方式」在伺服器端先遮好，不會把全名送到手機
-    if (!(await hasAnyJob(request, env, id))) roster.entries = applyNameMode(roster.entries, nameModeOf({ rosterNameMode: await readNameMode(env.DB, id) }));
-    return json(roster);
+    const entries = mode === null ? roster.entries : applyNameMode(roster.entries, mode);
+    return json({ ...roster, entries, ...(edit ? { lastImport } : {}), version: tag });
   }
   if (request.method === 'PUT') {
     if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
@@ -822,7 +829,15 @@ async function handleDraws(
     }
     return result ? json({ ok: true, ...result }) : json({ error: 'nothing_to_undo', message: '沒有可以復原的儲存' }, 404);
   }
-  if (request.method === 'GET') return json(await readDraws(env.DB, id, await canEdit(), await hasAnyJob(request, env, id)));
+  if (request.method === 'GET') {
+    const edit = await canEdit();
+    const full = await hasAnyJob(request, env, id);
+    // ?since=上次拿到的 version：沒變只回 { unchanged: true }（不讀抽籤結果）
+    const version = await readDrawsVersion(env.DB, id);
+    const tag = `${version}-${edit ? 'e' : 'v'}-${full ? 'all' : 'pub'}`;
+    if (new URL(request.url).searchParams.get('since') === tag) return json({ unchanged: true, version: tag });
+    return json({ ...(await readDrawsCached(env.DB, id, version, edit, full)), version: tag });
+  }
   if (request.method === 'PUT') {
     if (!(await canEdit())) return json({ error: 'unauthorized' }, 401);
     const parsed = await parseJsonBody(request, drawsPutSchema, BODY_LIMITS.draws);

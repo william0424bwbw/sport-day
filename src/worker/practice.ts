@@ -77,21 +77,24 @@ export async function copyToPractice(db: D1Database, officialId: string, practic
 
   // batch = 單一交易：任何一條失敗就整批回復，練習場不會只複製一半
   const write = projectWriteStatements(db, practiceId, payload, updatedAt);
+  // 筆數另外數：D1 的 meta.changes 會把 trigger（版本號）的寫入也算進去
+  const count = copyKeys.map((k) => db.prepare(`SELECT COUNT(*) AS n FROM ${COPY_TABLES[k][0]} WHERE project_id = ?1`).bind(practiceId));
   const results = await db.batch([
     ...clear,
     ...write,
     ...copy,
+    ...count,
     ...snapshot,
     ...(snapshot.length ? pruneStatements(db, practiceId, updatedAt) : []),
   ]);
-  const copyStart = clear.length + write.length;
+  const countStart = clear.length + write.length + copy.length;
   const counts = {
     venues: official.venues.length,
     dates: official.dates.length,
     events: official.events.length,
   } as PracticeCounts;
   copyKeys.forEach((k, i) => {
-    counts[k] = results[copyStart + i]?.meta?.changes ?? 0;
+    counts[k] = (results[countStart + i]?.results?.[0] as { n: number } | undefined)?.n ?? 0;
   });
   return { practiceId, updatedAt, copiedAt, counts };
 }

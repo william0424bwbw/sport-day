@@ -26,6 +26,7 @@
 - D1 資料表：`venues`、`days`、`command_slots`、`events`、`event_venues`、`event_referees`、`event_equipment`、`event_attachments`，以及 view `v_schedule`、`v_integrity_issues`；另有 `prep_todos`（賽前準備各組待辦，每次勾選寫 1 列）、`change_log`（異動紀錄：有變動的存檔、公布成績等各寫 1 列摘要，保留最新約 500 筆）。寫入檢查的 trigger 在 migration 0014（見 `docs/data-safety.md`）。
 - 附件（道次表、選手名單的圖片／PDF）存在 R2 bucket `sport-day-attachments`（binding `ATTACHMENTS`），`event_attachments.r2_key` 只存 key；舊資料的 base64 `data_url` 照常可讀。`deploy.sh` 會先確認 bucket（`scripts/r2-bucket.sh`）；沒用到的檔案用 `bash scripts/r2-cleanup.sh`（預設只列出）清；舊 base64 搬到 R2 用 `bash scripts/migrate-attachments-r2.sh`。見 `docs/attachments-r2.md`。
 - 資料保護（詳見 `docs/data-safety.md`）：`project_snapshots` 存每次存檔的版本紀錄（設定頁可還原）；PUT 帶 `X-Base-Version`，雲端版本不同回 409 並把該份另存，不覆蓋；`write_guard` 讓版本檢查在同一個交易內。
+- 省讀取：賽程、名單、抽籤、成績都有版本號，沒變就用 Worker 記憶體暫存（`versionCache.ts`、`results.ts`）。改賽程的寫入一定要更新 `projects.updated_at`；名單、抽籤由 migration 0022 的 trigger 自動加。直接用 SQL 改賽程資料時要一起改 `updated_at`，否則最多 10 分鐘看不到。D1 的 `meta.changes` 會含 trigger 的寫入，不要拿來當筆數。
 - API 對前端仍是同一份 JSON（`{ venues, dates, events }`）。資料表沒有對應欄位的屬性會存進 `extra`。
 - **新增欄位時**：新增 migration 加欄位，同時修改 `src/worker/db.ts` 的 `WRITE_SQL`（含 `json_remove` 清單）與 `readProject`，以及「只寫變動」比對用的欄位清單（`VENUE_COLUMNS`、`DAY_COLUMNS`、`EVENT_COLUMNS` 等；漏加只會多寫，不會漏寫），再執行測試。
 - **D1 免費方案每天寫入 10 萬列**：存檔只重寫有變動的賽程／場地／比賽日（`writeScope`），PUT 回應帶 `rowsWritten`。新增會大量寫入的功能前先估算寫入列數（索引也算）。

@@ -2,6 +2,7 @@
 // 儲存一律「依年級整份取代」，被取代的舊結果存進 draw_saves，可以復原上一次儲存。
 import { z } from 'zod';
 import { DRAW_CODE_RE, gradeOfDrawId, isDrawId } from '../shared/draw.ts';
+import { readDataVersion, VersionCache } from './versionCache.ts';
 
 export interface DrawSaveMeta {
   id: number;
@@ -63,6 +64,20 @@ export async function readDraws(db: D1Database, projectId: string, admin: boolea
     ...(admin ? { lastSave: lastRow ? { id: lastRow.id, grade: lastRow.grade, createdAt: lastRow.created_at } : null } : {}),
   };
 }
+
+const drawsCache = new VersionCache<DrawsResponse>();
+
+/** 和 readDraws 相同，版本號沒變就用 Worker 暫存（暫存全部年級，再依身分過濾） */
+export async function readDrawsCached(db: D1Database, projectId: string, version: number, admin: boolean, full: boolean): Promise<DrawsResponse> {
+  const { lastSave, ...all } = await drawsCache.get(projectId, version, () => readDraws(db, projectId, true, true));
+  const codes = full
+    ? all.codes
+    : Object.fromEntries(Object.entries(all.codes).filter(([id]) => all.published[gradeOfDrawId(id)] !== undefined));
+  return { ...all, codes, ...(admin ? { lastSave } : {}) };
+}
+
+/** 目前的抽籤版本號 */
+export const readDrawsVersion = (db: D1Database, projectId: string) => readDataVersion(db, projectId, 'draws');
 
 // D1 每個語句最多 100 個參數：每列 5 個，一次插入 20 列
 const COLS = 5;

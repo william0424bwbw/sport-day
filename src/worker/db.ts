@@ -6,6 +6,7 @@
 // 輸入檢查由共用的 Zod schema（src/shared/schema.ts）在 index.ts 處理，這裡只負責讀寫。
 import type { z } from 'zod';
 import type { projectDataSchema } from '../shared/schema.ts';
+import { VersionCache } from './versionCache.ts';
 
 /** 通過 projectDataSchema 檢查後的資料（id 已統一轉成字串） */
 export type ProjectDataParsed = z.output<typeof projectDataSchema>;
@@ -664,6 +665,25 @@ export async function readProject(db: D1Database, projectId: string): Promise<Pr
 
     updatedAt: project[0].updated_at,
   };
+}
+
+const projectCache = new VersionCache<ProjectRecord | null>();
+
+/**
+ * 給 GET 用的賽程：版本號（projects.updated_at）沒變就用 Worker 暫存，只讀 1 列；整份約 1,100 列。
+ * 每個會改賽程、設定的寫入都會更新 updated_at（writeProject、patchSettings、copyToPractice）。
+ * 存檔比對請用 readProject（一定讀 D1）。舊的 base64 附件很大，有的話不暫存。
+ */
+export async function readProjectCached(db: D1Database, projectId: string): Promise<ProjectRecord | null> {
+  const version = await readVersion(db, projectId);
+  if (version === null) return null;
+  return projectCache.get(
+    projectId,
+    version,
+    () => readProject(db, projectId),
+    // 讀版本號之後剛好有人存檔：資料比版本號新，這次照給、但不暫存
+    (p) => p !== null && p.updatedAt === version && !JSON.stringify(p.events).includes('"dataUrl":"data:'),
+  );
 }
 
 export async function readVersion(db: D1Database, projectId: string): Promise<number | null> {

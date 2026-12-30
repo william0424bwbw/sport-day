@@ -394,6 +394,19 @@ export async function runApiTests({ base, token, snapshotFile }) {
     t.check('名單：沒帶密碼復原 → 401', (await rosterApi('t-roster', 'POST', null, null)).status === 401);
     await rosterApi('t-roster', 'POST', null);
     const r3 = await (await rosterApi('t-roster', 'GET', null, token)).json();
+    {
+      // 版本號（migration 0022）：since 一樣只回 unchanged；身分或姓名顯示方式不同 → 整份（不會拿錯人的版本）
+      const get = async (since, tk) => (await api(`/api/projects/t-roster/roster?since=${encodeURIComponent(since)}`, tk ? { headers: { Authorization: `Bearer ${tk}` } } : {})).json();
+      const same = await get(r3.version, token);
+      t.check('名單版本：沒變 → unchanged', same.unchanged === true && same.entries === undefined, JSON.stringify(same).slice(0, 200));
+      const pub = await get(r3.version, null);
+      t.check('名單版本：沒登入拿管理者的標記 → 整份、已遮名、沒有匯入紀錄', Array.isArray(pub.entries) && pub.version !== r3.version
+        && !('lastImport' in pub) && !JSON.stringify(pub).includes('王小明'), JSON.stringify(pub).slice(0, 300));
+      await put('t-roster', { ...fixture, settings: { rosterNameMode: 'full' } });
+      const shown = await get(pub.version, null);
+      t.check('名單版本：改姓名顯示方式 → 重新下載', Array.isArray(shown.entries) && shown.version !== pub.version, JSON.stringify(shown).slice(0, 200));
+      await put('t-roster', { ...fixture, settings: { rosterNameMode: 'mask' } });
+    }
     t.check('名單：復原後 601 回到王小明、李大華', r3.entries.map((e) => e.name).join() === '王小明,李大華,陳美美', JSON.stringify(r3.entries));
 
     t.check('試算表：沒帶密碼 → 401', (await api('/api/sheet?url=x')).status === 401);
@@ -1285,6 +1298,13 @@ export async function runApiTests({ base, token, snapshotFile }) {
 
     // 抽籤分組：預設競賽組
     t.check('分工：競賽組可以存抽籤（預設負責抽籤）', (await drawsPut(comp)).ok);
+    {
+      const get = async (since, headers) => (await api(`/api/projects/${P}/draws${since ? `?since=${encodeURIComponent(since)}` : ''}`, headers ? { headers } : {})).json();
+      const d = await get('', comp);
+      t.check('抽籤版本：沒變 → unchanged', (await get(d.version, comp)).unchanged === true);
+      const p = await get(d.version, null);
+      t.check('抽籤版本：沒登入拿組別的標記 → 整份、沒有「上一次儲存」', p.codes !== undefined && !('lastSave' in p));
+    }
     t.check('分工：競賽組讀抽籤有「上一次儲存」', 'lastSave' in (await (await api(`/api/projects/${P}/draws`, { headers: comp })).json()));
     t.check('分工：記錄組不能存抽籤 → 401', (await drawsPut(asRecord)).status === 401);
     t.check('分工：成績組不能存抽籤 → 401', (await drawsPut(results)).status === 401);

@@ -11,13 +11,16 @@ const built = existsSync(new URL('../../dist/sw.js', import.meta.url));
 test.skip(!built, '需要先建置（npx vite build），dist/ 才有 Service Worker');
 
 test.beforeEach(async ({ page }) => {
+  // 沒選比賽日時依今天自動選：固定在比賽前，預設才會是第一天（ev-3 在第一天）
+  await page.clock.setFixedTime(new Date('2026-12-01T09:00:00+08:00'));
   await seedProject(page);
 });
 
 /** 等到看得到測試資料（d1 的 ev-3） */
 async function expectSchedule(page: Page, isMobile: boolean) {
   if (isMobile) {
-    await expect(page.getByTestId('agenda-list')).toContainText('從 Firebase 搬來', { timeout: 15_000 });
+    // 清單依時段分成好幾段，找有這筆賽程的那一段
+    await expect(page.getByTestId('agenda-list').filter({ hasText: '從 Firebase 搬來' })).toBeVisible({ timeout: 15_000 });
   } else {
     await expect(page.getByTestId('grid-event-ev-3')).toBeVisible({ timeout: 15_000 });
   }

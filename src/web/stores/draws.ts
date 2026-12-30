@@ -39,6 +39,9 @@ const editAuth = () => {
   return a.admin || a.prep || a.record ? a : undefined;
 };
 
+/** 目前這份抽籤結果的專案和版本標記：背景更新時先問有沒有變，沒變就不下載 */
+let current: { projectId: string; version: string } | null = null;
+
 export const useDraws = create<DrawsStore>()((set, get) => ({
   codes: {},
   lastSave: null,
@@ -53,7 +56,9 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     if (get().loading) return;
     set({ loading: true, error: null });
     try {
-      const res = await fetchDraws(useSession.getState().projectId, editAuth());
+      const projectId = useSession.getState().projectId;
+      const res = await fetchDraws(projectId, editAuth());
+      current = res.version ? { projectId, version: res.version } : null;
       set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, published: res.published ?? {}, version: get().version + 1, loaded: true, loading: false });
     } catch (err) {
       set({ loading: false, error: err instanceof Error ? err.message : '讀取抽籤結果失敗' });
@@ -64,7 +69,14 @@ export const useDraws = create<DrawsStore>()((set, get) => ({
     if (get().loading) return;
     set({ loading: true });
     try {
-      const res = await fetchDraws(useSession.getState().projectId, editAuth());
+      const projectId = useSession.getState().projectId;
+      const since = get().loaded && current?.projectId === projectId ? current.version : undefined;
+      const res = await fetchDraws(projectId, editAuth(), since);
+      if ('unchanged' in res) {
+        set({ loading: false });
+        return;
+      }
+      current = res.version ? { projectId, version: res.version } : null;
       set({ codes: res.codes ?? {}, lastSave: res.lastSave ?? null, published: res.published ?? {}, loading: false });
     } catch {
       // 背景更新失敗不顯示錯誤，畫面保留上次讀到的內容
